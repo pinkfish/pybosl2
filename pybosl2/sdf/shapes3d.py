@@ -537,6 +537,11 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         self._nominal_anchor: Any = None
         self._symmetry: "Symmetry | None" = None
         self._hull: "Hull | None" = None
+        # Flattened boolean operands so chained `a | b | c`, `a & b & c`, and `a - b - c`
+        # always fold into balanced O(log N) libfive trees (SPEC B-11).
+        self._union_terms: tuple[Callable[..., Any], ...] | None = None
+        self._intersect_terms: tuple[Callable[..., Any], ...] | None = None
+        self._diff_terms: tuple[Callable[..., Any], tuple[Callable[..., Any], ...]] | None = None
 
     def _corner_hull(self) -> "Hull":
         """This shape's box as a hull: the trivial claim every shape can make."""
@@ -1499,30 +1504,45 @@ class SdfSolid(Colorable, Anchorable, Distributable):
     def union(*shapes: PyShape) -> PyShape:
         """Return the union of the given PyShapes (min() of their SDFs), as one PyShape.
 
-        Accepts either varargs or a single list.
+        Accepts either varargs or a single list. Flattens nested unions so chained
+        ``a | b | c | ...`` expressions fold into a balanced O(log N) tree (SPEC B-11).
         """
         shs = _as_shape_list(shapes, call="union")
         if len(shs) == 1:
             return shs[0]
-        fns = [s._sdf_fn for s in shs]
+        fns: list[Callable[..., Any]] = []
+        for s in shs:
+            if s._union_terms is not None:
+                fns.extend(s._union_terms)
+            else:
+                fns.append(s._sdf_fn)
 
         def sdf_fn(x, y, z):  # type: ignore[no-untyped-def]
             return _balanced(lv.min, [f(x, y, z) for f in fns])
 
         mn = [min(s.mn[i] for s in shs) for i in range(3)]
         mx = [max(s.mx[i] for s in shs) for i in range(3)]
-        return PyShape(sdf_fn, mn, mx, max(s.res for s in shs))
+        out = PyShape(sdf_fn, mn, mx, max(s.res for s in shs))
+        out._union_terms = tuple(fns)
+        return out
 
     @staticmethod
     def intersection(*shapes: PyShape) -> PyShape:
         """Return the intersection of the given PyShapes (max() of their SDFs), as one PyShape.
 
-        Accepts either varargs or a single list.
+        Accepts either varargs or a single list. Flattens nested intersections so
+        chained ``a & b & c & ...`` expressions fold into a balanced O(log N) tree
+        (SPEC B-11).
         """
         shs = _as_shape_list(shapes, call="intersection")
         if len(shs) == 1:
             return shs[0]
-        fns = [s._sdf_fn for s in shs]
+        fns: list[Callable[..., Any]] = []
+        for s in shs:
+            if s._intersect_terms is not None:
+                fns.extend(s._intersect_terms)
+            else:
+                fns.append(s._sdf_fn)
 
         def sdf_fn(x, y, z):  # type: ignore[no-untyped-def]
             return _balanced(lv.max, [f(x, y, z) for f in fns])
@@ -1531,11 +1551,17 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         mx = [min(s.mx[i] for s in shs) for i in range(3)]
         if not (all((mn[i] < mx[i] for i in range(3)))):
             raise Bosl2ValueError(f"intersection(): the shapes' bounding boxes don't overlap (got mn={mn}, mx={mx})")
-        return PyShape(sdf_fn, mn, mx, max(s.res for s in shs))
+        out = PyShape(sdf_fn, mn, mx, max(s.res for s in shs))
+        out._intersect_terms = tuple(fns)
+        return out
 
     @staticmethod
     def difference(shape: PyShape, *tools: PyShape) -> PyShape:
         """`shape` minus the union of every `tool` (max(f, -min(tools))), as one PyShape.
+
+        Prunes tools whose bounding boxes are disjoint from *shape* and flattens
+        chained differences / unioned tools into a single balanced O(log N) tool tree
+        (SPEC B-11).
 
         Args:
             shape: The shape to operate on.
@@ -1549,14 +1575,32 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         if not tools:
             return shape
         tls = _as_shape_list(tools, call="difference")
-        fa = shape._sdf_fn
-        fns = [t._sdf_fn for t in tls]
+        # Prune strictly disjoint cutters so libfive never evaluates dead subtrees (SPEC B-11).
+        active = [
+            t for t in tls if all(t.mx[i] >= shape.mn[i] - 1e-9 and t.mn[i] <= shape.mx[i] + 1e-9 for i in range(3))
+        ]
+        if not active:
+            return shape
+
+        if shape._diff_terms is not None:
+            fa, prior_tools = shape._diff_terms
+            fns: list[Callable[..., Any]] = list(prior_tools)
+        else:
+            fa = shape._sdf_fn
+            fns = []
+        for t in active:
+            if t._union_terms is not None:
+                fns.extend(t._union_terms)
+            else:
+                fns.append(t._sdf_fn)
 
         def sdf_fn(x, y, z):  # type: ignore[no-untyped-def]
             return lv.max(fa(x, y, z), -_balanced(lv.min, [f(x, y, z) for f in fns]))
 
-        mn, mx = _box_after_cutting(shape, tls)
-        return PyShape(sdf_fn, mn, mx, shape.res)
+        mn, mx = _box_after_cutting(shape, active)
+        out = PyShape(sdf_fn, mn, mx, shape.res)
+        out._diff_terms = (fa, tuple(fns))
+        return out
 
     # ---- cuboid-only edge treatments ----
 

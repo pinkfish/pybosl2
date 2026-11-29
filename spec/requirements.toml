@@ -2350,6 +2350,30 @@ Written when 2-D `text()` arrived on the SDF backend (PR #361) and the three con
 '''
 
 [[requirement]]
+id = "SPEC-B-11"
+aliases = ["B-11"]
+layer = "contract"
+section = "7. Backend model"
+title = "The SDF backend optimizes its expression trees and bounds for rendering."
+keyword = "MUST"
+statement = '''
+Meshing a distance field with `libfive` scales with both the bounding volume sampled and the depth and node count of the symbolic expression tree. The SDF backend MUST always optimize its fields for rendering rather than forwarding naive trees or loose bounds:
+* **Tight bounds:** every constructor and transform keeps `mn`/`mx` tight to the actual solid (intersection narrows bounds; difference never expands bounds beyond the base solid), so `frep()` never wastes voxels or memory on empty space.
+* **Dead-cutter pruning:** `difference()` (both 2-D and 3-D) MUST prune tools whose bounding boxes are disjoint from the base shape before constructing any `libfive` nodes, returning the base shape directly when no tool overlaps it.
+* **Balanced boolean trees:** chained unions (`a | b | c | ...`), intersections (`a & b & c & ...`), and differences (`a - b - c - ...`) MUST flatten and fold into balanced `O(log N)` trees rather than linear `O(N)` chains, so `libfive`'s interval arithmetic prunes subtrees cleanly and large compositions never overflow recursion or blow up tape memory.
+'''
+enforced_by = [
+    "tests/test_sdf_rendering_optimization.py::test_chained_3d_booleans_flatten_into_balanced_trees",
+    "tests/test_sdf_rendering_optimization.py::test_chained_2d_booleans_flatten_into_balanced_trees",
+    "tests/test_sdf_rendering_optimization.py::test_difference_prunes_disjoint_tools_3d_and_2d",
+    "tests/test_sdf_rendering_optimization.py::test_difference_keeps_bounds_tight_and_intersection_narrows",
+]
+status = "enforced"
+note = '''
+Added after profiling multi-box 3D-printable exports (such as `pythonscad_boxes`) on `libfive`, where naive linear boolean chains (`a | b | c | ...` across dozens of pattern holes or cutouts) and unpruned cutters inflated `libfive` tape memory and evaluation depth. Flattening chained `|`, `&`, and `-` operators into balanced `O(log N)` trees and dropping strictly disjoint cutters in both `SdfSolid` and `SdfShape2D` keeps expression trees compact without changing field semantics.
+'''
+
+[[requirement]]
 id = "SPEC-PAR-1"
 aliases = ["PAR-1"]
 layer = "contract"
