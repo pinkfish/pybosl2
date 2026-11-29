@@ -1105,8 +1105,12 @@ class Region:
         solid = self.geometry().linear_extrude(height=0.01, center=True)
         if not vertices:
             return solid
-        # `text3d` is CSG-only -- it renders a font, which the SDF backend has no equivalent for --
-        # and it is imported *here* rather than at the top of the module so that importing
+        # `text3d` is CSG-only, and since PR #361 that is **unwritten work rather than a gap in
+        # the field**: 2-D `text()` builds on the SDF backend from PythonSCAD's glyph outlines
+        # (SPEC B-10) and `text("AB").linear_extrude(3)` is already an `SdfSolid`, so what
+        # `text3d` lacks there is the wiring, not a way to render a font. Recorded in T144;
+        # putting it on the façade is a decision about what `pybosl2.solid` means (T53), not a
+        # port. It is imported *here* rather than at the top of the module so that importing
         # `pybosl2.regions` does not drag a backend module in for a debug helper most callers never
         # use. The refusal below names this call rather than letting `text3d`'s own name surface
         # from three frames down, which is what a caller can act on (SPEC B-9, E-5).

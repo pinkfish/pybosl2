@@ -21,7 +21,10 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 # Add repo root to sys.path before importing from docs or tests
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -1511,8 +1514,18 @@ def _derive_code(expr: str) -> tuple[str, str]:
 # moves the triangle count on 2 of them (by up to 1.18 %), the volume on 6 (by up to 0.123 %), and
 # the bounding box and watertightness on **none**. So:
 #
-#   * `bbox` and `wt` are compared exactly. They cost nothing -- no variant in the catalogue moves
-#     them between runs -- and the box is the column that caught `shapes3d-cone`.
+#   * `wt` is compared exactly. It costs nothing -- no variant in the catalogue moves it between
+#     runs -- and it is a boolean, so there is nothing to put a tolerance on.
+#   * `bbox` is compared **numerically**, against the extents the cache now stores alongside the
+#     printed string, and republishes only when the printed string changes *and* some axis has
+#     really moved. T144 found why the printed string cannot be the gate on its own: the column
+#     rounds each axis to a whole millimetre, and **7 axes across 4 variants sit exactly on a .5
+#     boundary** -- `tripod_mounts-rc2-*` measure 52.5 and 10.5 on two axes each,
+#     `linear_bearings-housing` 24.5 on one. `round()` breaks that tie to even on the *exact*
+#     float, so 10.5 prints 10 and 10.500000000000004 prints 11: a move of 4e-15 mm changes the
+#     published figure by a millimetre. The box is still the column that caught `shapes3d-cone`
+#     (0.66 mm on two axes), and 1e-4 mm is eleven orders of magnitude above the noise and four
+#     below anything geometric.
 #   * `vol` gets 0.5 %: four times the worst observed noise (`screw_drive-phillips`, 0.123 %, a
 #     boolean-heavy solid whose curved cut re-tessellates) and a third of the real change the old
 #     threshold hid (the cone's 1.679 %).
@@ -1522,16 +1535,32 @@ def _derive_code(expr: str) -> tuple[str, str]:
 #     solids tessellated differently. A tight gate here would republish on noise.
 TRIS_DRIFT = 0.05
 VOL_DRIFT = 0.005
+BBOX_DRIFT = 1e-4
 
 
-def metrics_moved(cached: dict[str, Any], tris: int, volume: float, bbox: str, watertight: bool) -> list[str]:
+def format_bbox(size: "Sequence[float]") -> str:
+    """The `bbox` column as the page prints it: each extent rounded to a whole millimetre.
+
+    One place knows the format, because T144 found that the format is the hazard: four variants
+    have an axis on a rounding boundary, so this string is not a safe thing to compare two
+    measurements by. :func:`metrics_moved` compares the numbers and uses this only to decide
+    whether the *page* would change.
+    """
+    return "×".join(str(round(float(v))) for v in size)
+
+
+def metrics_moved(
+    cached: dict[str, Any], tris: int, volume: float, size: "Sequence[float]", watertight: bool
+) -> list[str]:
     """Which of the four published columns have moved far enough to republish.
 
     Args:
-        cached: The cached entry, as `{"tris", "vol", "bbox", "wt"}`.
+        cached: The cached entry, as `{"tris", "vol", "bbox", "wt"}` and, since T144, `"size"` --
+            the three extents the `bbox` string was rounded from. An entry without `"size"` (one
+            written before T144) falls back to comparing the printed string, which is what it has.
         tris: Triangle count of the fresh render.
         volume: Enclosed volume of the fresh render.
-        bbox: Fresh bounding box, already formatted the way the cache stores it.
+        size: The fresh render's three extents, unrounded.
         watertight: Whether the fresh render is watertight.
 
     Returns:
@@ -1557,7 +1586,12 @@ def metrics_moved(cached: dict[str, Any], tris: int, volume: float, bbox: str, w
         drifted = True
     if drifted:
         moved.append("vol")
-    if bbox != cached["bbox"]:
+    bbox = format_bbox(size)
+    cached_size = cached.get("size")
+    if bbox != cached["bbox"] and (
+        cached_size is None
+        or max(abs(float(a) - float(b)) for a, b in zip(size, cached_size, strict=True)) > BBOX_DRIFT
+    ):
         moved.append("bbox")
     if watertight != bool(cached["wt"]):
         moved.append("wt")
@@ -1599,8 +1633,9 @@ def build_variant_stls(force: bool = False) -> dict:
                     continue
                 new_mm = stl_metrics(tmp_stl)
                 cached_entry = cache[mod][vid]
-                size = "×".join(str(round(float(v))) for v in new_mm.size)
-                moved = metrics_moved(cached_entry, new_mm.ntris, new_mm.volume, size, bool(new_mm.watertight))
+                extents = [float(v) for v in new_mm.size]
+                size = format_bbox(extents)
+                moved = metrics_moved(cached_entry, new_mm.ntris, new_mm.volume, extents, bool(new_mm.watertight))
                 if moved:
                     tmp_stl.replace(stl)
                     cache[mod][vid] = {
@@ -1608,6 +1643,7 @@ def build_variant_stls(force: bool = False) -> dict:
                         "vol": f"{new_mm.volume:,.1f}",
                         "bbox": size,
                         "wt": bool(new_mm.watertight),
+                        "size": extents,
                     }
                     print(
                         f"  updated {mod}-{vid} ({', '.join(moved)}): {new_mm.ntris} tris, "
@@ -1627,12 +1663,12 @@ def build_variant_stls(force: bool = False) -> dict:
                     print(f"    stderr: {(res.stderr or '')[:200]}")
                 continue
             mm = stl_metrics(stl)
-            size = "×".join(str(round(float(v))) for v in mm.size)
             cache[mod][vid] = {
                 "tris": mm.ntris,
                 "vol": f"{mm.volume:,.1f}",
-                "bbox": size,
+                "bbox": format_bbox(mm.size),
                 "wt": bool(mm.watertight),
+                "size": [float(v) for v in mm.size],
             }
             print(f"  rendered {mod}-{vid}: {mm.ntris} tris, wt={mm.watertight}")
     cache_path.write_text(json.dumps(cache, indent=1) + "\n")

@@ -139,7 +139,7 @@ reason = "`Extrudable` on `Path3D`, as above."
 pinned_by = "tests/test_neutral_geometry_is_not_gated.py::test_the_path_extrusions_take_a_profile_a_sweep_cannot"
 
 [capability_edges."regions -> shapes3d"]
-reason = "`Region.debug_region(vertices=True)` numbers each vertex with `text3d`, which renders a font and is CSG-only. It cannot go through the façade: `pybosl2.solid` is by design the primitives *both* backends expose. Deferred, so importing `pybosl2.regions` does not pull a backend module in, and the labels refuse under their own name."
+reason = "`Region.debug_region(vertices=True)` numbers each vertex with `text3d`, which is CSG-only. It cannot go through the façade: `pybosl2.solid` is by design the primitives *both* backends expose. Deferred, so importing `pybosl2.regions` does not pull a backend module in, and the labels refuse under their own name. **The reason `text3d` is CSG-only changed under this entry and the entry stands anyway:** it used to be that a field has no way to render a font, and since PR #361 the SDF backend builds 2-D `text()` from the same glyph outlines (SPEC B-10) and a 2-D field extrudes -- so `text3d` on the field is unwritten work. What keeps the edge architecture is the façade clause, not the font one (T144)."
 pinned_by = "tests/test_neutral_geometry_is_not_gated.py::test_the_vertex_labels_refuse_under_a_name_the_caller_can_act_on"
 
 [capability_edges."skin -> sdf"]

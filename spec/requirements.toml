@@ -879,10 +879,13 @@ candidates = [
     "tests/test_sweep_contract.py::test_every_sweep_keeps_its_mesh_reachable",
     "tests/test_texture.py::test_the_tile_functions_trade_in_meshes_not_halves",
     "tests/test_vnf.py::test_is_watertight_on_a_closed_and_an_open_mesh",
+    "tests/test_the_catalogue_is_the_mesh_the_library_builds.py::test_the_published_row_is_the_mesh_the_library_builds",
 ]
 status = "enforced"
 note = '''
 VNF is the interchange type and is exercised as one; `.vnf()` on the sweeps is separately checked.
+
+The clause *"so it can be inspected and measured with no CAD runtime present"* is the half that had no scale behind it. T144 measures 93 solids -- every variant of the visual parts catalogue, from gears to trusses to threaded nuts -- through `VNF.bounds`, `VNF.volume` and `VNF.is_watertight` with no CAD *app*, against the numbers the catalogue publishes from the app's own export (DOC-3). A candidate rather than an `enforced_by` entry because it skips where the `pythonscad` wheel is absent, which `enforced_by` should not do; it runs in CI, where the wheel is a test dependency.
 '''
 
 [[requirement]]
@@ -2096,16 +2099,23 @@ layer = "contract"
 section = "6.16 Display and output"
 title = "Builders delegate."
 statement = '''
-A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something.
+A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same convenience for saving and measuring, and all four come from one mixin rather than being written per class (PLAN O-1c).
 '''
 enforced_by = [
     "tests/test_backend_parity.py",
+    "tests/test_every_part_builds.py::test_the_delegating_surface_is_the_one_the_mixin_declares",
+    "tests/test_every_part_builds.py::test_a_part_hands_over_its_mesh_without_being_opened",
 ]
 candidates = [
     "tests/test_exports.py::test_part_show_returns_the_shape",
     "tests/test_part_show.py::test_show_returns_the_parts_shape",
 ]
 status = "enforced"
+note = '''
+`vnf` was the one of the four that was not there. `show`, `export` and `bounds` were all on `Buildable`; `part.vnf()` raised `AttributeError` on all 48 parts that mix it in, while `part.shape.vnf()` worked -- the reach inside that this rule exists to remove, on the call that measures rather than displays, and `export` was already meshing internally to validate what it writes. It was found from the other end of the repository (T144): of the visual catalogue's 93 expressions exactly one does not end in `.shape`, because `hex_mask` is an alias for the `HexDriveMask` *class*, and that was the only row the catalogue's new mesh reference could not measure.
+
+Three of the 51 discovered parts -- `SpurGear2d`, `Rack2d`, `TorxMask2d` -- do not mix `Buildable` in at all: they declare `shape` and a `show` of their own and have no `export`, `bounds` or `vnf`. `vnf` is right to be absent on a 2-D profile; that the other two are missing is recorded in TASKS.md (T144) and not fixed.
+'''
 
 [[requirement]]
 id = "SPEC-S-52"
@@ -2302,6 +2312,41 @@ This rule's own worked example went stale **six times**: `cube(10, spin=45)` unt
 T48 closed the last of them, so there is no example left to draw on and the tests are retired rather than repointed a seventh time: the worked example is a test of `refuse_unhonoured` itself on a synthetic constructor, and the parametrised refusal is an assertion that the measured gap table is empty -- one that *calls* `cuboid(teardrop=)` to check the two remaining entries really are unbuilt on both backends, rather than taking it on trust. If a CSG-only option is ever added, that assertion fails and the refusal test comes back with it, which is the right time for it to exist.
 
 **The carve-out cuts both ways, and T142 found the second direction on the same constructor as the first.** `linear_extrude` refused `twist`, `scale` and `slices` with one loop over three names. `slices` is tessellation -- how finely the *mesh* steps a twist -- so under this rule it should always have been accepted and ignored, which is exactly what T14 found for `convexity` on this very constructor (a plain spur gear kept off the backend over a rendering flag). And `twist` was never a gap at all: a twisted prism's field is exact, because the cross-section does not have to be constant for the field to read it. Only `scale` survives, and for a reason that is about geometry rather than about `polygon_prism`: it can taper the two axes differently, which is not a uniform scale and so is not a transform the field can undo. Refusing three options with one loop is how a tessellation hint and a geometry gap came to share a message.
+'''
+
+[[requirement]]
+id = "SPEC-B-10"
+aliases = ["B-10"]
+layer = "contract"
+section = "7. Backend model"
+title = "Fonts come from the host, on both backends."
+keyword = "MUST"
+statement = '''
+`text()` is the one façade shape whose geometry pybosl2 does not define. A glyph is a curve the font supplies, so there is nothing for a backend to compute: **both** build text from PythonSCAD's native `text()` outlines — the CSG backend by using the native shape, the SDF backend by assembling the same contour rings into a field (`pybosl2/sdf/shapes2d.py::text2d`). Three things follow, and they are specified here rather than left to be discovered:
+* **The SDF backend's `text()` needs the CSG runtime**, and it is the only SDF *constructor* that does — the backend's other two reaches into `pythonscad` are the mesh door and the render-time bake, both on the way *out* (B-5). So `use_backend("sdf")` is not a way to build text without `pythonscad`, and when the module is missing the error MUST name the backend the caller selected and MUST NOT offer the other backend as the remedy (E-2, E-4).
+* **The two backends agree on text exactly**, not up to tessellation: `text("AB", size=10)` measures 19.7222 × 10.7639 on both. PAR-5 allows tessellation detail to differ; a glyph outline has none to differ in, so an inexact agreement here would mean one of the two had started drawing its own letters.
+* **An unknown font name does not raise.** The host's font engine substitutes, silently, and the substitute is a different solid — `font="Totally Not A Font 12345"` comes back 7.3% narrower than Liberation Sans, measured, with nothing in the result to say a substitution happened. This is the one argument in the library where the same call builds different geometry on two machines, and §9's error contract cannot reach it: there is no portable way to enumerate a host's installed fonts. A documented departure (B2-4), not a defect with a fix.
+'''
+enforced_by = [
+    "tests/test_fonts_come_from_the_host.py::test_both_backends_build_text_from_the_same_glyph_outlines",
+    "tests/test_fonts_come_from_the_host.py::test_an_unknown_font_substitutes_instead_of_raising",
+    "tests/test_fonts_come_from_the_host.py::test_the_sdf_text_failure_names_the_sdf_backend_and_the_thing_it_needs",
+    "tests/test_fonts_come_from_the_host.py::test_the_csg_text_failure_still_offers_the_other_backend",
+    "tests/test_fonts_come_from_the_host.py::test_only_the_declared_reaches_touch_the_csg_runtime",
+]
+candidates = [
+    "tests/test_flat_facade.py",
+    "tests/test_the_sdf_backend_does_not_hand_back_csg.py::test_only_the_declared_crossings_mesh_inside_the_sdf_backend",
+]
+status = "enforced"
+note = '''
+Written when 2-D `text()` arrived on the SDF backend (PR #361) and the three consequences above turned out to be specified nowhere. The façade had said *"the sdf backend has no 2-D text support"* and refused; it now builds, by reading the CSG runtime's glyph contours, which is a different thing from either parity or a gap and is why this is its own entry rather than a note on PAR-1.
+
+**The error message was the part that was wrong rather than merely unwritten.** `native()` raises `BackendRuntimeMissingError` on behalf of the backend it belongs to, so a caller inside `use_backend("sdf")` with no `pythonscad` installed was told *"the 'csg' backend needs 'pythonscad' ... or build on the other backend with `use_backend(...)`"* — naming a backend they had not selected and offering as the remedy the one thing they had just left, which would not have worked either. The exception takes `needed_for=` and `shared=` now, and the shared case says switching will not help and why. The CSG message is unchanged and a test holds it that way, because for every shape that is *not* text the other backend genuinely is a way forward.
+
+**The list of reaches is held to one entry on purpose.** `tests/test_fonts_come_from_the_host.py` scans `pybosl2/sdf/` for `native(...)` and requires each one to be declared with its reason, the way T135's ratchet does for `to_csg()`. A second SDF constructor that needed the CSG runtime would be a backend that is no longer independent of the other, and the exception would have stopped being an exception.
+
+**It also made a recorded reason false in four places, which T144 corrected without changing the behaviour.** `text3d` is CSG-only, and `pybosl2/regions.py`, `pybosl2/path2d.py`, `tests/test_neutral_geometry_is_not_gated.py` and `spec/layers.toml`'s `regions -> shapes3d` edge all said so *because a field has no way to render a font*. It has one now, and `text("AB").linear_extrude(3)` on the SDF backend measures 19.7222 x 10.7639 x 3.0 -- so what `text3d` lacks there is the wiring. The refusal stands because putting `text3d` on the façade is a decision about what `pybosl2.solid` means (T53), not a port; what changed is that the reason now says that. PAR-3's rule is about `CSG_ONLY_FEATURES`, which `text3d` is not in, and a justification outside the list goes stale just as quietly.
 '''
 
 [[requirement]]
@@ -3228,7 +3273,15 @@ The four columns are not equally sensitive, which T141 measured. A squircle miss
 
 **T143 gave three of them a reference value, and it needs no binary.** A `cyl` is one profile revolved into an n-gon prism, so the mesh's volume and bounding box are closed-form in the profile and the facet count -- both of which this library computes. The closed form agrees with the app's own render of `shapes3d-cylinder`, `shapes3d-cone` and `shapes3d-chamfered-cylinder` to four decimal places of volume and five of every bounding-box axis, so `tests/test_the_spec_sheet_metrics_have_a_reference.py` checks those three rows against the library rather than against a cache of themselves, in CI. This entry stays `reviewed` rather than `enforced` because that is three rows of 93 and it is not the rule DOC-3 states: nothing in CI can check that the catalogue was rendered through the real binary, and a test that covers part of a rule is not the rule. The other 90 variants are booleans, lofts and hand-written meshes with no such form; a reference for those means measuring the library's own `VNF` the way `stl_metrics` measures an STL, which is deliberate work rather than a footnote.
 
+**T144 gave the other ninety a reference, and it needs no binary either.** The `pythonscad` *wheel* is a test dependency and is installed in CI; the *app* is not. So every catalogue expression can be built in-process and meshed through `Solid.vnf()`, and measured with the same four rules `stl_metrics` applies to an STL -- a second mesh of the same solid, built from **today's** library rather than from bytes committed months ago, with no STL export, no float32 round trip and no `--backend Manifold`, and measured by pybosl2's own `VNF` methods rather than by the test harness's STL reader. `tests/test_the_catalogue_is_the_mesh_the_library_builds.py` checks all 93 rows that way. Measured: the bounding box agrees on **every axis of every variant to 3e-6 mm**, which is the float32 quantum an STL stores a coordinate in, so the two meshes agree as closely as the file can record them; the volume to 0.0035% at worst (`gears-helical`); watertightness on 90 of 93; and the triangle count on 89 -- it is the column the two routes do not share, because the app re-triangulates what it is handed. The box is compared against the *unrounded* extents the cache carries since T144 rather than against the three integers the page prints, so the claim is "the same box" and not "it rounds the same way". The control is the pre-T143 tree, where the same file fails on `shapes3d-cone` and nothing else: *vol: published 2,902.4, library builds 2,853.6683 (1.6790% out)*. What the reference is **not** is independent of the CSG kernel -- most of these solids are booleans and the same kernel evaluates them either way -- but it answers the question the catalogue actually got wrong, which is whether the published numbers are still this library's.
+
+The three disagreements are the wire bundles, and they are not a defect. A `WireBundle` is hex-packed, so its wires are separate closed tubes that *touch*: `VNF.is_watertight()` reads face indices and sees several closed shells, while the app's boolean union welds them and a weld along a tangency leaves edges incident to **four** faces, which `stl_metrics` correctly calls open. That is the half of T134's disagreement that was never a bug -- two meshes, not two rules -- and the exception is pinned by re-measuring the committed STLs rather than by naming the variants: 441, 196 and 196 four-valent edges and **no** degenerate triangle, which is what tells a weld apart from the slivers T134 fixed. `wiring-1` has nothing to touch and is published watertight.
+
+This entry still stays `reviewed` rather than `enforced`, and the reason is narrower than it was: what no test in CI can check is the clause about the *binary*. Nothing asserts that the committed STLs came from the real app, and a test covering part of a rule is not the rule.
+
 **And the staleness gate was the half nobody had measured.** It republished a cached entry when the triangle count or the volume drifted more than **5%** -- two of the four columns, at a threshold forty times looser than either needs. `shapes3d-cone` moved 1.679% in volume and a whole millimetre on two bounding-box axes when T130 corrected the tapered chamfer, and the catalogue went on publishing the pre-T130 cone: 2,902.4 mm3 and 20x20x20 for a solid that is 2,853.7 and 19x19x20. Re-rendering all 93 variants against the committed cache moves the triangle count on 2 of them (worst 1.18%), the volume on 6 (worst 0.123%), and the bounding box and watertightness on **none** -- so `bbox` and `wt` are compared exactly now, `vol` at 0.5% and only when the printed value changes, and `tris` keeps 5% because it is the one column the renderer does not reproduce. Three tightened columns, and regenerating republished exactly one variant.
+
+**T144 then found that one of the three could not be compared as a string.** The `bbox` column rounds each extent to a whole millimetre, and **7 axes across 4 variants sit exactly on a .5 boundary** -- `tripod_mounts-rc2-*` measure 52.5 and 10.5, `linear_bearings-housing` 24.5. `round()` breaks that tie on the exact float, so the committed 10.5 prints 10 while the same plate meshed in-process measures 10.500000000000004 and prints **11**: a move of 4e-15 mm changing the published figure by a millimetre, and three STLs republished for it. The cache carries the unrounded extents now, beside the string they are rounded from, and the gate compares the numbers with the printed value as the second condition -- the same pairing the volume already had, for the same reason. It is an entry's own measurement that the cache should hold; the printed string is a rendering of it, and T143's lesson was that the cache was right about its own STL.
 '''
 
 [[requirement]]

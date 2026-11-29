@@ -31,6 +31,14 @@ import pytest
 from part_fixtures import PARTS, arguments
 
 from pybosl2 import use_backend
+from pybosl2.parts._buildable import Buildable
+
+#: The parts that take their display/measure/save surface from the mixin -- 48 of the 51. The
+#: other three (`SpurGear2d`, `Rack2d`, `TorxMask2d`) are 2-D profiles that do not inherit
+#: `Buildable` at all: they declare `shape` and a `show` of their own and have no `export`,
+#: `bounds` or `vnf`. A 2-D region is not a mesh, so `vnf` is right to be absent there; that they
+#: also have no `bounds` or `export` is recorded in TASKS.md (T144) and not fixed here.
+MESHABLE = sorted(name for name, cls in PARTS.items() if issubclass(cls, Buildable))
 
 #: What a part is allowed to hand back: the wrapped geometry types, never a native handle. Named by
 #: module rather than imported so that a new backend type cannot satisfy this by accident.
@@ -63,6 +71,47 @@ def test_a_parts_shape_is_never_a_native_handle(name: str) -> None:
         f"{name}.shape returned a {module}.{type(built).__name__}. On a part `.shape` is the "
         f"finished Solid/Flat/Path2D; the raw native handle is what a *wrapper*'s `.shape` means "
         f"(SPEC C-14a), and handing one out here would mostly work, which is the problem"
+    )
+
+
+@pytest.mark.parametrize("name", MESHABLE)
+def test_a_part_hands_over_its_mesh_without_being_opened(name: str) -> None:
+    """SPEC S-51, C-8: `Buildable` delegates the measuring call too, not only three of four.
+
+    `show`, `export` and `bounds` were all on the mixin and `vnf` was not, so `part.vnf()` raised
+    `AttributeError` on every part while `part.shape.vnf()` worked -- the reach inside that S-51
+    exists to remove, on the one call that measures. Nothing about it was new: `export` already
+    meshes internally to validate what it writes.
+
+    It surfaced from outside the parts library (T144): of the visual catalogue's 93 expressions
+    exactly one does not end in `.shape`, because `hex_mask` is an alias for the `HexDriveMask`
+    *class*, and that was the only row the catalogue's new mesh reference could not measure.
+
+    The mesh is compared to the shape's own so the delegation cannot be satisfied by a method
+    that returns something else, which is the C-14a failure one test up in a different costume.
+    """
+    args, kwargs = arguments(PARTS[name])
+    with use_backend("csg"):
+        part = PARTS[name](*args, **kwargs)
+        assert part.vnf().volume() == part.shape.vnf().volume(), f"{name}.vnf() is not the mesh of {name}.shape"
+
+
+def test_the_delegating_surface_is_the_one_the_mixin_declares() -> None:
+    """Every part gets all four delegating calls from `Buildable`, none of them per class.
+
+    PLAN O-1c: a mixin is inherited or it is deleted. A part that spelled one of these out itself
+    would be the drift this mixin exists to prevent, and `vnf` is the one that was missing for
+    long enough to be noticed from the other end of the repository.
+    """
+    delegated = ("show", "export", "bounds", "vnf")
+    for name in MESHABLE:
+        for call in delegated:
+            assert getattr(PARTS[name], call, None) is getattr(Buildable, call), (
+                f"{name}.{call} is not Buildable.{call}; the delegating surface has drifted"
+            )
+    assert len(MESHABLE) == len(PARTS) - 3, (
+        f"{len(PARTS) - len(MESHABLE)} parts are not Buildable; three 2-D profiles are expected "
+        f"(see MESHABLE), a fourth is a part that has gone its own way"
     )
 
 

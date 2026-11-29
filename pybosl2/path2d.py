@@ -1980,8 +1980,10 @@ class Path2D(Path, Distributable, Extrudable, Sweepable, Roundable):
         solid = self.polygon().linear_extrude(height=0.01, center=True)
         if not vertices:
             return solid
-        # `text3d` renders a font and is CSG-only, and it is imported here rather than at the top
-        # of the module so a debug helper's dependency is not every caller's import cost.
+        # `text3d` is CSG-only -- unwritten on the field rather than unbuildable there, since
+        # PR #361 gave the SDF backend 2-D `text()` and a 2-D field extrudes (SPEC B-10, T144).
+        # Imported here rather than at the top of the module so a debug helper's dependency is
+        # not every caller's import cost.
         from pybosl2._helpers import refuse_text_labels
         from pybosl2.shapes3d import text3d
 

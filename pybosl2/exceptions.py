@@ -120,18 +120,41 @@ class BackendRuntimeMissingError(Bosl2Error, ModuleNotFoundError):
     the same pairing :class:`Bosl2ValueError` uses.
     """
 
-    def __init__(self, module: str, backend: str, install: str) -> None:
+    def __init__(
+        self,
+        module: str,
+        backend: str,
+        install: str,
+        *,
+        needed_for: str | None = None,
+        shared: bool = False,
+    ) -> None:
         """Build the message naming the backend, the module, and how to get it.
 
         Args:
             module: The missing module's import name.
             backend: Which pybosl2 backend needs it.
             install: How to install it.
+            needed_for: What in this backend needs it, when the backend does not need it in
+                general -- *"for glyph outlines"*. Omitted, the message says only that the
+                backend needs the module, which is the usual case.
+            shared: True when the *other* backend needs this module for the same thing, so
+                switching is not a way out. T144 found the one case: `text()` on the SDF backend
+                reads its glyph contours from PythonSCAD's font engine, so a caller without
+                `pythonscad` was told to "build on the other backend with `use_backend(...)`"
+                while already inside `use_backend("sdf")` -- advice that is both what they had
+                already done and useless if they undid it (SPEC E-2, E-4).
 
         """
+        purpose = f" {needed_for}" if needed_for else ""
+        way_out = (
+            f". Switching backends will not help: {module!r} is what supplies this on both."
+            if shared
+            else ", or build on the other backend with `use_backend(...)`."
+        )
         super().__init__(
-            f"the '{backend}' backend needs {module!r}, which is not installed. Install it with "
-            f"{install}, or build on the other backend with `use_backend(...)`."
+            f"the '{backend}' backend needs {module!r}{purpose}, which is not installed. Install "
+            f"it with {install}{way_out}"
         )
         self.name = module
 

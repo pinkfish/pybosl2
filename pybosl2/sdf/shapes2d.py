@@ -30,7 +30,7 @@ from pybosl2.bounds import Bounds2D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
 from pybosl2.enums import EdgeMode
-from pybosl2.exceptions import Bosl2ValueError, UnsupportedByBackendError
+from pybosl2.exceptions import BackendRuntimeMissingError, Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
 from pybosl2.sdf._constants import CENTER
@@ -1537,10 +1537,17 @@ def text2d(
     assembles outer outlines and inner glyph holes (such as the counters in ``O``, ``A``,
     ``B``) with :func:`region2d`.
 
+    **This is the one SDF constructor that needs the CSG runtime** (SPEC B-10). A glyph is a
+    curve somebody else drew, so neither backend defines it: the outlines come from PythonSCAD's
+    font engine and the field is built from them. That is also why the two backends agree on text
+    to the last digit rather than to a tolerance -- `text("AB")` measures 19.7222 x 10.7639 on
+    both -- and why ``use_backend("sdf")`` does not free `text()` from needing `pythonscad`.
+
     Args:
         text: The string content.
         size: Text height.
-        font: Font family name.
+        font: Font family name, resolved by the host's font engine. An unknown name does **not**
+            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
         halign: Horizontal alignment (``"left"``, ``"center"``, ``"right"``; default ``"center"``).
         valign: Vertical alignment (``"top"``, ``"center"``, ``"baseline"``, ``"bottom"``; default ``"baseline"``).
         spacing: Character spacing factor.
@@ -1560,20 +1567,33 @@ def text2d(
 
     h = halign if halign is not None else "center"
     v = valign if valign is not None else "baseline"
-    raw = native("text")(
-        text,
-        size=size,
-        font=font,
-        halign=h,
-        valign=v,
-        spacing=spacing,
-        direction=direction,
-        language=language,
-        script=script,
-        fn=fn,
-        fa=fa,
-        fs=fs,
-    )
+    try:
+        raw = native("text")(
+            text,
+            size=size,
+            font=font,
+            halign=h,
+            valign=v,
+            spacing=spacing,
+            direction=direction,
+            language=language,
+            script=script,
+            fn=fn,
+            fa=fa,
+            fs=fs,
+        )
+    except BackendRuntimeMissingError as missing:
+        # `native()` raises for the backend it belongs to, which is the wrong backend here and
+        # offers the wrong remedy: a caller inside `use_backend("sdf")` was told to "build on the
+        # other backend", which is both what they had already left and no help if they went back
+        # -- the CSG side reads its glyphs from the same engine (SPEC B-10, E-2, E-4).
+        raise BackendRuntimeMissingError(
+            "pythonscad",
+            "sdf",
+            "the PythonSCAD app, or `pip install pythonscad`",
+            needed_for="for the glyph outlines text() is built from",
+            shared=True,
+        ) from missing
     contours = raw.mesh()
     paths: list[Path2D] = []
     for ring in contours:

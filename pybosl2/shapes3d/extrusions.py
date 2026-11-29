@@ -214,7 +214,9 @@ def text3d(
         text:      text to create
         height:         extrusion height (default 1)
         size:      font size divided by 0.72 (default 10)
-        font:      font to use (default "Liberation Sans")
+        font:      font to use (default "Liberation Sans"), resolved by the host's font
+                   engine. An unknown name does **not** raise: the engine substitutes,
+                   silently and differently per machine (SPEC B-10)
         halign:    horizontal alignment: "left", "center", "right" (overrides anchor)
         valign:    vertical alignment: "top", "center", "baseline", "bottom" (overrides anchor)
         spacing:   relative spacing multiplier between characters (default 1.0)
@@ -335,7 +337,9 @@ def path_text(
     Args:
         path:        path to place the text on, a Path2D (flat letters) or Path3D (extruded)
         text:        text to create
-        font:        font to use (default "Liberation Sans")
+        font:        font to use (default "Liberation Sans"), resolved by the host's font
+                     engine. An unknown name does **not** raise: the engine substitutes,
+                     silently and differently per machine (SPEC B-10)
         size:        font size divided by 0.72 (default 10)
         thickness:   thickness of the letters (not allowed for a 2-D path)
         lettersize:  scalar or array giving the size of the letters

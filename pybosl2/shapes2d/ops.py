@@ -334,7 +334,10 @@ def text(
     Args:
         text:      text to create
         size:      font size (default 10)
-        font:      font to use (default "Liberation Sans")
+        font:      font to use (default "Liberation Sans"), resolved by the host's font
+                   engine. An unknown name does **not** raise: the engine substitutes,
+                   silently and differently per machine, so the same call can build
+                   different geometry on two machines (SPEC B-10)
         halign:    horizontal alignment: "left", "center", "right" (default "center")
         valign:    vertical alignment: "top", "center", "baseline", "bottom" (default "baseline")
         spacing:   relative spacing multiplier between characters (default 1.0)
