@@ -7467,6 +7467,11 @@ the three readable lofts to still build, because otherwise it is a sentence with
   whose metrics are identical**, so the renderer's triangle *order* is not stable run to run, which
   is why a forced regeneration cannot be used as a staleness check on its own.
 
+  *Closed by [T143](#t143--the-bounding-box-nothing-was-checking-), which answered the question
+  this entry could not: the **code** moved, in T130, and three of the four are the same solids
+  tessellated differently. The triangle order is not the only thing the renderer does not
+  reproduce — the triangle **count** moves too, on two of the 93.*
+
 ### The controls
 
 | | asserts | and would fail if |
@@ -7476,3 +7481,123 @@ the three readable lofts to still build, because otherwise it is a sentence with
 | `test_the_comparison_is_sensitive_to_half_a_turn` | a half-turn phase error is visible | the probe could not see a thread rotated half a turn |
 | `test_the_end_turns_are_what_closed_the_gap` | the under-swept coil still departs by 0.5833, within 0.25 of an end | the end turns bought nothing |
 | `test_a_loft_a_field_can_read_still_builds` | helix, twisted prism and tapered prism all build | the stated reason for the remaining four lost its counter-examples |
+
+---
+
+## T143 — The bounding box nothing was checking ✅
+
+**Requirement:** SPEC DOC-3 (the catalogue reports measured metrics), SPEC B2-1 (a claim nothing
+measures is a wish).
+
+T142 found, by accident rather than by looking, that four spec-sheet parts had cached metrics that
+no longer matched a fresh render, and recorded the cone as the one that mattered: a published
+bounding box of **20 for a solid the renderer measures at 19**. It did not fix it, because which
+side was right depended on whether the code or the renderer had moved, and republishing four
+shapes' measurements with no change behind them would have been worse than leaving the discrepancy
+written down. Both questions are answered now, and the answer to the first one is in the library.
+
+### Three of the four were never a discrepancy
+
+Re-rendering all 93 variants against their own cache:
+
+| part | cached | fresh | what moved |
+|---|---|---|---|
+| `shapes3d-cone` | 2,902.4 mm³, 20×20×20 | **2,853.7 mm³, 19×19×20** | the solid |
+| `gears-bevel` | 3,400 tris | 3,440 tris | volume identical to 7 digits, box to the micron |
+| `gears-herringbone` | 8,700 tris, 71,880.4 mm³ | 8,680 tris, 71,882.4 mm³ | 2 mm³ in 71,880 |
+| `gears-helical` | 47,901.7 mm³ | 47,903.4 mm³ | 1.7 mm³ in 47,902 |
+
+The three gears are the **same solids tessellated differently** — their bounding boxes agree to
+seven digits and their volumes to five — which is the stronger form of T142's observation that a
+forced regeneration rewrites the bytes of 17 STLs whose metrics are identical. The triangle *count*
+is not reproducible either, and republishing it would bake in another sample with no better claim
+to being the number. They are left as they are, deliberately, and this is the record of why.
+
+### The cone: the code moved, and it moved for a reason
+
+`cyl` is one profile revolved into an n-gon prism, which means the volume and the bounding box of
+the *mesh* have a closed form in the profile and the facet count — both of which this library
+computes, with no renderer involved:
+
+```
+sides = 30                                   frag_count(10) under the ambient fa=12, fs=2
+profile = (0,-10) (9,-10) (9.669650,-9.056142) (3.330350,9.056142) (2,10) (0,10)
+reference  vol = 2853.6683   size = 19.339299 × 19.233356 × 20.0
+rendered   vol = 2853.6683   size = 19.339298 × 19.233356 × 20.0
+published  vol = 2902.4472   size = 20.0      × 19.890438 × 20.0
+```
+
+Four decimals of volume and five of every axis. **The renderer did not move.** T130 put a tapered
+rim's chamfer where BOSL2 writes it — the cut runs from the corner *along the cone wall*, not up
+the vertical line through the nominal radius — and the cone is exactly one unit along its own wall
+from where it was: `(10, -10) + 1 × (-7, 20)/√449 = (9.669650, -9.056142)`, to the digit.
+
+The control is better than the agreement. Revolving the **superseded** profile —
+`(10,-9)` where the current one has `(9.669650,-9.056142)` — reproduces **2,902.4 mm³ and
+20 × 19.890438 × 20 exactly**, so the published numbers were the pre-T130 cone and nothing else.
+And it says why the box read 20: under the old rule the chamfer reached the nominal radius, so the
+widest ring of a *treated* rim sat exactly where an untreated one would. **The published bounding
+box was right only because of the defect** — which is the same property T132 found on the fillet
+side, where `max(radius1, radius2)` had been "tight by construction" for the same reason.
+
+### What let it through
+
+`docs/_specgen.py` re-renders every variant and then decides whether to republish. The rule was
+*"more than 5%, of the triangle count or the volume"*. Two of the four published columns were not
+in it at all, and the two that were shared a threshold forty times looser than either needs. The
+cone's volume moved **1.679%**; its box moved a millimetre on two axes and was not consulted.
+
+Measured over all 93 variants, re-rendering against the committed cache moves:
+
+| column | variants that move | worst | now gated at |
+|---|---|---|---|
+| `tris` | 2 | 1.18% (`gears-bevel`) | 5%, unchanged |
+| `vol` | 6 | 0.123% (`screw_drive-phillips`) | 0.5%, **and** the printed value must change |
+| `bbox` | **0** | — | exactly |
+| `wt` | **0** | — | exactly |
+
+So the two columns that were missing are the two that cost nothing to add, and the box is the one
+that catches the cone. Volume keeps a relative tolerance because the renderer genuinely moves it on
+boolean-heavy solids, and gains a second condition — `f"{v:,.1f}"` must differ — because the cache
+stores one decimal, so on the catalogue's smallest solid (29.3 mm³) the rounding of its own cached
+value is worth 0.12% on its own. Running the generator with the new gate republished **exactly one
+variant**, the cone, flagged `(vol, bbox)`; the other 92 were left untouched, so tightening three
+columns costs no churn.
+
+### The metric now has a reference value
+
+DOC-3's note says it: *a measured metric nobody has a reference value for is a number on a page*.
+The catalogue's four columns were a cache of themselves, and the render tests that would have
+checked them skip in CI, where there is no CAD binary. The closed form above needs no binary, so
+`tests/test_the_spec_sheet_metrics_have_a_reference.py` holds all three cylinder-family rows —
+`shapes3d-cylinder`, `shapes3d-cone` and `shapes3d-chamfered-cylinder` — against the library, in
+CI, on both the cached numbers **and** the committed STL's bytes.
+
+Against `origin/main` it fails on **2 of 8** and both are the cone; the plain cylinder, the
+chamfered cylinder and the two controls pass. That is the shape of a check that found a defect
+rather than one that rejects everything.
+
+### The controls
+
+| | asserts | and would fail if |
+|---|---|---|
+| `test_the_superseded_cone_numbers_were_the_pre_t130_chamfer` | the old profile reproduces 2,902.4 and 20×19.890438×20 | the renderer had moved rather than the code |
+| `test_the_reference_would_see_a_rim_that_moved` | a rim 1% in fails both columns | the closed form were insensitive to the thing T130 changed |
+| `test_the_old_gate_is_what_let_the_cone_through` | triangles and volume at 5% report nothing on this cone | the change to the gate were not the change that matters |
+| `test_the_gate_does_not_republish_on_the_noise_it_was_measured_against` | the two re-tessellated gears and the worst volume noise all stay put | the tightened gate churned on the renderer's own repeatability |
+| `test_the_gate_sees_each_column_on_its_own` | each of the four columns is enough by itself | `bbox` or `wt` were still unconsulted |
+
+### Found and not fixed
+
+* **`gears-bevel` publishes 3,400 triangles and renders 3,440**, and `gears-herringbone` 8,700
+  against 8,680. The solids are identical — volume to seven digits, box to the micron — so the
+  triangle column is a sample of a measurement the renderer does not reproduce. The gate tolerates
+  it on purpose; there is no number to correct it to.
+* **The closed form covers the cylinder family only.** It is exact because a `cyl` is one profile
+  revolved, and the other 90 variants are booleans, lofts and hand-written meshes with no such
+  form. A reference for those needs the library's own `VNF`, measured the way `stl_metrics`
+  measures an STL — which is a bigger piece of work than this and worth doing deliberately, not as
+  a footnote to a bounding box. **So DOC-3 stays `reviewed`, not `enforced`:** three rows of 93 is
+  part of a rule and not the rule, and nothing in CI can check the half DOC-3 actually states —
+  that the catalogue was rendered through the real binary. The registry's statuses are binary, so
+  the test is named in DOC-3's note rather than in its `enforced_by`.

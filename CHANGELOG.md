@@ -276,6 +276,25 @@ upgrading a model that uses one.
 
 ### Documentation
 
+- **The spec sheet was publishing a cone 1mm wider than the one the code builds, and the staleness
+  check could not see it.** `cone(height=20, radius1=10, radius2=3, chamfer=1)` appeared as
+  2,902.4 mm³ with a bounding box of 20×20×20; it is **2,853.7 mm³ and 19×19×20**. The solid moved
+  when the tapered rim was corrected (see "Output changes"), and the generator only republished a
+  cached entry when the triangle count or the volume drifted more than **5%** — the volume had
+  moved 1.679%, the triangle count not at all, and the bounding box was not in the check. It is
+  now: `bbox` and `wt` are compared exactly, `vol` at 0.5%, `tris` keeps 5% because it is the one
+  column the renderer does not reproduce. Measured over all 93 catalogue variants, re-rendering
+  moves the box and the watertightness on none of them, so the two columns that were missing cost
+  nothing to add. The other three parts whose caches looked stale — `gears-bevel`,
+  `gears-herringbone` and `gears-helical` — are the same solids tessellated differently, their
+  boxes agreeing to seven digits, and are left alone.
+- **The catalogue's cylinder-family metrics are now checked against the library, in CI.** A `cyl`
+  is one profile revolved into an n-gon prism, so the volume and bounding box of its mesh have a
+  closed form that needs no CAD binary — and it agrees with the real renderer to four decimals of
+  volume and five of every axis. `shapes3d-cylinder`, `shapes3d-cone` and
+  `shapes3d-chamfered-cylinder` are held against that rather than against a cache of themselves,
+  so a change that moves one of those solids without the catalogue being regenerated now fails the
+  build instead of publishing a stale number.
 - **A chamfered cylinder was published as not watertight. It is watertight.** The measurement
   the spec pages use re-identifies an STL's shared vertices by position, and a *degenerate*
   triangle — two of its three vertices the same point — has its collapsed side listed twice among
