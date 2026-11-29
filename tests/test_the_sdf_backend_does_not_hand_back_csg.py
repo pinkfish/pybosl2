@@ -161,6 +161,10 @@ CROSSES_AND_RETURNS: dict[str, str] = {
         "reads vertices and faces out of the mesh and returns them as a plain pair -- neutral "
         "geometry that belongs to no backend (SPEC C-16)."
     ),
+    "pybosl2/sdf/shapes2d.py::text2d": (
+        "reads 2-D glyph contour rings out of native PythonSCAD text().mesh() and builds a pure "
+        "SDF PyShape2D from them via region2d()."
+    ),
 }
 
 
