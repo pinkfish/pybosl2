@@ -21,6 +21,7 @@ import math
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 # Add repo root to sys.path before importing from docs or tests
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -1502,14 +1503,75 @@ def _derive_code(expr: str) -> tuple[str, str]:
     return f"{cls}.{method}({args})", f"{method}({args})"
 
 
+# How far each published column may move before the cached entry is republished, and why.
+#
+# This gate used to read "more than 5 %, of the triangle count or the volume". Two of the four
+# columns were not in it at all, and the two that were shared a threshold forty times looser than
+# either of them needs. T143 measured it: re-rendering all **93** variants against their own cache
+# moves the triangle count on 2 of them (by up to 1.18 %), the volume on 6 (by up to 0.123 %), and
+# the bounding box and watertightness on **none**. So:
+#
+#   * `bbox` and `wt` are compared exactly. They cost nothing -- no variant in the catalogue moves
+#     them between runs -- and the box is the column that caught `shapes3d-cone`.
+#   * `vol` gets 0.5 %: four times the worst observed noise (`screw_drive-phillips`, 0.123 %, a
+#     boolean-heavy solid whose curved cut re-tessellates) and a third of the real change the old
+#     threshold hid (the cone's 1.679 %).
+#   * `tris` keeps 5 %. It is the one column the renderer does not reproduce: `gears-bevel` came
+#     back 3,400 -> 3,440 and `gears-herringbone` 8,700 -> 8,680 with their volume identical to
+#     seven digits and their bounding box identical to the micron, so those are the same two
+#     solids tessellated differently. A tight gate here would republish on noise.
+TRIS_DRIFT = 0.05
+VOL_DRIFT = 0.005
+
+
+def metrics_moved(cached: dict[str, Any], tris: int, volume: float, bbox: str, watertight: bool) -> list[str]:
+    """Which of the four published columns have moved far enough to republish.
+
+    Args:
+        cached: The cached entry, as `{"tris", "vol", "bbox", "wt"}`.
+        tris: Triangle count of the fresh render.
+        volume: Enclosed volume of the fresh render.
+        bbox: Fresh bounding box, already formatted the way the cache stores it.
+        watertight: Whether the fresh render is watertight.
+
+    Returns:
+        The names of the columns that moved, in the order the page shows them; empty when the
+        cached entry still describes this render.
+
+    """
+    moved: list[str] = []
+    cached_tris = float(cached["tris"])
+    if abs(float(tris) - cached_tris) / max(cached_tris, 1.0) > TRIS_DRIFT:
+        moved.append("tris")
+    try:
+        cached_vol = float(str(cached["vol"]).replace(",", ""))
+        # Both conditions mean something. The page prints the volume to one decimal, so a move
+        # that does not change `f"{v:,.1f}"` cannot change the page however it is measured --
+        # which is what keeps the smallest solid in the catalogue (`screw_drive-phillips`, 29.3)
+        # from being republished over the rounding of its own cached value. And a move that does
+        # change the string is still only noise until it clears the renderer's reproducibility.
+        drifted = f"{volume:,.1f}" != str(cached["vol"]) and (
+            abs(volume - cached_vol) / max(cached_vol, 1.0) > VOL_DRIFT
+        )
+    except (ValueError, ZeroDivisionError):
+        drifted = True
+    if drifted:
+        moved.append("vol")
+    if bbox != cached["bbox"]:
+        moved.append("bbox")
+    if watertight != bool(cached["wt"]):
+        moved.append("wt")
+    return moved
+
+
 def build_variant_stls(force: bool = False) -> dict:
     """Render every variant to specs/_stl/<module>-<id>.stl and measure it; cache to metrics.json.
 
     Returns {module: {id: {tris, vol, bbox, wt}}}.  When a cached STL already exists the
-    variant is STILL re-rendered; if the new metrics differ by more than 5 % (tri count or
-    volume) from the cached entry the STL and metrics are overwritten, otherwise the
-    cached version is kept unchanged.  With *force* the comparison is skipped and every
-    variant is unconditionally overwritten.
+    variant is STILL re-rendered; if any published column has moved further than
+    :func:`metrics_moved` allows the STL and metrics are overwritten, otherwise the cached
+    version is kept unchanged.  With *force* the comparison is skipped and every variant is
+    unconditionally overwritten.
     """
     STL_DIR.mkdir(parents=True, exist_ok=True)
     cache_path = STL_DIR / "metrics.json"
@@ -1537,23 +1599,22 @@ def build_variant_stls(force: bool = False) -> dict:
                     continue
                 new_mm = stl_metrics(tmp_stl)
                 cached_entry = cache[mod][vid]
-                cached_tris = float(cached_entry["tris"])
-                tris_delta = abs(float(new_mm.ntris) - cached_tris) / max(cached_tris, 1)
-                try:
-                    cached_vol = float(cached_entry["vol"].replace(",", ""))
-                    vol_delta = abs(new_mm.volume - cached_vol) / max(cached_vol, 1.0)
-                except (ValueError, ZeroDivisionError):
-                    vol_delta = 1.0
-                if tris_delta > 0.05 or vol_delta > 0.05:
+                size = "×".join(str(round(float(v))) for v in new_mm.size)
+                moved = metrics_moved(cached_entry, new_mm.ntris, new_mm.volume, size, bool(new_mm.watertight))
+                if moved:
                     tmp_stl.replace(stl)
-                    size = "×".join(str(round(float(v))) for v in new_mm.size)
                     cache[mod][vid] = {
                         "tris": new_mm.ntris,
                         "vol": f"{new_mm.volume:,.1f}",
                         "bbox": size,
                         "wt": bool(new_mm.watertight),
                     }
-                    print(f"  updated {mod}-{vid}: {new_mm.ntris} tris (was {cached_entry['tris']})")
+                    print(
+                        f"  updated {mod}-{vid} ({', '.join(moved)}): {new_mm.ntris} tris, "
+                        f"{new_mm.volume:,.1f} mm³, {size}, wt={new_mm.watertight} "
+                        f"(was {cached_entry['tris']} tris, {cached_entry['vol']} mm³, "
+                        f"{cached_entry['bbox']}, wt={cached_entry['wt']})"
+                    )
                 else:
                     tmp_stl.unlink()
                     print(f"  unchanged {mod}-{vid}")
