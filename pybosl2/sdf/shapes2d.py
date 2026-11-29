@@ -1547,10 +1547,10 @@ def text2d(
         direction: Text direction (``"ltr"``, ``"rtl"``, ``"ttb"``, ``"btt"``).
         language: Language code.
         script: Script code.
-        fn: Curve fragment count passed to glyph outline extraction.
-        fa: Minimum fragment angle passed to glyph outline extraction.
-        fs: Minimum fragment size passed to glyph outline extraction.
-        res: Sampling resolution for the SDF backend.
+        fn: Curve fragment count for glyph outlines. Omitted, the ambient ``use_defaults(fn=...)`` value applies.
+        fa: Minimum fragment angle for glyph outlines. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
+        fs: Minimum fragment size for glyph outlines. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
+        res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
 
     Returns:
         A 2-D SDF shape representing the text outlines.
