@@ -2189,7 +2189,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">csg_part</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">csg_part</span><span class="p">,</span> <span class="n">current_backend</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">frag_count</span> <span class="k">as</span> <span class="n">_frag_count</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">native</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.caps</span><span class="w"> </span><span class="kn">import</span> <span class="n">CapType</span>
@@ -4167,13 +4167,60 @@
     <span class="c1"># Not "2-D geometry" -- the same copy-paste that mislabelled Worm. A bevel gear's teeth are</span>
     <span class="c1"># built with `VNF.vertex_array`, and a non-convex mesh has no distance-field form. Both wrong</span>
     <span class="c1"># reasons were invisible while the refusal fired generically at construction.</span>
-    <span class="nd">@csg_part</span><span class="p">(</span><span class="s2">"builds its teeth as a VNF, and a non-convex mesh has no distance-field form"</span><span class="p">)</span>
+    <span class="nd">@csg_part</span><span class="p">(</span>
+        <span class="s2">"lofts its 3,440-face tooth surface down a cone between sections that are **scaled** as "</span>
+        <span class="s2">"well as turned. A field reads a loft pointwise by recovering which station a point "</span>
+        <span class="s2">"belongs to -- `z` for a twisted prism, `atan2` for a helix -- and then undoing that "</span>
+        <span class="s2">"station's transform. A cone-swept tooth's station is recoverable from neither, so there "</span>
+        <span class="s2">"is no pointwise test to write (T142)"</span>
+    <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the bevel gear geometry."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_worm_field</span><span class="p">(</span>
+    <span class="n">cross</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span>
+    <span class="n">length</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">revs</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">left_handed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return a worm as a twisted prism of its own cross-section -- the field route (T142).</span>
+
+<span class="sd">    `Worm`'s refusal used to read "sweeps its helical thread as a VNF, and a non-convex mesh has no</span>
+<span class="sd">    distance-field form". A worm is a stack of one outline turned a little further at each step, so</span>
+<span class="sd">    it is `linear_extrude(twist=)`, which has an exact field; what the refusal described was the</span>
+<span class="sd">    *spelling* the CSG side uses. Measured against that mesh at its own vertices, at exactly 0.0,</span>
+<span class="sd">    over four worms including a left-handed one and a three-start one.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        cross: The worm's cross-section outline, as ``[x, y]`` points.</span>
+<span class="sd">        length: The worm's length along Z.</span>
+<span class="sd">        revs: How many revolutions the thread makes over that length.</span>
+<span class="sd">        diameter: The pitch diameter, which becomes the nominal anchor box.</span>
+<span class="sd">        left_handed: Mirror the thread.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The worm.</span>
+
+<span class="sd">    """</span>
+    <span class="c1"># `linear_extrude` leaves the bottom face unturned, and the station walk starts the worm half a</span>
+    <span class="c1"># sweep back, so the half-sweep is applied to the *outline* rather than to the finished prism.</span>
+    <span class="c1"># Turning the solid instead recomputes its box from the box's own corners, which reads 45.59</span>
+    <span class="c1"># across for a worm 40.00 wide -- the case T136 fixed for rotated non-box shapes generally.</span>
+    <span class="n">start</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="o">-</span><span class="mi">180</span> <span class="o">*</span> <span class="n">revs</span><span class="p">)</span>
+    <span class="n">cs</span><span class="p">,</span> <span class="n">sn</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">start</span><span class="p">),</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">start</span><span class="p">)</span>
+    <span class="n">turned</span> <span class="o">=</span> <span class="n">Path2D</span><span class="p">([[</span><span class="n">x</span> <span class="o">*</span> <span class="n">cs</span> <span class="o">-</span> <span class="n">y</span> <span class="o">*</span> <span class="n">sn</span><span class="p">,</span> <span class="n">x</span> <span class="o">*</span> <span class="n">sn</span> <span class="o">+</span> <span class="n">y</span> <span class="o">*</span> <span class="n">cs</span><span class="p">]</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">cross</span><span class="p">])</span>
+    <span class="n">worm</span> <span class="o">=</span> <span class="n">turned</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">length</span><span class="p">,</span> <span class="n">twist</span><span class="o">=-</span><span class="mi">360</span> <span class="o">*</span> <span class="n">revs</span><span class="p">,</span> <span class="n">center</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">left_handed</span><span class="p">:</span>
+        <span class="c1"># A reflection, not a negative scale: the field backend refuses a non-positive factor, and</span>
+        <span class="c1"># `mirror` is what the VNF route's own x-flip means (the `HerringboneGear` finding, T14).</span>
+        <span class="n">worm</span> <span class="o">=</span> <span class="n">worm</span><span class="o">.</span><span class="n">mirror</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">worm</span><span class="o">.</span><span class="n">with_nominal_size</span><span class="p">([</span><span class="n">diameter</span><span class="p">,</span> <span class="n">diameter</span><span class="p">,</span> <span class="n">length</span><span class="p">])</span>
 
 
 <div class="viewcode-block" id="Worm">
@@ -4275,6 +4322,13 @@
                 <span class="n">refined</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">polars</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">j</span> <span class="o">*</span> <span class="n">delta</span> <span class="o">/</span> <span class="n">steps</span><span class="p">,</span> <span class="n">_lerp</span><span class="p">(</span><span class="n">polars</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">1</span><span class="p">],</span> <span class="n">polars</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">],</span> <span class="n">j</span> <span class="o">/</span> <span class="n">steps</span><span class="p">)])</span>
         <span class="n">cross</span> <span class="o">=</span> <span class="p">[</span><span class="n">_polar_xy</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">a</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span> <span class="k">for</span> <span class="n">a</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">refined</span><span class="p">]</span>
         <span class="n">revs</span> <span class="o">=</span> <span class="n">length</span> <span class="o">/</span> <span class="n">center</span> <span class="o">/</span> <span class="n">starts</span>
+        <span class="c1"># The stations below are `zrot(i * astep) @ up(i * zstep)` of that one fixed cross-section,</span>
+        <span class="c1"># which makes the whole worm a *twisted prism* of it -- and a twisted prism has an exact</span>
+        <span class="c1"># field (T142). The VNF is the BOSL2 port and stays the CSG route; the two are the same</span>
+        <span class="c1"># solid, measured at the mesh's own vertices.</span>
+        <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_worm_field</span><span class="p">(</span><span class="n">cross</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">revs</span><span class="p">,</span> <span class="n">diameter</span><span class="p">,</span> <span class="n">left_handed</span><span class="p">)</span>
+
         <span class="n">zsteps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">ceil</span><span class="p">(</span><span class="n">revs</span> <span class="o">*</span> <span class="mi">360</span> <span class="o">/</span> <span class="n">maxang</span><span class="p">))</span>
         <span class="n">zstep</span><span class="p">,</span> <span class="n">astep</span> <span class="o">=</span> <span class="n">length</span> <span class="o">/</span> <span class="n">zsteps</span><span class="p">,</span> <span class="n">revs</span> <span class="o">*</span> <span class="mi">360</span> <span class="o">/</span> <span class="n">zsteps</span>
         <span class="n">profiles</span> <span class="o">=</span> <span class="p">[]</span>
@@ -4315,9 +4369,13 @@
     <span class="c1"># Not "2-D geometry" -- that reason was copy-pasted from BevelGear. A worm is a swept helical</span>
     <span class="c1"># thread built with `VNF.vertex_array`, and a non-convex mesh has no distance-field form. The</span>
     <span class="c1"># wrong reason was invisible while the refusal fired at construction with a generic message.</span>
-    <span class="nd">@csg_part</span><span class="p">(</span><span class="s2">"sweeps its helical thread as a VNF, and a non-convex mesh has no distance-field form"</span><span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the worm geometry."""</span>
+<span class="w">        </span><span class="sd">"""Return the worm geometry.</span>
+
+<span class="sd">        Builds on either backend since T142. The refusal here said a worm's helical thread is a</span>
+<span class="sd">        non-convex mesh with no distance-field form; a worm is a *twisted prism* of one fixed</span>
+<span class="sd">        cross-section, which has an exact field (see `_build`).</span>
+<span class="sd">        """</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_build</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span></div>
@@ -4492,7 +4550,11 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_teeth</span>
 
     <span class="nd">@property</span>
-    <span class="nd">@csg_part</span><span class="p">(</span><span class="s2">"cuts its throated teeth into a VNF, and a non-convex mesh has no distance-field form"</span><span class="p">)</span>
+    <span class="nd">@csg_part</span><span class="p">(</span>
+        <span class="s2">"lofts its 11,016-face throat around an arc between sections that are **scaled**, turned "</span>
+        <span class="s2">"about X and moved -- so, like BevelGear, which station a point belongs to is not "</span>
+        <span class="s2">"recoverable from the point, and a field has no pointwise test for it (T142)"</span>
+    <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the worm gear geometry."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

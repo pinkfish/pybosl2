@@ -2165,18 +2165,18 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Sequence</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">csg_part</span>
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Solid</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">Anchor</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">anchor_vector</span><span class="p">,</span> <span class="n">unwrap</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.masking</span><span class="w"> </span><span class="kn">import</span> <span class="n">chamfer_edge_mask</span><span class="p">,</span> <span class="n">edge_mask</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts._buildable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Buildable</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.points</span><span class="w"> </span><span class="kn">import</span> <span class="n">Point</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2Solid</span><span class="p">,</span> <span class="n">cuboid</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">_finish3</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.solid</span><span class="w"> </span><span class="kn">import</span> <span class="n">cuboid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.turtle</span><span class="w"> </span><span class="kn">import</span> <span class="n">TurtleCommand</span><span class="p">,</span> <span class="n">turtle2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.turtle</span><span class="w"> </span><span class="kn">import</span> <span class="n">TurtleCommandType</span> <span class="k">as</span> <span class="n">TCT</span>  <span class="c1"># noqa: N817</span>
 
@@ -2292,7 +2292,7 @@
         <span class="c1"># (the top face is 0.32 mm right of the bottom one), which sits the body half of that</span>
         <span class="c1"># offset to the left of the anchor box.</span>
         <span class="n">shift</span> <span class="o">=</span> <span class="mf">0.64115</span> <span class="o">/</span> <span class="mi">2</span>
-        <span class="n">body</span> <span class="o">=</span> <span class="n">Bosl2Solid</span><span class="p">(</span><span class="n">unwrap</span><span class="p">(</span><span class="n">pts</span><span class="o">.</span><span class="n">linear_sweep</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">length</span><span class="p">)))</span><span class="o">.</span><span class="n">orient</span><span class="p">(</span><span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
+        <span class="n">body</span> <span class="o">=</span> <span class="n">pts</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">length</span><span class="p">)</span><span class="o">.</span><span class="n">orient</span><span class="p">(</span><span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
         <span class="n">body</span> <span class="o">=</span> <span class="n">body</span><span class="o">.</span><span class="n">left</span><span class="p">(</span><span class="n">shift</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
         <span class="c1"># where the profile's own origin (its bottom-left corner) lands, so the cutouts below can</span>
         <span class="c1"># be placed in the same coordinates the profile was drawn in</span>
@@ -2317,14 +2317,18 @@
                 <span class="mf">0.0</span><span class="p">,</span>
             <span class="p">]</span>
         <span class="p">)</span>
-        <span class="n">body</span> <span class="o">=</span> <span class="n">body</span> <span class="o">-</span> <span class="p">(</span><span class="n">notch</span> <span class="o">|</span> <span class="n">notch</span><span class="o">.</span><span class="n">scale</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]))</span>
+        <span class="c1"># The far-end notch is the near one mirrored, which `scale([1, -1, 1])` spells as a</span>
+        <span class="c1"># negative factor -- a reflection written as a scale. The field backend refuses that</span>
+        <span class="c1"># outright ("factors must be positive"), and `mirror` is what it meant; same solid on</span>
+        <span class="c1"># either backend (the `HerringboneGear` finding, T14).</span>
+        <span class="n">body</span> <span class="o">=</span> <span class="n">body</span> <span class="o">-</span> <span class="p">(</span><span class="n">notch</span> <span class="o">|</span> <span class="n">notch</span><span class="o">.</span><span class="n">mirror</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">]))</span>
 
         <span class="c1"># 3. Subtract the facet down the left edge: the facet polygon is drawn in the profile's</span>
         <span class="c1"># own coordinates, so it is placed back onto them.</span>
         <span class="n">cutout_len</span> <span class="o">=</span> <span class="mf">26.0</span>
         <span class="n">facet_x</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">facet</span><span class="p">]</span>
         <span class="n">facet_y</span> <span class="o">=</span> <span class="p">[</span><span class="n">p</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">facet</span><span class="p">]</span>
-        <span class="n">cut2</span> <span class="o">=</span> <span class="n">Bosl2Solid</span><span class="p">(</span><span class="n">unwrap</span><span class="p">(</span><span class="n">Path2D</span><span class="p">(</span><span class="n">facet</span><span class="p">)</span><span class="o">.</span><span class="n">linear_sweep</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">cutout_len</span><span class="p">)))</span><span class="o">.</span><span class="n">orient</span><span class="p">(</span><span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
+        <span class="n">cut2</span> <span class="o">=</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">facet</span><span class="p">)</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">cutout_len</span><span class="p">)</span><span class="o">.</span><span class="n">orient</span><span class="p">(</span><span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
         <span class="n">cut2</span> <span class="o">=</span> <span class="n">cut2</span><span class="o">.</span><span class="n">translate</span><span class="p">(</span>
             <span class="p">[</span>
                 <span class="n">profile_x</span> <span class="o">+</span> <span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">facet_x</span><span class="p">)</span> <span class="o">+</span> <span class="nb">max</span><span class="p">(</span><span class="n">facet_x</span><span class="p">))</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span>
@@ -2371,17 +2375,14 @@
             <span class="p">)</span>
             <span class="k">assert</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
 
-        <span class="c1"># Resolve anchor offset and finish using _finish3</span>
-        <span class="n">a</span> <span class="o">=</span> <span class="n">anchor_vector</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
-        <span class="n">offset</span> <span class="o">=</span> <span class="p">[</span><span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">botwid</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">length</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="o">-</span><span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">*</span> <span class="n">thickness</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="o">=</span> <span class="n">_finish3</span><span class="p">(</span>
-            <span class="n">body</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span>
-            <span class="n">offset</span><span class="p">,</span>
-            <span class="n">spin</span><span class="p">,</span>
-            <span class="n">orient</span><span class="p">,</span>
-            <span class="n">size</span><span class="o">=</span><span class="p">(</span><span class="n">botwid</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">thickness</span><span class="p">),</span>
-            <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
+        <span class="c1"># Anchor, spin and orient against the plate's nominal box. This used to go through</span>
+        <span class="c1"># `_finish3`, which unwraps to a native handle -- `.shape` -- that a field solid does not</span>
+        <span class="c1"># have, so the part was CSG-only by its last three lines rather than by its geometry.</span>
+        <span class="c1"># `reorient(bbox=)` is the same three moves in the same order, on the shared contract.</span>
+        <span class="n">half</span> <span class="o">=</span> <span class="p">[</span><span class="n">botwid</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">length</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span> <span class="n">thickness</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">]</span>
+        <span class="n">box</span> <span class="o">=</span> <span class="p">[[</span><span class="o">-</span><span class="n">v</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">half</span><span class="p">],</span> <span class="n">half</span><span class="p">]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="o">=</span> <span class="n">body</span><span class="o">.</span><span class="n">reorient</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">orient</span><span class="o">=</span><span class="n">orient</span><span class="p">,</span> <span class="n">bbox</span><span class="o">=</span><span class="n">box</span><span class="p">)</span><span class="o">.</span><span class="n">with_nominal_size</span><span class="p">(</span>
+            <span class="p">[</span><span class="n">botwid</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">thickness</span><span class="p">],</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span>
         <span class="p">)</span>
 
     <span class="nd">@property</span>
@@ -2390,9 +2391,13 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_chamfer</span>
 
     <span class="nd">@property</span>
-    <span class="nd">@csg_part</span><span class="p">(</span><span class="s2">"builds its body by sweeping a 2-D outline into a mesh with linear_sweep()"</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Bosl2Solid</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the RC2 plate geometry."""</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the RC2 plate geometry.</span>
+
+<span class="sd">        Builds on either backend since T142. The refusal here named `linear_sweep()`, which meshes</span>
+<span class="sd">        the profile and hands over a non-convex polyhedron -- but the profile sweep *is* a plain</span>
+<span class="sd">        extrusion, and `linear_extrude` has dispatched for a while (the `walls` finding, T14).</span>
+<span class="sd">        """</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span></div>
 
 

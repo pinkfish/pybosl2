@@ -2823,7 +2823,12 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_thick</span>
 
     <span class="nd">@property</span>
-    <span class="nd">@csg_part</span><span class="p">(</span><span class="s2">"builds its braced sheet from a VNF handed over vertex by vertex, which has no distance-field form"</span><span class="p">)</span>
+    <span class="nd">@csg_part</span><span class="p">(</span>
+        <span class="s2">"is a hand-written 44-face polyhedron -- a tapered web between two rims, given vertex by "</span>
+        <span class="s2">"vertex rather than built from an operation a field has a form for. Closing it needs "</span>
+        <span class="s2">"either a convex decomposition of the mesh or a lofted prism whose cross-section is "</span>
+        <span class="s2">"interpolated per point, which is a new primitive rather than a route (T142)"</span>
+    <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the wall geometry."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

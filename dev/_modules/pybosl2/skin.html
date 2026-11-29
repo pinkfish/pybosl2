@@ -2812,6 +2812,71 @@
 <span class="n">_EPS_LEN</span> <span class="o">=</span> <span class="mf">1e-9</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_sweep_on_sdf</span><span class="p">(</span>
+    <span class="n">shape</span><span class="p">:</span> <span class="s2">"PathLike"</span><span class="p">,</span>
+    <span class="n">stations</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Any</span><span class="p">],</span>
+    <span class="n">caps</span><span class="p">:</span> <span class="n">CapsSpec</span><span class="p">,</span>
+    <span class="n">closed</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">scalevals</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build `path_sweep`'s solid as the SDF backend's own field rather than meshing it.</span>
+
+<span class="sd">    The same arrangement `spiral_sweep` has, and for the same reason: a profile swept along a path</span>
+<span class="sd">    has an exact distance-field form, and this module's own route builds a `VNF` and calls</span>
+<span class="sd">    `.polyhedron()` on it, which is SPEC B-5's lossy conversion -- and a one-way door, since</span>
+<span class="sd">    `to_sdf` refuses on a CSG solid outright. The stations are the ones computed above, so the two</span>
+<span class="sd">    routes are the same solid by construction rather than by agreement (T142).</span>
+
+<span class="sd">    Three of `path_sweep`'s arguments do not survive the crossing and each refuses by name. `style`</span>
+<span class="sd">    does survive: it chooses how a grid cell is split into triangles, and a field has no triangles,</span>
+<span class="sd">    so it falls under SPEC B-9's tessellation carve-out and is accepted and ignored.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        shape: The cross-section being swept.</span>
+<span class="sd">        stations: The 4x4 transforms the cross sections are placed with.</span>
+<span class="sd">        caps: The caller's cap specification.</span>
+<span class="sd">        closed: Whether the sweep loops.</span>
+<span class="sd">        scalevals: The per-station ``[sx, sy]`` scale factors.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The swept solid, on the SDF backend.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        UnsupportedByBackendError: if the sweep is scaled, uncapped or decoratively capped.</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedByBackendError</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span> <span class="k">as</span> <span class="n">_Path2D</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">swept_profile</span>
+
+    <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">sx</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1e-12</span> <span class="ow">or</span> <span class="nb">abs</span><span class="p">(</span><span class="n">sy</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">1e-12</span> <span class="k">for</span> <span class="n">sx</span><span class="p">,</span> <span class="n">sy</span> <span class="ow">in</span> <span class="n">scalevals</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
+            <span class="s2">"path_sweep(scale=)"</span><span class="p">,</span>
+            <span class="s2">"sdf"</span><span class="p">,</span>
+            <span class="n">hint</span><span class="o">=</span><span class="s2">"a scaled cross-section makes each station a non-rigid motion, so the field "</span>
+            <span class="s1">'cannot read the profile back out of it; sweep it inside `with use_backend("csg")` '</span>
+            <span class="s2">"and bring it over with .to_csg()."</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">for</span> <span class="n">spec</span> <span class="ow">in</span> <span class="n">norm_caps</span><span class="p">(</span><span class="n">caps</span><span class="p">,</span> <span class="n">closed</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">spec</span><span class="o">.</span><span class="n">cap_type</span> <span class="o">==</span> <span class="n">CapType</span><span class="o">.</span><span class="n">NONE</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">closed</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
+                <span class="s2">"path_sweep(caps=CapType.NONE)"</span><span class="p">,</span>
+                <span class="s2">"sdf"</span><span class="p">,</span>
+                <span class="n">hint</span><span class="o">=</span><span class="s2">"an uncapped sweep is an open surface and a distance field describes only "</span>
+                <span class="s2">"solids -- there is no inside to be on. Sweep the path closed, or cap it with "</span>
+                <span class="s2">"CapType.BUTT."</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">spec</span><span class="o">.</span><span class="n">cap_type</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="n">CapType</span><span class="o">.</span><span class="n">BUTT</span><span class="p">,</span> <span class="n">CapType</span><span class="o">.</span><span class="n">NONE</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"path_sweep(caps=CapType.</span><span class="si">{</span><span class="n">spec</span><span class="o">.</span><span class="n">cap_type</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2">)"</span><span class="p">,</span>
+                <span class="s2">"sdf"</span><span class="p">,</span>
+                <span class="n">hint</span><span class="o">=</span><span class="s2">"a decorative cap is a profile revolved about the path's end, which this "</span>
+                <span class="s2">"backend's sweep does not build; CapType.BUTT is the flat end it does."</span><span class="p">,</span>
+            <span class="p">)</span>
+    <span class="n">profile</span> <span class="o">=</span> <span class="n">shape</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">_Path2D</span><span class="p">)</span> <span class="k">else</span> <span class="n">_Path2D</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">swept_profile</span><span class="p">(</span><span class="n">profile</span><span class="p">,</span> <span class="n">stations</span><span class="p">)</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_path_sweep</span><span class="p">(</span>
     <span class="n">shape</span><span class="p">:</span> <span class="s2">"PathLike"</span><span class="p">,</span>
     <span class="n">path</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">|</span> <span class="n">Path2D</span> <span class="o">|</span> <span class="n">Path3D</span><span class="p">,</span>
@@ -2982,6 +3047,12 @@
     <span class="n">transform_list</span> <span class="o">=</span> <span class="p">[</span><span class="n">unscaled</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">@</span> <span class="n">scale_list</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">unscaled</span><span class="p">))]</span>
     <span class="k">if</span> <span class="n">transforms</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">transform_list</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_backend</span>
+
+    <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_sweep_on_sdf</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">transform_list</span><span class="p">,</span> <span class="n">caps</span><span class="p">,</span> <span class="n">closed</span><span class="p">,</span> <span class="n">scalevals</span><span class="p">)</span>
+
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span> <span class="k">as</span> <span class="n">_Path2D</span>
 
     <span class="n">shp</span> <span class="o">=</span> <span class="n">clockwise_polygon</span><span class="p">(</span><span class="n">shape</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">_Path2D</span><span class="p">)</span> <span class="k">else</span> <span class="n">_Path2D</span><span class="p">(</span><span class="n">shape</span><span class="p">))</span>

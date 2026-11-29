@@ -2416,8 +2416,11 @@ standard Manfrotto RC2 quick-release tripod mount plate.</p>
 
 <dl class="py property objdesc">
 <dt class="sig sig-object highlight py" id="pybosl2.parts.tripod_mounts.ManfrottoRC2Plate.shape">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><span class="pre">CsgSolid</span></span><a class="headerlink" href="#pybosl2.parts.tripod_mounts.ManfrottoRC2Plate.shape" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><a class="reference internal" href="../foundational/solid.html#pybosl2.solid.Solid" title="pybosl2.solid.Solid (Python class) — Bases: Shape, Protocol"><span class="pre">Solid</span></a></span><a class="headerlink" href="#pybosl2.parts.tripod_mounts.ManfrottoRC2Plate.shape" title="Link to this definition">¶</a></dt>
 <dd><p>Return the RC2 plate geometry.</p>
+<p>Builds on either backend since T142. The refusal here named <cite>linear_sweep()</cite>, which meshes
+the profile and hands over a non-convex polyhedron – but the profile sweep <em>is</em> a plain
+extrusion, and <cite>linear_extrude</cite> has dispatched for a while (the <cite>walls</cite> finding, T14).</p>
 </dd></dl>
 
 </dd></dl>

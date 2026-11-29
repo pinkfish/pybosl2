@@ -3115,6 +3115,8 @@ starts and <em>left_handed</em> flips the helix.</p>
 <dt class="sig sig-object highlight py" id="pybosl2.parts.threading.ThreadedRod.shape">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><a class="reference internal" href="../foundational/solid.html#pybosl2.solid.Solid" title="pybosl2.solid.Solid (Python class) — Bases: Shape, Protocol"><span class="pre">Solid</span></a></span><a class="headerlink" href="#pybosl2.parts.threading.ThreadedRod.shape" title="Link to this definition">¶</a></dt>
 <dd><p>Build and return the threaded rod geometry (cached).</p>
+<p>Builds on either backend since T142: the grid below is the CSG route, and on a field
+backend the same rod comes from <cite>spiral_sweep</cite>’s closed form (see <cite>_rod_field</cite>).</p>
 </dd></dl>
 
 </dd></dl>
@@ -3207,6 +3209,7 @@ starts and <em>left_handed</em> flips the helix.</p>
 <dt class="sig sig-object highlight py" id="pybosl2.parts.threading.ThreadedNut.shape">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><a class="reference internal" href="../foundational/solid.html#pybosl2.solid.Solid" title="pybosl2.solid.Solid (Python class) — Bases: Shape, Protocol"><span class="pre">Solid</span></a></span><a class="headerlink" href="#pybosl2.parts.threading.ThreadedNut.shape" title="Link to this definition">¶</a></dt>
 <dd><p>Build and return the nut geometry (cached).</p>
+<p>Builds on either backend since T142, because the tap it cuts the thread with does.</p>
 </dd></dl>
 
 </dd></dl>

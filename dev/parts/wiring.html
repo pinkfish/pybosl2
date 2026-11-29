@@ -2488,8 +2488,11 @@ finely the rounded corners are faceted.</p>
 
 <dl class="py property objdesc">
 <dt class="sig sig-object highlight py" id="pybosl2.parts.wiring.WireBundle.shape">
-<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><span class="pre">CsgSolid</span></span><a class="headerlink" href="#pybosl2.parts.wiring.WireBundle.shape" title="Link to this definition">¶</a></dt>
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><a class="reference internal" href="../foundational/solid.html#pybosl2.solid.Solid" title="pybosl2.solid.Solid (Python class) — Bases: Shape, Protocol"><span class="pre">Solid</span></a></span><a class="headerlink" href="#pybosl2.parts.wiring.WireBundle.shape" title="Link to this definition">¶</a></dt>
 <dd><p>Return the wire bundle geometry.</p>
+<p>Builds on either backend since T142 reconciled the two <cite>path_sweep</cite> implementations: the
+SDF backend places its cross sections with the same frames the meshed sweep does, so a
+swept bundle is the same solid either way.</p>
 </dd></dl>
 
 </dd></dl>

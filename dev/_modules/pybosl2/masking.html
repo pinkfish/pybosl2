@@ -2416,7 +2416,7 @@
 <div class="viewcode-block" id="edge_mask">
 <a class="viewcode-back" href="../../foundational/masking.html#pybosl2.masking.edge_mask">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">edge_mask</span><span class="p">(</span>
-    <span class="n">body</span><span class="p">:</span> <span class="s2">"Bosl2Solid"</span><span class="p">,</span>
+    <span class="n">body</span><span class="p">:</span> <span class="s2">"Solid"</span><span class="p">,</span>
     <span class="n">edges</span><span class="p">:</span> <span class="n">EdgeAtom</span> <span class="o">|</span> <span class="nb">list</span><span class="p">[</span><span class="n">EdgeAtom</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">ALL</span><span class="p">,</span>
     <span class="n">except_edges</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">EdgeAtom</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">mask</span><span class="p">:</span> <span class="s2">"Solid | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2427,6 +2427,13 @@
     <span class="n">return_cutter</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid | None"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Cut a 3-D edge cutter along each selected edge of the box-shaped *body*.</span>
+
+<span class="sd">    *body* was annotated `Bosl2Solid` -- the CSG wrapper -- until T142, and it was the last</span>
+<span class="sd">    CSG-only annotation in this pipeline: the body is only ever subtracted from and handed back,</span>
+<span class="sd">    which is the shared contract and nothing more. The declaration was what kept</span>
+<span class="sd">    `ManfrottoRC2Plate` off the field backend as far as the checker was concerned, after the part</span>
+<span class="sd">    itself had been converted. Widened on the signature rather than cast at the call site, because</span>
+<span class="sd">    a cast there would have asserted something untrue about every other caller too.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        body: The box solid to cut.</span>

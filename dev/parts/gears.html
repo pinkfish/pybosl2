@@ -4892,6 +4892,9 @@ rack built from this outline is not tied to CSG (see <a class="reference interna
 <dt class="sig sig-object highlight py" id="pybosl2.parts.gears.Worm.shape">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">shape</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><a class="reference internal" href="../foundational/solid.html#pybosl2.solid.Solid" title="pybosl2.solid.Solid (Python class) — Bases: Shape, Protocol"><span class="pre">Solid</span></a></span><a class="headerlink" href="#pybosl2.parts.gears.Worm.shape" title="Link to this definition">¶</a></dt>
 <dd><p>Return the worm geometry.</p>
+<p>Builds on either backend since T142. The refusal here said a worm’s helical thread is a
+non-convex mesh with no distance-field form; a worm is a <em>twisted prism</em> of one fixed
+cross-section, which has an exact field (see <cite>_build</cite>).</p>
 </dd></dl>
 
 </dd></dl>
