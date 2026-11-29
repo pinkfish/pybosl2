@@ -2704,6 +2704,7 @@
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Flat</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a text shape on the active backend.</span>
 
@@ -2725,10 +2726,12 @@
 <span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
-<span class="sd">        fn: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fn=...)`` value applies;</span>
+<span class="sd">        fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies;</span>
 <span class="sd">            ``fn=0`` opts back out to fa/fs.</span>
-<span class="sd">        fa: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
-<span class="sd">        fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
+<span class="sd">        fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
+<span class="sd">        fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
+<span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
+<span class="sd">            applies.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing text.</span>
@@ -2742,10 +2745,29 @@
 <span class="sd">    """</span>
     <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span> <span class="o">=</span> <span class="n">resolve_placement_2d</span><span class="p">(</span><span class="n">placement</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">function</span><span class="o">=</span><span class="s2">"text"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
-            <span class="s2">"text"</span><span class="p">,</span>
-            <span class="s2">"sdf"</span><span class="p">,</span>
-            <span class="n">hint</span><span class="o">=</span><span class="s2">"the sdf backend has no 2-D text support; build on the default (csg) backend."</span><span class="p">,</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">text2d</span>
+
+        <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
+            <span class="s2">"Flat"</span><span class="p">,</span>
+            <span class="n">_placed_2d</span><span class="p">(</span>
+                <span class="n">text2d</span><span class="p">(</span>
+                    <span class="n">text</span><span class="o">=</span><span class="n">text</span><span class="p">,</span>
+                    <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
+                    <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span>
+                    <span class="n">halign</span><span class="o">=</span><span class="n">halign</span><span class="p">,</span>
+                    <span class="n">valign</span><span class="o">=</span><span class="n">valign</span><span class="p">,</span>
+                    <span class="n">spacing</span><span class="o">=</span><span class="n">spacing</span><span class="p">,</span>
+                    <span class="n">direction</span><span class="o">=</span><span class="n">direction</span><span class="p">,</span>
+                    <span class="n">language</span><span class="o">=</span><span class="n">language</span><span class="p">,</span>
+                    <span class="n">script</span><span class="o">=</span><span class="n">script</span><span class="p">,</span>
+                    <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
+                    <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span>
+                    <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span>
+                    <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
+                <span class="p">),</span>
+                <span class="n">spin</span><span class="p">,</span>
+                <span class="n">anchor</span><span class="p">,</span>
+            <span class="p">),</span>
         <span class="p">)</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes2d.ops</span><span class="w"> </span><span class="kn">import</span> <span class="n">text</span> <span class="k">as</span> <span class="n">csg_text</span>
