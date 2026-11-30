@@ -51,7 +51,6 @@ L5_parts = ["parts"]
 "_helpers -> shapes2d" = "shapes2d imports the helpers it is built from."
 "_helpers -> shapes3d" = "shapes3d imports the helpers it is built from."
 "caps -> _stroke3d" = "The 3-D stroke builds its caps from this module."
-"path2d -> shapes3d" = "shapes3d takes Path2D for its extrusions."
 "path2d -> _stroke2d" = "The 2-D stroke takes the path it strokes."
 "regions -> _stroke2d" = "The 2-D stroke takes the region it strokes."
 "vnf -> isosurface" = "isosurface returns the mesh type."
@@ -63,6 +62,8 @@ L5_parts = ["parts"]
 [facade_bridges]
 "path2d -> flat" = "Path2D.polygon() builds through the façade (A-10)."
 "regions -> flat" = "Region.geometry() builds through the façade (A-10)."
+"path2d -> solid" = "`Path2D.debug_polygon(vertices=True)` numbers its vertices with `text3d`, built by whichever backend is active (A-10). It took `text3d` from `pybosl2.shapes3d` until T145, which is the edge `allowed_deferred` listed as a cycle -- and the only runtime reason this module reached a shape package at all."
+"regions -> solid" = "`Region.debug_region(vertices=True)`, as above. This edge was `regions -> shapes3d` and sat in `capability_edges` on the ground that `text3d` was CSG-only and the façade carries only what both backends expose. T145 put `text3d` on both, so the capability the edge bought is gone and the façade is reachable: the labels build on either backend now instead of refusing on one of them (SPEC PAR-1, B-10)."
 "beziers -> solid" = "`debug_bezier_patches` marks control points with spheres from the façade, so the marker is built by whichever backend is active (A-10). It reached `pythonscad.sphere` directly until T58 -- the one native call in a helper whose other piece, `_debug_tube`, had always gone through `path_sweep`."
 "masking -> solid" = "A mask cutter is built by whichever backend is active, so `masking` takes `cuboid` from the façade rather than from a backend module. It sat in known_violations until T56 measured it: the section's own check -- is the target a façade module? -- passes, and reaching *down* to the neutral façade is the thing A-10 asks for, not a layer being dodged."
 "partitions -> flat" = "A partition mask is built by whichever backend is active, for the reason the two `masking` rows below give: it is a cutter, and the solid it cuts is on the active backend. It reached `pythonscad.polygon`/`square` directly until T135 -- which is why `SdfSolid.partition` had to mesh its own receiver before it could use the mask, and so handed back two `CsgSolid` pieces from inside `use_backend(\"sdf\")` (A-6). Nothing about a split needs a mesh: it is two intersections and a translate, all on the shared contract. One implementation serves both backends now (`partitions.partition_solid`)."
@@ -137,10 +138,6 @@ pinned_by = "tests/test_neutral_geometry_is_not_gated.py::test_the_path_extrusio
 [capability_edges."path3d -> miscellaneous"]
 reason = "`Extrudable` on `Path3D`, as above."
 pinned_by = "tests/test_neutral_geometry_is_not_gated.py::test_the_path_extrusions_take_a_profile_a_sweep_cannot"
-
-[capability_edges."regions -> shapes3d"]
-reason = "`Region.debug_region(vertices=True)` numbers each vertex with `text3d`, which is CSG-only. It cannot go through the façade: `pybosl2.solid` is by design the primitives *both* backends expose. Deferred, so importing `pybosl2.regions` does not pull a backend module in, and the labels refuse under their own name. **The reason `text3d` is CSG-only changed under this entry and the entry stands anyway:** it used to be that a field has no way to render a font, and since PR #361 the SDF backend builds 2-D `text()` from the same glyph outlines (SPEC B-10) and a 2-D field extrudes -- so `text3d` on the field is unwritten work. What keeps the edge architecture is the façade clause, not the font one (T144)."
-pinned_by = "tests/test_neutral_geometry_is_not_gated.py::test_the_vertex_labels_refuse_under_a_name_the_caller_can_act_on"
 
 [capability_edges."skin -> sdf"]
 reason = "`spiral_sweep` and `path_sweep` both dispatch to the SDF backend's own exact form when that backend is active (T142 added the second). `skin`'s own route builds a `VNF` and calls `.polyhedron()` on it, which is SPEC B-5's lossy conversion -- and meshing is a one-way door, because `to_sdf` refuses on a CSG solid outright, so the exactness would be gone with nothing able to recover it. It cannot go through the façade either: `pybosl2.solid` carries no `spiral_sweep`. This is the `masking -> solid` case with no façade equivalent to reach, and it sat in `known_violations` until T133 measured the difference between \"nobody has done this\" and \"doing it would cost something\". `path_sweep` crossed the same way in T142, and the import buys more there than exactness: the backend had a sweep of its own that built a *differently oriented* solid from the same arguments, so reaching across to one implementation of the frames is what made the two the same solid at all."

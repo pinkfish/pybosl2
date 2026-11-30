@@ -84,6 +84,7 @@ _SHARED_3D = (
     "sphere",
     "spheroid",
     "teardrop",
+    "text3d",
     "torus",
     "tube",
     "wedge",
@@ -108,6 +109,7 @@ __all__ = [
     "sphere",
     "spheroid",
     "teardrop",
+    "text3d",
     "torus",
     "tube",
     "wedge",
@@ -1739,6 +1741,113 @@ def teardrop(
                 treatment=treatment,
                 per_corner=False,
                 kinds=(EdgeTreatmentKind.CHAMFER,),
+            )
+        ),
+    )
+
+
+def text3d(
+    text: str,
+    height: float | None = 1,
+    size: float | None = 10,
+    font: str | None = "Liberation Sans",
+    halign: str | None = None,
+    valign: str | None = None,
+    spacing: float | None = 1.0,
+    direction: str | None = "ltr",
+    language: str | None = "en",
+    script: str | None = "latin",
+    *,
+    anchor: Anchor | Sequence[float] | None = (-1, 0, -1),
+    spin: float | None = 0,
+    orient: Anchor | Sequence[float] | None = Anchor.TOP,
+    placement: Placement | None = None,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int | None = None,
+) -> Solid:
+    """Return 3-D extruded text on the active backend.
+
+    The same call builds the same letters on either backend, and here that is more than the usual
+    promise: a glyph is a curve the font supplies, so **neither** backend derives this shape. Both
+    read the outlines from PythonSCAD's `text()` and differ only in what they do with them -- the
+    CSG backend extrudes the native shape, the SDF backend assembles the contours into a field and
+    extrudes that (SPEC B-10). An inexact agreement would mean one of the two had started drawing
+    its own letters, so the two boxes match to the last digit rather than to a tolerance.
+
+    Being readable on either backend is why it sits here rather than in `pybosl2.shapes3d`: the
+    façade is the primitives both backends expose, and until the field could read a glyph this was
+    not one of them.
+
+    Args:
+        text: The string to build.
+        height: Extrusion height along Z (default 1).
+        size: Font size (default 10).
+        font: Font family name (default "Liberation Sans"), resolved by the host's font engine on
+            **both** backends. An unknown name does **not** raise: the engine substitutes,
+            silently and differently per machine, so the same call can build different geometry on
+            two machines (SPEC B-10).
+        halign: Horizontal alignment: "left", "center", "right". Derived from *anchor*'s X
+            component when omitted.
+        valign: Vertical alignment: "top", "center", "baseline", "bottom". Derived from *anchor*'s
+            Y component when omitted.
+        spacing: Relative spacing multiplier between characters (default 1.0).
+        direction: Text direction: "ltr", "rtl", "ttb", "btt" (default "ltr").
+        language: Language the text is in (default "en").
+        script: Script the text is in (default "latin").
+        anchor: Anchor point in the anchor language (default the baseline-left corner,
+            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not
+            given, which is where the typographic half of the placement lives (SPEC C-10).
+        spin: Z-axis rotation in degrees after anchor (default 0).
+        orient: Direction to rotate the top towards, after spin (default UP).
+        placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any
+            of those three raises, since the call cannot mean both (SPEC G-3).
+        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
+            value applies; ``fn=0`` opts back out to fa/fs.
+        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fa=...)`` value applies.
+        fs: Minimum fragment size for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fs=...)`` value applies.
+        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
+            ``use_defaults(res=...)`` value applies.
+
+    Returns:
+        The solid, built by whichever backend is active.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import text3d
+
+            text3d("BOSL2", size=10, height=3).show()
+
+    """
+    return get_backend().construct(
+        "text3d",
+        _forward(
+            _groups(
+                "text3d",
+                {
+                    "text": text,
+                    "height": height,
+                    "size": size,
+                    "font": font,
+                    "halign": halign,
+                    "valign": valign,
+                    "spacing": spacing,
+                    "direction": direction,
+                    "language": language,
+                    "script": script,
+                    "anchor": anchor,
+                    "spin": spin,
+                    "orient": orient,
+                    "fn": fn,
+                    "fa": fa,
+                    "fs": fs,
+                    "res": res,
+                },
+                placement=placement,
             )
         ),
     )

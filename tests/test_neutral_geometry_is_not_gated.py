@@ -211,20 +211,30 @@ def test_the_path_extrusions_refuse_rather_than_failing_from_inside(method: str)
     assert method in str(excinfo.value), "and it names the call, not an attribute inside the backend"
 
 
-def test_importing_regions_does_not_drag_in_a_backend_module() -> None:
+@pytest.mark.parametrize("module", ["pybosl2.regions", "pybosl2.path2d"])
+def test_importing_a_geometry_module_does_not_drag_in_a_shape_module(module: str) -> None:
     """A debug helper's dependency should not be every caller's import cost (SPEC A-1).
 
-    `Region.debug_region(vertices=True)` labels each vertex with `text3d`, which renders a font
-    and is CSG-only. It was imported at the top of `pybosl2.regions`, so `import pybosl2.regions`
-    pulled a whole backend module in for a feature most callers never touch -- and made the edge a
-    *runtime* upward import rather than a deferred one.
+    `Region.debug_region(vertices=True)` labels each vertex with `text3d`. It was imported at the
+    top of `pybosl2.regions`, so `import pybosl2.regions` pulled a whole shape module in for a
+    feature most callers never touch -- and made the edge a *runtime* upward import rather than a
+    deferred one.
+
+    Both modules are checked, and against all three shape packages, because the label's source
+    moved: T145 took `text3d` from the façade rather than from `pybosl2.shapes3d`, which is where
+    a backend-neutral helper should get a shape (A-10) and a second place the cost could land. The
+    one that was never checked is `path2d`, which carries the same helper and reached the same
+    module for it.
     """
     import subprocess
     import sys
 
-    probe = "import pybosl2.regions, sys; print('pybosl2.shapes3d' in sys.modules)"
+    probe = (
+        f"import {module}, sys; print([m for m in "
+        f"('pybosl2.shapes3d', 'pybosl2.solid', 'pybosl2.sdf') if m in sys.modules])"
+    )
     out = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, cwd=ROOT)
-    assert out.stdout.strip() == "False", f"importing pybosl2.regions still pulls in shapes3d: {out.stdout!r}"
+    assert out.stdout.strip() == "[]", f"importing {module} pulls in a shape module: {out.stdout!r}"
 
 
 @pytest.mark.parametrize(
@@ -243,46 +253,45 @@ def test_importing_regions_does_not_drag_in_a_backend_module() -> None:
         ("a path", lambda: __import__("pybosl2.path2d", fromlist=["Path2D"]).Path2D([[0, 0], [10, 0], [10, 10]])),
     ],
 )
-def test_the_vertex_labels_refuse_under_a_name_the_caller_can_act_on(label: str, build) -> None:
-    """B-9's per-option refusal, applied to a call that is only partly backend-neutral.
+def test_the_vertex_labels_build_on_either_backend(label: str, build) -> None:
+    """The one case in this file where a refusal was eventually the wrong fix (T145).
 
-    These helpers build their outline through the façade and work on either backend; only the
-    `vertices=True` labels need `text3d`, which is CSG-only. So the refusal belongs on the
-    *option*, the way `cyl(teardrop=)` refuses on the option rather than the shape.
+    These helpers build their outline through the façade, so that half was always neutral; only
+    the `vertices=True` labels needed `text3d`, and `text3d` was CSG-only. B-9 puts a refusal on
+    the *option* rather than the shape, the way `cyl(teardrop=)` does, and that is what was
+    written -- correctly, for as long as the labels could not be built. PR #361 gave the SDF
+    backend 2-D `text()` from PythonSCAD's own glyph outlines (SPEC B-10), T144 recorded that the
+    refusal therefore rested on a decision about what the façade means rather than on anything a
+    field cannot express, and T145 made the decision the other way: `text3d` is a façade
+    constructor, both backends build it from the same outlines, and the labels follow the active
+    backend the whole way.
 
-    **Why it is CSG-only has changed, and the refusal has not.** This used to read "`text3d`
-    renders a font, which the SDF backend has no equivalent for". PR #361 gave the SDF backend
-    2-D `text()`, built from the same glyph outlines the CSG backend uses (SPEC B-10), and a 2-D
-    field extrudes -- so `text3d` on the field is unwritten work, not an impossibility. Putting it
-    there is a decision about what `pybosl2.solid` means (T53), so the refusal stands and T144
-    records the reason it stands on now.
+    **It asserts the backend of the result, not merely that there is one.** A helper that handed
+    back a `CsgSolid` from inside `use_backend("sdf")` is the A-6 defect this file records four
+    other instances of, and it is precisely what taking the labels from `pybosl2.shapes3d` while
+    the outline comes from the façade would produce -- a solid that cannot combine with its
+    surroundings, which is worse than the refusal it replaced. The labelled form is also required
+    to be *taller* than the outline, since text that silently contributed nothing would pass every
+    other assertion here.
 
-    It used to surface `'pybosl2.shapes3d.extrusions.text3d' is not supported` -- an internal path
-    three frames down, and nothing a caller can act on (SPEC E-5).
-
-    **The same feature is written twice**, in `Region.debug_region` and `Path2D.debug_polygon`, and
-    a one-path region *delegates* to the second -- so fixing only the first left the commonest case
-    still reporting the old message. That is why the rule is one shared function and why a one-path
-    region is a case here: it names `debug_polygon`, which is where it really is.
+    **The same feature is written twice**, in `Region.debug_region` and `Path2D.debug_polygon`,
+    and a one-path region *delegates* to the second -- so fixing only the first left the commonest
+    case on the old route. That is why a one-path region is a case here: it names
+    `debug_polygon`, which is where it really is.
     """
-    from pybosl2.exceptions import Bosl2Error, UnsupportedByBackendError
-
     shape = build()
     method = "debug_polygon" if hasattr(shape, "debug_polygon") else "debug_region"
 
     for backend in ("csg", "sdf"):
         with use_backend(backend):
-            assert getattr(shape, method)(vertices=False) is not None, "the outline works on either backend"
-    with use_backend("csg"):
-        assert getattr(shape, method)(vertices=True) is not None
-
-    with use_backend("sdf"), pytest.raises(UnsupportedByBackendError) as excinfo:
-        getattr(shape, method)(vertices=True)
-    message = str(excinfo.value)
-    assert isinstance(excinfo.value, Bosl2Error)
-    assert "debug_" in message, f"{label}: the refusal does not name the call: {message}"
-    assert "text3d" not in message, f"{label}: the refusal surfaces an internal path: {message}"
-    assert "vertices=False" in message, "and says what to do instead"
+            outline = getattr(shape, method)(vertices=False)
+            labelled = getattr(shape, method)(vertices=True)
+        assert outline.backend == backend, f"{label}: the outline left the {backend} backend"
+        assert labelled.backend == backend, f"{label}: the labels left the {backend} backend"
+        assert labelled.bounds().size[2] > outline.bounds().size[2], (
+            f"{label}: the labels add nothing to the outline on {backend} "
+            f"({labelled.bounds().size} against {outline.bounds().size})"
+        )
 
 
 def test_the_path_extrusions_take_a_profile_a_sweep_cannot() -> None:

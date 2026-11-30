@@ -1566,7 +1566,7 @@ def text2d(
     assembles outer outlines and inner glyph holes (such as the counters in ``O``, ``A``,
     ``B``) with :func:`region2d`.
 
-    **This is the one SDF constructor that needs the CSG runtime** (SPEC B-11). A glyph is a
+    **This is the one SDF constructor that needs the CSG runtime** (SPEC B-10). A glyph is a
     curve somebody else drew, so neither backend defines it: the outlines come from PythonSCAD's
     font engine and the field is built from them. That is also why the two backends agree on text
     to the last digit rather than to a tolerance -- `text("AB")` measures 19.7222 x 10.7639 on
@@ -1576,7 +1576,7 @@ def text2d(
         text: The string content.
         size: Text height.
         font: Font family name, resolved by the host's font engine. An unknown name does **not**
-            raise: the engine substitutes, silently and differently per machine (SPEC B-11).
+            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
         halign: Horizontal alignment (``"left"``, ``"center"``, ``"right"``; default ``"center"``).
         valign: Vertical alignment (``"top"``, ``"center"``, ``"baseline"``, ``"bottom"``; default ``"baseline"``).
         spacing: Character spacing factor.
@@ -1615,7 +1615,7 @@ def text2d(
         # `native()` raises for the backend it belongs to, which is the wrong backend here and
         # offers the wrong remedy: a caller inside `use_backend("sdf")` was told to "build on the
         # other backend", which is both what they had already left and no help if they went back
-        # -- the CSG side reads its glyphs from the same engine (SPEC B-11, E-2, E-4).
+        # -- the CSG side reads its glyphs from the same engine (SPEC B-10, E-2, E-4).
         raise BackendRuntimeMissingError(
             "pythonscad",
             "sdf",

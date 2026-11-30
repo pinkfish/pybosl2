@@ -164,7 +164,6 @@ from pybosl2.shapes3d import cone as cone
 from pybosl2.shapes3d import cross as cross
 from pybosl2.shapes3d import path_text as path_text
 from pybosl2.shapes3d import roof as roof
-from pybosl2.shapes3d import text3d as text3d
 from pybosl2.skin import OSProfile as OSProfile
 from pybosl2.skin import OSType as OSType
 from pybosl2.skin import os_chamfer as os_chamfer
@@ -191,6 +190,7 @@ from pybosl2.solid import regular_prism as regular_prism
 from pybosl2.solid import sphere as sphere
 from pybosl2.solid import spheroid as spheroid
 from pybosl2.solid import teardrop as teardrop
+from pybosl2.solid import text3d as text3d
 from pybosl2.solid import torus as torus
 from pybosl2.solid import tube as tube
 from pybosl2.solid import union as union

@@ -99,6 +99,17 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
   holds the list of reaches to those three (`tests/test_fonts_come_from_the_host.py`), because a
   second constructor that needed the other backend's runtime would be a backend that is no longer
   independent of it (T144).
+* **3-D `text3d` followed it through the same door** — and the door is why the ratchet above still
+  reads three. The SDF `text3d` extrudes what `text2d` returns, so it reaches the font engine
+  *through* the one constructor that is allowed to, and touches `native()` nowhere itself. It is a
+  façade constructor now (`pybosl2.solid.text3d`), which is the part that needed deciding rather
+  than writing: `pybosl2.solid` is by design the primitives **both** backends expose, so T53
+  recorded that `text3d` could not go there, and T144 recorded that the reason had become the
+  façade clause alone once the field could read a glyph. What it bought is composition — a plate
+  engraved with `plate - text3d(...)` inside `use_backend("sdf")` is one field, where the only
+  previous answer was a refusal, and `Region.debug_region(vertices=True)` and
+  `Path2D.debug_polygon(vertices=True)` label their vertices on either backend instead of refusing
+  on one (T145).
 
 ## Adding a feature to one backend
 

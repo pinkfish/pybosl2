@@ -84,6 +84,22 @@ upgrading a model that uses one.
 
 ### New features
 
+- **`text3d()` builds on the SDF backend, and is a facade constructor.** The same call now builds
+  3-D text on either backend -- `text3d("BOSL2", size=10, height=3)` inside `use_backend("sdf")`
+  is an `SdfSolid` that composes with the field around it, where it used to raise. `pybosl2.text3d`
+  resolves to `pybosl2.solid.text3d` rather than `pybosl2.shapes3d.text3d`, which means it also
+  takes `placement=` now, like every other facade solid constructor; the loose BOSL2 spelling and
+  the positional argument order are unchanged, so existing calls build the same solid. Both
+  backends read the same glyph outlines from PythonSCAD's font engine (SPEC B-10), so they agree on
+  both corners of the box to the digit, and every vertex of the CSG text mesh reads exactly 0.0
+  against the SDF field. `text3d` still needs `pythonscad` on both backends: a letter is a curve
+  the font supplies.
+
+- **The vertex labels on `Region.debug_region()` and `Path2D.debug_polygon()` work on both
+  backends.** `vertices=True` numbered each vertex with `text3d` and so refused under
+  `use_backend("sdf")`, with the outline alone available through `vertices=False`. Both now follow
+  the active backend the whole way.
+
 - **`part.vnf()`** -- every part delegates the measuring call to its shape, alongside `show()`,
   `export()` and `bounds()`. `part.vnf()` previously raised `AttributeError` on all 48 parts that
   mix in `Buildable`, while `part.shape.vnf()` worked.
@@ -100,6 +116,13 @@ upgrading a model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **3-D text joined 2-D text on the field (SPEC PAR-1).** The SDF `text3d` extrudes what `text2d`
+  returns, so it reaches the font engine through the one constructor that is allowed to and the
+  list of reaches across stays at a single entry. The two backends' constructors declare the same
+  parameters, and each option is checked for changing the geometry identically on both rather than
+  merely being accepted. `pybosl2.shapes3d.text3d` keeps its `@backend_only("csg")` guard: it is
+  the CSG backend's own door, and the facade is what dispatches.
 
 - **Where a letter comes from is now specified (SPEC B-10).** 2-D `text()` builds on the SDF
   backend by reading PythonSCAD's glyph outlines, which makes it the one facade shape whose
@@ -292,6 +315,13 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **Three `SPEC B-10` citations in `text2d` named B-11 instead.** B-11 is the SDF backend's
+  expression-tree and bounds optimisation, added in the same release; the renumbering moved the
+  sentence "this is the one SDF constructor that needs the CSG runtime" onto a requirement about
+  expression trees. Corrected, and the six constructors that take `font=` are now required to cite
+  the requirement that governs it -- both ids exist, so nothing else in the suite could tell them
+  apart.
 
 - **All 93 catalogue rows are now checked against the library, in CI.** The next note below covers
   three of them with a closed form; the rest are booleans, lofts and hand-written meshes with no

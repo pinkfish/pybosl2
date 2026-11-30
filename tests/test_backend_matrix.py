@@ -41,6 +41,10 @@ SHARED_SHAPES = {
     "sphere": ((), {"radius": 10}, [20, 20, 20], True),
     "spheroid": ((), {"radius": 10}, [20, 20, 20], True),
     "teardrop": ((), {"height": 10, "radius": 8}, None, True),
+    # No nominal size: a glyph box is whatever the host's font engine measures, and the point
+    # of the row is that the two backends measure the *same* one -- both read the outlines from
+    # PythonSCAD's `text()` and neither draws a letter of its own (SPEC B-10).
+    "text3d": (("BOSL2",), {"size": 10, "height": 3}, None, True),
     "torus": ((), {"major_radius": 20, "minor_radius": 5}, [50, 50, 10], True),
     "tube": ((), {"height": 10, "outer_radius": 10, "inner_radius": 6}, [20, 20, 10], True),
     "wedge": (([10, 8, 6],), {}, [10, 8, 6], True),

@@ -30,13 +30,19 @@ asking "is this a rounding or a chamfer?", the one question the group exists to 
 They accept it now, and the kind the shape has no form for is refused by name (G-6).
 
 **The partition is asserted in both directions**, because that is the part a reader cannot
-otherwise discover: a group is a *façade* ergonomic. 19 of 19 façade solid constructors taking
-`anchor`/`spin`/`orient` accept `placement=`, and **none** of the nine `@backend_only("csg")`
+otherwise discover: a group is a *façade* ergonomic. 20 of 20 façade solid constructors taking
+`anchor`/`spin`/`orient` accept `placement=`, and **none** of the eight `@backend_only("csg")`
 constructors that take the same three do -- `cone`, `cross`, `heightfield`,
-`cylindrical_heightfield`, `text3d`, `hexagon`, `octagon`, `pentagon`, `right_triangle`. At 19-0
+`cylindrical_heightfield`, `hexagon`, `octagon`, `pentagon`, `right_triangle`. At 20-0
 that is a design and not drift, and the reason is B2-3: those constructors are the BOSL2-faithful
 layer, where the loose spelling BOSL2 uses *is* the API. A group added to one of them would offer
 portable ergonomics on a door that only opens onto one backend.
+
+`text3d` was the ninth, and it moved by gaining a façade entry rather than by changing its mind
+about groups: once both backends could build a letter (T145), the façade was where it belonged,
+and a façade constructor taking `anchor`/`spin`/`orient` takes `placement=`. The CSG constructor
+behind it still has the loose spelling and still refuses the group, which is the partition working
+rather than an exception to it.
 """
 
 from __future__ import annotations
@@ -129,9 +135,10 @@ def test_a_group_is_a_facade_ergonomic_and_stays_there(group: str) -> None:
 
     A `@backend_only("csg")` constructor is the BOSL2-faithful layer (B2-3), where the loose
     spelling is the API; a group on one of those would offer portable ergonomics on a door that
-    opens onto a single backend. Nine such constructors take `anchor`/`spin`/`orient` and not one
-    accepts `placement=`, so this records a decision rather than discovering a gap -- and if the
-    decision changes, it has to be changed here too rather than drifting.
+    opens onto a single backend. Eight such constructors take `anchor`/`spin`/`orient` and not
+    one accepts `placement=`, so this records a decision rather than discovering a gap -- and if
+    the decision changes, it has to be changed here too rather than drifting. It was nine until
+    `text3d` gained a façade entry (T145), which is the change this is shaped to make visible.
     """
     members, kwarg = GROUPS[group]
     facade = set(_facade().values())
@@ -153,8 +160,9 @@ def test_a_group_is_a_facade_ergonomic_and_stays_there(group: str) -> None:
 def test_the_scan_sees_the_constructors_that_bypass_the_facade() -> None:
     """An empty result above has to mean "none", not "the comparison found nothing to compare".
 
-    The nine are named so that a `cone` gaining a façade entry shows up here as a change rather
-    than quietly weakening the assertion that cites them.
+    The eight are named so that a `cone` gaining a façade entry shows up here as a change rather
+    than quietly weakening the assertion that cites them -- which is what `text3d` did in T145,
+    when it became a façade constructor and left this list.
     """
     facade = set(_facade().values())
     members = set(GROUPS["Placement"][0])
