@@ -173,6 +173,11 @@ class SdfShape2D(Colorable, Distributable):
         #: which returns the plain corners because no finite point set is that shape's extreme set
         #: (T139). The two requirements were conflated until `hull` started reading the claim.
         self._hull_tight: bool = True
+        # Flattened boolean operands so chained `a | b | c`, `a & b & c`, and `a - b - c`
+        # always fold into balanced O(log N) libfive trees (SPEC B-11).
+        self._union_terms: tuple[Callable[..., Any], ...] | None = None
+        self._intersect_terms: tuple[Callable[..., Any], ...] | None = None
+        self._diff_terms: tuple[Callable[..., Any], tuple[Callable[..., Any], ...]] | None = None
 
     @property
     def size(self) -> "list[float] | None":
@@ -641,75 +646,99 @@ class SdfShape2D(Colorable, Distributable):
 
     # ---- booleans ----
 
-    def __or__(self, other: PyShape2D) -> PyShape2D:
-        _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
+    @staticmethod
+    def _balanced2d(op: Callable[[Any, Any], Any], items: list[Any]) -> Any:
+        while len(items) > 1:
+            items = [op(items[i], items[i + 1]) if i + 1 < len(items) else items[i] for i in range(0, len(items), 2)]
+        return items[0]
+
+    @classmethod
+    def _union_pair(cls, a: PyShape2D, b: PyShape2D) -> PyShape2D:
+        fns: list[Callable[..., Any]] = []
+        for s in (a, b):
+            if s._union_terms is not None:
+                fns.extend(s._union_terms)
+            else:
+                fns.append(s._sdf_fn)
 
         def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.min(fa(x, y), fb(x, y))
+            return cls._balanced2d(lv.min, [f(x, y) for f in fns])
 
-        return self._wrap(
+        out = a._wrap(
             new_fn,
-            [min(self.mn[i], other.mn[i]) for i in range(2)],
-            [max(self.mx[i], other.mx[i]) for i in range(2)],
+            [min(a.mn[i], b.mn[i]) for i in range(2)],
+            [max(a.mx[i], b.mx[i]) for i in range(2)],
         )
+        out._union_terms = tuple(fns)
+        return out
+
+    @classmethod
+    def _intersect_pair(cls, a: PyShape2D, b: PyShape2D) -> PyShape2D:
+        fns: list[Callable[..., Any]] = []
+        for s in (a, b):
+            if s._intersect_terms is not None:
+                fns.extend(s._intersect_terms)
+            else:
+                fns.append(s._sdf_fn)
+
+        def new_fn(x, y):  # type: ignore[no-untyped-def]
+            return cls._balanced2d(lv.max, [f(x, y) for f in fns])
+
+        out = a._wrap(
+            new_fn,
+            [max(a.mn[i], b.mn[i]) for i in range(2)],
+            [min(a.mx[i], b.mx[i]) for i in range(2)],
+        )
+        out._intersect_terms = tuple(fns)
+        return out
+
+    @classmethod
+    def _diff_pair(cls, a: PyShape2D, b: PyShape2D) -> PyShape2D:
+        # Prune strictly disjoint cutters so libfive never evaluates dead subtrees (SPEC B-11).
+        if b.mx[0] < a.mn[0] - 1e-9 or b.mn[0] > a.mx[0] + 1e-9 or b.mx[1] < a.mn[1] - 1e-9 or b.mn[1] > a.mx[1] + 1e-9:
+            return a
+
+        if a._diff_terms is not None:
+            fa, prior_tools = a._diff_terms
+            fns: list[Callable[..., Any]] = list(prior_tools)
+        else:
+            fa = a._sdf_fn
+            fns = []
+        if b._union_terms is not None:
+            fns.extend(b._union_terms)
+        else:
+            fns.append(b._sdf_fn)
+
+        def new_fn(x, y):  # type: ignore[no-untyped-def]
+            return lv.max(fa(x, y), -cls._balanced2d(lv.min, [f(x, y) for f in fns]))
+
+        out = a._wrap(new_fn, list(a.mn), list(a.mx))
+        out._diff_terms = (fa, tuple(fns))
+        return out
+
+    def __or__(self, other: PyShape2D) -> PyShape2D:
+        _check_operand_backend("sdf", other, 2)
+        return self._union_pair(self, other)
 
     def __and__(self, other: PyShape2D) -> PyShape2D:
         _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
-
-        def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.max(fa(x, y), fb(x, y))
-
-        return self._wrap(
-            new_fn,
-            [max(self.mn[i], other.mn[i]) for i in range(2)],
-            [min(self.mx[i], other.mx[i]) for i in range(2)],
-        )
+        return self._intersect_pair(self, other)
 
     def __sub__(self, other: PyShape2D) -> PyShape2D:
         _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
-
-        def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.max(fa(x, y), -fb(x, y))
-
-        return self._wrap(new_fn, list(self.mn), list(self.mx))
+        return self._diff_pair(self, other)
 
     def __ror__(self, other: PyShape2D) -> PyShape2D:
         _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
-
-        def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.min(fb(x, y), fa(x, y))
-
-        return self._wrap(
-            new_fn,
-            [min(other.mn[i], self.mn[i]) for i in range(2)],
-            [max(other.mx[i], self.mx[i]) for i in range(2)],
-        )
+        return self._union_pair(other, self)
 
     def __rand__(self, other: PyShape2D) -> PyShape2D:
         _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
-
-        def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.max(fb(x, y), fa(x, y))
-
-        return self._wrap(
-            new_fn,
-            [max(other.mn[i], self.mn[i]) for i in range(2)],
-            [min(other.mx[i], self.mx[i]) for i in range(2)],
-        )
+        return self._intersect_pair(other, self)
 
     def __rsub__(self, other: PyShape2D) -> PyShape2D:
         _check_operand_backend("sdf", other, 2)
-        fa, fb = self._sdf_fn, other._sdf_fn
-
-        def new_fn(x, y):  # type: ignore[no-untyped-def]
-            return lv.max(fb(x, y), -fa(x, y))
-
-        return self._wrap(new_fn, list(other.mn), list(other.mx))
+        return self._diff_pair(other, self)
 
     def __add__(self, other: Any) -> PyShape2D:
         try:
@@ -1537,7 +1566,7 @@ def text2d(
     assembles outer outlines and inner glyph holes (such as the counters in ``O``, ``A``,
     ``B``) with :func:`region2d`.
 
-    **This is the one SDF constructor that needs the CSG runtime** (SPEC B-10). A glyph is a
+    **This is the one SDF constructor that needs the CSG runtime** (SPEC B-11). A glyph is a
     curve somebody else drew, so neither backend defines it: the outlines come from PythonSCAD's
     font engine and the field is built from them. That is also why the two backends agree on text
     to the last digit rather than to a tolerance -- `text("AB")` measures 19.7222 x 10.7639 on
@@ -1547,7 +1576,7 @@ def text2d(
         text: The string content.
         size: Text height.
         font: Font family name, resolved by the host's font engine. An unknown name does **not**
-            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
+            raise: the engine substitutes, silently and differently per machine (SPEC B-11).
         halign: Horizontal alignment (``"left"``, ``"center"``, ``"right"``; default ``"center"``).
         valign: Vertical alignment (``"top"``, ``"center"``, ``"baseline"``, ``"bottom"``; default ``"baseline"``).
         spacing: Character spacing factor.
@@ -1586,7 +1615,7 @@ def text2d(
         # `native()` raises for the backend it belongs to, which is the wrong backend here and
         # offers the wrong remedy: a caller inside `use_backend("sdf")` was told to "build on the
         # other backend", which is both what they had already left and no help if they went back
-        # -- the CSG side reads its glyphs from the same engine (SPEC B-10, E-2, E-4).
+        # -- the CSG side reads its glyphs from the same engine (SPEC B-11, E-2, E-4).
         raise BackendRuntimeMissingError(
             "pythonscad",
             "sdf",

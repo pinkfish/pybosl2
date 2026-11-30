@@ -794,6 +794,20 @@ resolution rules in §8, and the error contract in §9.
     is the one argument in the library where the same call builds different geometry on two
     machines, and §9's error contract cannot reach it: there is no portable way to enumerate a
     host's installed fonts. A documented departure (B2-4), not a defect with a fix.
+* **B-11 The SDF backend optimizes its expression trees and bounds for rendering.** Meshing a
+  distance field with `libfive` scales with both the bounding volume sampled and the depth
+  and node count of the symbolic expression tree. The SDF backend MUST always optimize its fields
+  for rendering rather than forwarding naive trees or loose bounds:
+  * **Tight bounds:** every constructor and transform keeps `mn`/`mx` tight to the actual solid
+    (intersection narrows bounds; difference never expands bounds beyond the base solid), so
+    `frep()` never wastes voxels or memory on empty space.
+  * **Dead-cutter pruning:** `difference()` (both 2-D and 3-D) MUST prune tools whose bounding boxes
+    are disjoint from the base shape before constructing any `libfive` nodes, returning the base
+    shape directly when no tool overlaps it.
+  * **Balanced boolean trees:** chained unions (`a | b | c | ...`), intersections (`a & b & c &
+    ...`), and differences (`a - b - c - ...`) MUST flatten and fold into balanced `O(log N)` trees
+    rather than linear `O(N)` chains, so `libfive`'s interval arithmetic prunes subtrees cleanly and
+    large compositions never overflow recursion or blow up tape memory.
 
 ### 7.1 Backend parity
 
