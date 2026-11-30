@@ -3317,19 +3317,15 @@
         <span class="n">solid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometry</span><span class="p">()</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">center</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">vertices</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">solid</span>
-        <span class="c1"># `text3d` is CSG-only, and since PR #361 that is **unwritten work rather than a gap in</span>
-        <span class="c1"># the field**: 2-D `text()` builds on the SDF backend from PythonSCAD's glyph outlines</span>
-        <span class="c1"># (SPEC B-10) and `text("AB").linear_extrude(3)` is already an `SdfSolid`, so what</span>
-        <span class="c1"># `text3d` lacks there is the wiring, not a way to render a font. Recorded in T144;</span>
-        <span class="c1"># putting it on the façade is a decision about what `pybosl2.solid` means (T53), not a</span>
-        <span class="c1"># port. It is imported *here* rather than at the top of the module so that importing</span>
-        <span class="c1"># `pybosl2.regions` does not drag a backend module in for a debug helper most callers never</span>
-        <span class="c1"># use. The refusal below names this call rather than letting `text3d`'s own name surface</span>
-        <span class="c1"># from three frames down, which is what a caller can act on (SPEC B-9, E-5).</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">refuse_text_labels</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">text3d</span>
+        <span class="c1"># The labels are `text3d`, which **both** backends build since T145: the glyph outlines</span>
+        <span class="c1"># come from PythonSCAD's font engine either way (SPEC B-10) and the SDF side extrudes them</span>
+        <span class="c1"># as a field, so this helper now follows the active backend the whole way rather than</span>
+        <span class="c1"># refusing its labels on one of them. It comes from the façade for that reason (A-10), and</span>
+        <span class="c1"># is imported *here* rather than at the top of the module so that importing</span>
+        <span class="c1"># `pybosl2.regions` does not drag a shape module in for a debug helper most callers never</span>
+        <span class="c1"># use.</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.solid</span><span class="w"> </span><span class="kn">import</span> <span class="n">text3d</span>
 
-        <span class="n">refuse_text_labels</span><span class="p">(</span><span class="s2">"Region.debug_region(vertices=True)"</span><span class="p">)</span>
         <span class="n">labels</span> <span class="o">=</span> <span class="p">[</span>
             <span class="n">text3d</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">chr</span><span class="p">(</span><span class="mi">97</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">j</span><span class="p">)</span><span class="si">}{</span><span class="n">i</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>

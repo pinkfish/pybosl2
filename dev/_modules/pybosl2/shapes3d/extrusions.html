@@ -2248,24 +2248,6 @@
 <span class="c1"># ---------------------------------------------------------------------------</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_text3d_anchor_vec</span><span class="p">(</span><span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float] | str"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
-<span class="w">    </span><span class="sd">"""Extract a 3-vector from an `anchor` argument that may be a plain vector or (to.</span>
-
-<span class="sd">    accommodate this port's unusual `anchor: str = "baseline[-1,0,-1]"` default) a string</span>
-<span class="sd">    with a bracketed `[x,y,z]` vector embedded in it. Falls back to LEFT if no vector can</span>
-<span class="sd">    be found in a string anchor, matching BOSL2's own `default(anchor, center?CENTER:LEFT)`.</span>
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
-        <span class="n">i</span> <span class="o">=</span> <span class="n">anchor</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"["</span><span class="p">)</span>
-        <span class="n">j</span> <span class="o">=</span> <span class="n">anchor</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="s2">"]"</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">i</span> <span class="o">&gt;=</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">j</span> <span class="o">&gt;</span> <span class="n">i</span><span class="p">:</span>
-            <span class="k">return</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">anchor</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="p">:</span> <span class="n">j</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)]</span>
-        <span class="k">return</span> <span class="p">[</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">Anchor</span><span class="p">):</span>
-        <span class="n">anchor</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">anchor</span><span class="o">.</span><span class="n">vector</span><span class="p">)</span>
-    <span class="k">return</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">anchor</span><span class="p">]</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_frame_map</span><span class="p">(</span>
     <span class="n">x</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">y</span><span class="p">:</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2395,9 +2377,12 @@
 <span class="sd">            text3d("BOSL2", size=10, height=3).show()</span>
 
 <span class="sd">    """</span>
-    <span class="n">av</span> <span class="o">=</span> <span class="n">_text3d_anchor_vec</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
-    <span class="n">ha</span> <span class="o">=</span> <span class="n">halign</span> <span class="k">if</span> <span class="n">halign</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"left"</span> <span class="k">if</span> <span class="n">av</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"right"</span> <span class="k">if</span> <span class="n">av</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"center"</span><span class="p">)</span>
-    <span class="n">va</span> <span class="o">=</span> <span class="n">valign</span> <span class="k">if</span> <span class="n">valign</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="s2">"bottom"</span> <span class="k">if</span> <span class="n">av</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"top"</span> <span class="k">if</span> <span class="n">av</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="s2">"baseline"</span><span class="p">)</span>
+    <span class="c1"># The typographic half of the placement is one rule shared with the SDF backend's `text3d`,</span>
+    <span class="c1"># which builds the same glyph outlines into a field (SPEC PAR-1, B-10). Imported here rather</span>
+    <span class="c1"># than at the top because `_helpers` imports this package back (PLAN M-5).</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">text_placement</span>
+
+    <span class="n">av</span><span class="p">,</span> <span class="n">ha</span><span class="p">,</span> <span class="n">va</span> <span class="o">=</span> <span class="n">text_placement</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">halign</span><span class="p">,</span> <span class="n">valign</span><span class="p">)</span>
     <span class="n">flat</span> <span class="o">=</span> <span class="n">_text2d</span><span class="p">(</span>
         <span class="n">text</span><span class="p">,</span>
         <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>

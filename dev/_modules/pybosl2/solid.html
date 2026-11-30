@@ -2235,6 +2235,7 @@
     <span class="s2">"sphere"</span><span class="p">,</span>
     <span class="s2">"spheroid"</span><span class="p">,</span>
     <span class="s2">"teardrop"</span><span class="p">,</span>
+    <span class="s2">"text3d"</span><span class="p">,</span>
     <span class="s2">"torus"</span><span class="p">,</span>
     <span class="s2">"tube"</span><span class="p">,</span>
     <span class="s2">"wedge"</span><span class="p">,</span>
@@ -2259,6 +2260,7 @@
     <span class="s2">"sphere"</span><span class="p">,</span>
     <span class="s2">"spheroid"</span><span class="p">,</span>
     <span class="s2">"teardrop"</span><span class="p">,</span>
+    <span class="s2">"text3d"</span><span class="p">,</span>
     <span class="s2">"torus"</span><span class="p">,</span>
     <span class="s2">"tube"</span><span class="p">,</span>
     <span class="s2">"wedge"</span><span class="p">,</span>
@@ -3928,6 +3930,116 @@
                 <span class="n">treatment</span><span class="o">=</span><span class="n">treatment</span><span class="p">,</span>
                 <span class="n">per_corner</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
                 <span class="n">kinds</span><span class="o">=</span><span class="p">(</span><span class="n">EdgeTreatmentKind</span><span class="o">.</span><span class="n">CHAMFER</span><span class="p">,),</span>
+            <span class="p">)</span>
+        <span class="p">),</span>
+    <span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="text3d">
+<a class="viewcode-back" href="../../foundational/solid.html#pybosl2.solid.text3d">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">text3d</span><span class="p">(</span>
+    <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
+    <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
+    <span class="n">halign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">valign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
+    <span class="n">direction</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"ltr"</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span>
+    <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
+    <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Solid</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return 3-D extruded text on the active backend.</span>
+
+<span class="sd">    The same call builds the same letters on either backend, and here that is more than the usual</span>
+<span class="sd">    promise: a glyph is a curve the font supplies, so **neither** backend derives this shape. Both</span>
+<span class="sd">    read the outlines from PythonSCAD's `text()` and differ only in what they do with them -- the</span>
+<span class="sd">    CSG backend extrudes the native shape, the SDF backend assembles the contours into a field and</span>
+<span class="sd">    extrudes that (SPEC B-10). An inexact agreement would mean one of the two had started drawing</span>
+<span class="sd">    its own letters, so the two boxes match to the last digit rather than to a tolerance.</span>
+
+<span class="sd">    Being readable on either backend is why it sits here rather than in `pybosl2.shapes3d`: the</span>
+<span class="sd">    façade is the primitives both backends expose, and until the field could read a glyph this was</span>
+<span class="sd">    not one of them.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        text: The string to build.</span>
+<span class="sd">        height: Extrusion height along Z (default 1).</span>
+<span class="sd">        size: Font size (default 10).</span>
+<span class="sd">        font: Font family name (default "Liberation Sans"), resolved by the host's font engine on</span>
+<span class="sd">            **both** backends. An unknown name does **not** raise: the engine substitutes,</span>
+<span class="sd">            silently and differently per machine, so the same call can build different geometry on</span>
+<span class="sd">            two machines (SPEC B-10).</span>
+<span class="sd">        halign: Horizontal alignment: "left", "center", "right". Derived from *anchor*'s X</span>
+<span class="sd">            component when omitted.</span>
+<span class="sd">        valign: Vertical alignment: "top", "center", "baseline", "bottom". Derived from *anchor*'s</span>
+<span class="sd">            Y component when omitted.</span>
+<span class="sd">        spacing: Relative spacing multiplier between characters (default 1.0).</span>
+<span class="sd">        direction: Text direction: "ltr", "rtl", "ttb", "btt" (default "ltr").</span>
+<span class="sd">        language: Language the text is in (default "en").</span>
+<span class="sd">        script: Script the text is in (default "latin").</span>
+<span class="sd">        anchor: Anchor point in the anchor language (default the baseline-left corner,</span>
+<span class="sd">            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not</span>
+<span class="sd">            given, which is where the typographic half of the placement lives (SPEC C-10).</span>
+<span class="sd">        spin: Z-axis rotation in degrees after anchor (default 0).</span>
+<span class="sd">        orient: Direction to rotate the top towards, after spin (default UP).</span>
+<span class="sd">        placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any</span>
+<span class="sd">            of those three raises, since the call cannot mean both (SPEC G-3).</span>
+<span class="sd">        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``</span>
+<span class="sd">            value applies; ``fn=0`` opts back out to fa/fs.</span>
+<span class="sd">        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient</span>
+<span class="sd">            ``use_defaults(fa=...)`` value applies.</span>
+<span class="sd">        fs: Minimum fragment size for the glyph outlines. Omitted, the ambient</span>
+<span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
+<span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
+<span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The solid, built by whichever backend is active.</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        .. pythonscad-example::</span>
+
+<span class="sd">            from pybosl2 import text3d</span>
+
+<span class="sd">            text3d("BOSL2", size=10, height=3).show()</span>
+
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">get_backend</span><span class="p">()</span><span class="o">.</span><span class="n">construct</span><span class="p">(</span>
+        <span class="s2">"text3d"</span><span class="p">,</span>
+        <span class="n">_forward</span><span class="p">(</span>
+            <span class="n">_groups</span><span class="p">(</span>
+                <span class="s2">"text3d"</span><span class="p">,</span>
+                <span class="p">{</span>
+                    <span class="s2">"text"</span><span class="p">:</span> <span class="n">text</span><span class="p">,</span>
+                    <span class="s2">"height"</span><span class="p">:</span> <span class="n">height</span><span class="p">,</span>
+                    <span class="s2">"size"</span><span class="p">:</span> <span class="n">size</span><span class="p">,</span>
+                    <span class="s2">"font"</span><span class="p">:</span> <span class="n">font</span><span class="p">,</span>
+                    <span class="s2">"halign"</span><span class="p">:</span> <span class="n">halign</span><span class="p">,</span>
+                    <span class="s2">"valign"</span><span class="p">:</span> <span class="n">valign</span><span class="p">,</span>
+                    <span class="s2">"spacing"</span><span class="p">:</span> <span class="n">spacing</span><span class="p">,</span>
+                    <span class="s2">"direction"</span><span class="p">:</span> <span class="n">direction</span><span class="p">,</span>
+                    <span class="s2">"language"</span><span class="p">:</span> <span class="n">language</span><span class="p">,</span>
+                    <span class="s2">"script"</span><span class="p">:</span> <span class="n">script</span><span class="p">,</span>
+                    <span class="s2">"anchor"</span><span class="p">:</span> <span class="n">anchor</span><span class="p">,</span>
+                    <span class="s2">"spin"</span><span class="p">:</span> <span class="n">spin</span><span class="p">,</span>
+                    <span class="s2">"orient"</span><span class="p">:</span> <span class="n">orient</span><span class="p">,</span>
+                    <span class="s2">"fn"</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span>
+                    <span class="s2">"fa"</span><span class="p">:</span> <span class="n">fa</span><span class="p">,</span>
+                    <span class="s2">"fs"</span><span class="p">:</span> <span class="n">fs</span><span class="p">,</span>
+                    <span class="s2">"res"</span><span class="p">:</span> <span class="n">res</span><span class="p">,</span>
+                <span class="p">},</span>
+                <span class="n">placement</span><span class="o">=</span><span class="n">placement</span><span class="p">,</span>
             <span class="p">)</span>
         <span class="p">),</span>
     <span class="p">)</span></div>
