@@ -84,6 +84,10 @@ upgrading a model that uses one.
 
 ### New features
 
+- **`part.vnf()`** -- every part delegates the measuring call to its shape, alongside `show()`,
+  `export()` and `bounds()`. `part.vnf()` previously raised `AttributeError` on all 48 parts that
+  mix in `Buildable`, while `part.shape.vnf()` worked.
+
 - **Argument groups reach every constructor that takes the family.** `solid.teardrop` takes a
   chamfer and no rounding, `flat.regular_ngon` a rounding and no chamfer, and neither accepted an
   `EdgeTreatment` group — so a caller holding one had to unpack it by hand, asking the single
@@ -96,6 +100,19 @@ upgrading a model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **Where a letter comes from is now specified (SPEC B-10).** 2-D `text()` builds on the SDF
+  backend by reading PythonSCAD's glyph outlines, which makes it the one facade shape whose
+  geometry pybosl2 does not define, and the one SDF *constructor* that needs the CSG runtime. Three
+  things follow. The two backends agree on text **exactly** rather than up to tessellation
+  (`text("AB", size=10)` is 19.7222 x 10.7639 on both), because there is one source of the curve.
+  An unknown `font=` name does **not** raise -- the host's font engine substitutes, silently, and
+  the substitute is a different shape (7.3% narrower, measured), so this is the one argument where
+  the same call builds different geometry on two machines; there is no portable way to enumerate a
+  host's fonts, so it is documented rather than rejected. And the error when `pythonscad` is
+  missing used to name the **csg** backend and advise building "on the other backend", from inside
+  `use_backend("sdf")`: it now names the selected backend, says what it needs the module for, and
+  says that switching will not help.
 
 - **47 of the 51 parts build on either backend, up from 40.** `WireBundle`, `Screw`, `Nut`,
   `ThreadedRod`, `ThreadedNut`, `Worm` and `ManfrottoRC2Plate` all build under
@@ -275,6 +292,25 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **All 93 catalogue rows are now checked against the library, in CI.** The next note below covers
+  three of them with a closed form; the rest are booleans, lofts and hand-written meshes with no
+  such form. The `pythonscad` *wheel* is a test dependency and is installed in CI even though the
+  app is not, so every catalogue expression is built in-process, meshed through `Solid.vnf()`, and
+  measured with the same four rules the harness applies to an STL -- a second mesh of the same
+  solid, built from today's library rather than from committed bytes. Measured: the bounding box
+  agrees on every axis of every variant to 3e-6 mm -- the float32 quantum an STL stores a
+  coordinate in, so the two agree as closely as the file can record them -- the volume to 0.0035%
+  at worst, and watertightness on 90 of 93. The three exceptions are the wire bundles, whose hex-packed tubes touch: the library's
+  mesh is several closed shells, and the renderer's union welds them into edges with four incident
+  faces. Run against the tree from before the cone was fixed, the new check fails on the cone and
+  on nothing else.
+- **A published bounding box could change by a millimetre on a 4e-15 mm move.** The column rounds
+  each extent to a whole millimetre, and seven axes in the catalogue sit exactly on a `.5`
+  boundary (`tripod_mounts-rc2-*` at 52.5 and 10.5, `linear_bearings-housing` at 24.5), where
+  Python's round-half-to-even is decided by the last bit of the float. The metrics cache now
+  carries the unrounded extents beside the printed string and the staleness check compares the
+  numbers, so a kernel that reassociates an addition no longer republishes three STLs.
 
 - **The spec sheet was publishing a cone 1mm wider than the one the code builds, and the staleness
   check could not see it.** `cone(height=20, radius1=10, radius2=3, chamfer=1)` appeared as

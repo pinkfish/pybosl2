@@ -247,8 +247,15 @@ def test_the_vertex_labels_refuse_under_a_name_the_caller_can_act_on(label: str,
     """B-9's per-option refusal, applied to a call that is only partly backend-neutral.
 
     These helpers build their outline through the façade and work on either backend; only the
-    `vertices=True` labels need `text3d`, which renders a font and is CSG-only. So the refusal
-    belongs on the *option*, the way `cyl(teardrop=)` refuses on the option rather than the shape.
+    `vertices=True` labels need `text3d`, which is CSG-only. So the refusal belongs on the
+    *option*, the way `cyl(teardrop=)` refuses on the option rather than the shape.
+
+    **Why it is CSG-only has changed, and the refusal has not.** This used to read "`text3d`
+    renders a font, which the SDF backend has no equivalent for". PR #361 gave the SDF backend
+    2-D `text()`, built from the same glyph outlines the CSG backend uses (SPEC B-10), and a 2-D
+    field extrudes -- so `text3d` on the field is unwritten work, not an impossibility. Putting it
+    there is a decision about what `pybosl2.solid` means (T53), so the refusal stands and T144
+    records the reason it stands on now.
 
     It used to surface `'pybosl2.shapes3d.extrusions.text3d' is not supported` -- an internal path
     three frames down, and nothing a caller can act on (SPEC E-5).

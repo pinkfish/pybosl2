@@ -87,6 +87,18 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
   backends (SPEC C-19).
 * **The directional moves are native**, not meshed: `up`/`down`/`left`/`right`/`back`/`fwd`/`move`
   are implemented on the field.
+* **2-D `text()` builds on the SDF backend**, and it is the one entry in this list that closed by
+  reaching *across* rather than by reducing the feature to something a field can express. A glyph
+  is a curve the font supplies, so neither backend derives it: `text2d` reads PythonSCAD's native
+  `text()` contour rings and assembles them into a field with `region2d`. That makes it the only
+  SDF **constructor** that needs the CSG runtime — the backend's other two reaches into
+  `pythonscad` are the mesh door and the render-time bake, both on the way out — and the
+  consequences are specified in SPEC B-10 rather than left here: the two backends agree on text
+  exactly rather than up to tessellation, an unknown font name substitutes silently instead of
+  raising, and `use_backend("sdf")` is not a way to build text without `pythonscad`. A ratchet
+  holds the list of reaches to those three (`tests/test_fonts_come_from_the_host.py`), because a
+  second constructor that needed the other backend's runtime would be a backend that is no longer
+  independent of it (T144).
 
 ## Adding a feature to one backend
 

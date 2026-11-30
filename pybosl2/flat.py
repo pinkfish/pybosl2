@@ -524,7 +524,10 @@ def text(
     Args:
         text: The string content.
         size: Text height.
-        font: Font family name.
+        font: Font family name, resolved by the host's font engine on **both** backends --
+            glyph outlines come from PythonSCAD's `text()` either way, which is why the two
+            agree here to the last digit (SPEC B-10). An unknown name does not raise: the
+            engine substitutes, silently and differently per machine.
         halign: Horizontal alignment.
         valign: Vertical alignment: "top", "center", "baseline" or "bottom" (default "baseline").
         spacing: Character spacing factor.

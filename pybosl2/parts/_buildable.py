@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from pybosl2._backend import Solid
     from pybosl2.bounds import Bounds3D
+    from pybosl2.vnf import VNF
 
 
 class Buildable:
@@ -104,3 +105,32 @@ class Buildable:
 
         """
         return self.shape.bounds()
+
+    def vnf(self) -> "VNF":
+        """Return this part's shape as a mesh (SPEC C-8, S-19a, S-51).
+
+        The fourth thing a caller does with a part, and the one that was missing. ``show``,
+        ``export`` and ``bounds`` were all here; ``vnf`` was not, so ``part.vnf()`` raised
+        `AttributeError` on all 48 parts that mix this in while ``part.shape.vnf()`` worked -- the reach inside that
+        S-51 exists to remove, on the one call that measures rather than displays. `export` already
+        meshes internally to validate what it writes, so nothing about meshing a part was new.
+
+        It surfaced through the visual catalogue (T144): 92 of its 93 expressions end in ``.shape``
+        and the one that does not -- ``hex_mask(size=3, l=10)``, where `hex_mask` is an alias for
+        the *class* -- was the only variant the mesh reference could not measure.
+
+        Returns:
+            The :class:`~pybosl2.vnf.VNF` of the built geometry, faces wound counter-clockwise
+            seen from outside.
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2.parts import Screw
+
+                screw = Screw("M6", length=20)
+                print(round(screw.vnf().volume()))
+                screw.show()
+
+        """
+        return self.shape.vnf()
