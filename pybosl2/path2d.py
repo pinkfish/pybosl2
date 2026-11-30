@@ -1980,14 +1980,13 @@ class Path2D(Path, Distributable, Extrudable, Sweepable, Roundable):
         solid = self.polygon().linear_extrude(height=0.01, center=True)
         if not vertices:
             return solid
-        # `text3d` is CSG-only -- unwritten on the field rather than unbuildable there, since
-        # PR #361 gave the SDF backend 2-D `text()` and a 2-D field extrudes (SPEC B-10, T144).
+        # `text3d` builds on either backend since T145 -- the glyph outlines come from
+        # PythonSCAD's font engine on both and the SDF side extrudes them as a field (SPEC B-10)
+        # -- so the labels follow the active backend instead of refusing on one of them (A-10).
         # Imported here rather than at the top of the module so a debug helper's dependency is
         # not every caller's import cost.
-        from pybosl2._helpers import refuse_text_labels
-        from pybosl2.shapes3d import text3d
+        from pybosl2.solid import text3d
 
-        refuse_text_labels("Path2D.debug_polygon(vertices=True)")
         labels = [
             text3d(str(i), size=size, height=0.02, halign="center", valign="center")
             .translate([float(x), float(y), 0.01])

@@ -7801,3 +7801,150 @@ a way forward.
   `pybosl2.solid` means — T53 recorded that `pybosl2.solid` is *by design* only what both backends
   expose, with 22 CSG-only names exported outside it — and that is the user's call, not a port.
   The capability edge stays architecture on the strength of its façade clause, which is untouched.
+
+  *Closed by [T145](#t145--where-a-letter-comes-from-on-the-other-backend-), which took that
+  decision the other way: `text3d` is a façade constructor built by both backends, the four
+  corrected reasons are three sentences gone and one rewritten, and the capability edge went with
+  them.*
+
+## T145 — Where a letter comes from, on the other backend ✅
+
+**Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend, with
+the same name, the same argument names and the same meaning), SPEC B-10 (fonts come from the host,
+on both backends), SPEC A-10 (a geometry object reaches geometry through the façade), SPEC PAR-4
+(equivalent options, not just equivalent shapes), SPEC G-1 (a façade constructor taking a family
+accepts its group).
+
+T144 closed with this, under "found and not fixed":
+
+> `text3d` on the SDF backend is now **unwritten work rather than an impossibility**, and putting
+> it on the façade is a decision about what `pybosl2.solid` means (T53), not a port.
+
+This is that decision, taken the other way, and the writing it turned out to need.
+
+### The part that was a decision
+
+T53 recorded the rule that kept `text3d` out of the façade: **`pybosl2.solid` is by design "the
+primitives *both* backends expose"**, with 22 CSG-only names exported top-level outside it. While
+only one backend could build a letter, adding `text3d` would have made the façade mean something
+else — so the rule is why the refusal was right for three tasks, and the same rule is why `text3d`
+belongs there now. Nothing about it needed changing; it needed applying to a fact that had moved.
+
+The symmetry settles where: 2-D `text()` took exactly this route when PR #361 gave the field
+glyph outlines — `pybosl2.flat.text` is a façade constructor that dispatches, not a CSG one with a
+guard. 3-D text is the same shape extruded.
+
+### The part that was writing
+
+| piece | what it is |
+|---|---|
+| `pybosl2/sdf/shapes3d.py::text3d` | `text2d(...)` extruded to *height* and placed by `_place` — 13 lines of body |
+| `pybosl2/_helpers.py::text_placement` | the anchor→`halign`/`valign` rule, shared by both constructors instead of derived twice |
+| `pybosl2/solid.py::text3d` | the façade entry, with `placement=` (G-1), listed in `_SHARED_3D` |
+| `pybosl2/__init__.py` | `text3d` resolves to `pybosl2.solid` rather than `pybosl2.shapes3d` |
+
+The CSG constructor keeps its `@backend_only("csg")` guard and its loose BOSL2 spelling: it is the
+backend's door, reached through `construct("text3d")` like every other shared shape, and reaching
+it directly from inside `use_backend("sdf")` still hands back something that cannot combine with
+its surroundings and still says so (B-4). The signatures are identical parameter for parameter, so
+`tests/test_option_parity.py` reads zero in **both** directions with no entry added to either list.
+
+**`text_placement` is the piece worth naming.** The anchor's X and Y components choose the
+typographic alignment — T39 moved that out of an `anchor: str = "baseline[-1,0,-1]"` default and
+into the anchor language — and it is not geometry either backend derives. Two constructors
+deriving it separately is two spellings of one convention, which is the shape of defect PAR-4
+calls a missing *translation*: the parity figure reads zero while the two drift. One function,
+called by both, with the legacy string form still read in the one place that has to.
+
+### The measurement
+
+| what | figure |
+|---|---|
+| box corners, CSG against SDF | **identical to the digit**, both corners, over 14 argument combinations |
+| `text3d("AB", size=10, height=3)` | `(0.1806, -0.0278, 0.0)` to `(19.9028, 10.7361, 3.0)` on both |
+| CSG mesh vertices against the SDF field | **238 of 238 at 0.00000000**, plain, spun 30°, oriented onto +X |
+| the engraved plate | 2,997 grid points, material gone inside every glyph and kept outside |
+
+**The pointwise figure is sharper here than for any other shape in the library, and the reason is
+worth keeping.** `tests/test_the_backends_build_the_same_solid.py` asks whether any vertex of the
+CSG mesh escapes the SDF field, and reads *zero outside, something negative inside* for all 23
+solids it covers — the inside figure being faceting, since a tessellation of a curved surface
+inscribes it (a rounded cylinder measures 0.2087 in at the default `fn`, then 0.0990, 0.0255 as
+`fn` doubles). Text reads **zero on both sides**: the font engine tessellated the outline before
+either backend saw it, so there is no curve left for a facet to cut the corner off. Three rows,
+because `text3d` places by a *nominal* `[size, size, height]` box rather than by the glyphs' own
+extent and each backend applies offset-then-spin-then-orient in its own idiom (PAR-5) — and `"Ag"`
+rather than `"AB"`, so a row that confused the baseline with the bottom of the box could not read
+zero.
+
+**Options are checked by what they do, not by what they declare.** A parameter-list comparison
+proves both constructors *accept* `spacing=`; it would pass just as happily if one accepted it and
+dropped it, and no box or tolerance would show that, since the plain form is identical. So every
+option gets a value that moves the geometry and the move has to happen on both backends —
+fourteen rows, one per option, a row that cannot move it on this host's font engine skipping
+rather than passing quietly.
+
+### Three recorded limits that were one gap
+
+Each had been written down as a thing in its own right. All three closed by writing the
+constructor, and none needed a line of its own.
+
+* **The vertex labels.** `Region.debug_region(vertices=True)` and `Path2D.debug_polygon(vertices=True)`
+  draw their outline through the façade and numbered it with `text3d`, so they refused the labels
+  on one backend (`_helpers.refuse_text_labels`, T53's per-option refusal). Both take `text3d`
+  from the façade now, the refusal and its helper are **deleted**, and the result stays on the
+  active backend — asserted on `.backend`, not on "is not None", because a helper handing back a
+  `CsgSolid` from inside `use_backend("sdf")` is the A-6 defect the refusal was protecting against
+  and is worse than refusing.
+* **The capability edge.** `regions -> shapes3d` sat in `spec/layers.toml`'s `capability_edges` —
+  upward imports that buy something — on the strength of the façade clause alone (T144 had already
+  removed the font clause). What it bought no longer needs buying: the row is gone, `regions -> solid`
+  and `path2d -> solid` are `facade_bridges`, and **`path2d -> shapes3d` left `allowed_deferred`**
+  as well, `text3d` having been the only runtime reason either module reached a shape package.
+  Four capability edges to three.
+* **The group partition.** `tests/test_group_coverage.py` recorded "19 of 19 façade solid
+  constructors accept `placement=`, and none of the nine `@backend_only("csg")` constructors that
+  take the same three do", naming `text3d` among the nine. It reads **20-to-0 and eight** now, and
+  the partition did not bend to accommodate it: a façade constructor taking `anchor`/`spin`/`orient`
+  accepts the group, so gaining a façade entry means gaining `placement=`.
+
+### Found on the way: a citation nothing could check
+
+PR #365 added SPEC B-11 (the SDF backend's tree and bounds optimisation) and renumbered **three of
+`text2d`'s `SPEC B-10` citations onto it** — including the sentence *"this is the one SDF
+constructor that needs the CSG runtime"*, which is B-10's central claim and says nothing about
+expression trees. Both ids exist, so `tests/test_requirements.py` (every registry id reaches the
+prose) and `docs/_reqgen.py --check` (the documents regenerate) both pass. I found it by reading
+the file I was working in, which is not a method.
+
+What makes it checkable without comparing prose to prose is that B-10's **subject is narrow enough
+to name**: `font=` is the one argument in this library whose value cannot be validated, so every
+constructor that takes it is a constructor B-10 is about. There are six — text exists once per
+backend plus once on each façade — and each is now required to cite it
+(`test_every_text_constructor_cites_the_requirement_that_governs_its_font_argument`). Run against
+the three renumbered citations: it fails on `pybosl2/sdf/shapes2d.py`. The comment form of the
+same slip is not reachable from a docstring scan and was corrected by hand; the test says so.
+
+**This is the generalisation worth taking from it:** a requirement that governs a *parameter* can
+require its citation, where one that governs a shape cannot.
+
+### Found and not fixed
+
+* **`path_text` is still CSG-only**, and it is now the same kind of unwritten as `text3d` was. It
+  needs per-glyph advance widths, which it takes from `native("textmetrics")` — and an SDF route
+  cannot: B-10 now says a text constructor on that backend reaches the font engine *through*
+  `text2d`, so the widths would come from each glyph's own `text2d` box. That is available; what
+  makes this a different job is the rest of it — cut points along the path, a frame per glyph, and
+  `top=`/`normal=` broadcasting. Not a footnote, and not this task.
+* **The nominal box is `[size, size, height]` on both backends**, which is not the glyphs' extent:
+  `text3d("AB", size=10)` measures 19.72 across and anchors as though it were 10. Both backends
+  inherit it from the CSG constructor, so they agree exactly — the figures above would not change
+  if it were wrong, and they do not say it is right. BOSL2 anchors text the same way; correcting it
+  would be a behaviour change for every existing call and belongs in its own task if anywhere.
+* **An unknown font still substitutes silently** (B-10), now in six places rather than five.
+* **The three 2-D parts** `SpurGear2d`, `Rack2d` and `TorxMask2d` still do not mix in `Buildable`
+  (T144's leftover): no `export`, `bounds` or `vnf`.
+* **SPEC §12.2's layering row had already gone stale** in a way this task had to correct to touch
+  it: its last cell listed the remaining capability edges as `path2d`/`path3d -> miscellaneous` and
+  `regions -> shapes3d`, having never been updated when T133 added `skin -> sdf`. It names all
+  three minus the one that closed here.

@@ -5644,6 +5644,112 @@ def heightfield(
 
 
 # ---------------------------------------------------------------------------
+#  text
+# ---------------------------------------------------------------------------
+
+
+def text3d(
+    text: str,
+    height: float = 1,
+    size: float = 10,
+    font: str = "Liberation Sans",
+    halign: str | None = None,
+    valign: str | None = None,
+    spacing: float = 1.0,
+    direction: str = "ltr",
+    language: str = "en",
+    script: str = "latin",
+    *,
+    anchor: "Anchor | Sequence[float]" = (-1, 0, -1),
+    spin: float = 0,
+    orient: "Anchor | Sequence[float]" = TOP,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int = 10,
+) -> PyShape:
+    """Return 3-D extruded text as a field, with anchor/spin/orient support (SPEC PAR-1, B-10).
+
+    The same construction as the CSG backend's `text3d`, because the part neither backend can
+    derive is shared: the glyph outlines come from PythonSCAD's font engine either way (B-10),
+    :func:`~pybosl2.sdf.shapes2d.text2d` assembles them into a 2-D field with each counter taken
+    out of its glyph, and the field is extruded to *height* and placed. The extrusion and the
+    glyphs' union are the field's own, so the result combines with surrounding SDF geometry
+    instead of refusing -- which is the whole of what was missing, and why the two backends
+    measure the same box to the last digit rather than to a tolerance.
+
+    It needs `pythonscad` as much as the CSG side does, and for the same reason: a letter is a
+    curve somebody else drew. What it does not need is the CSG *kernel*.
+
+    Args:
+        text: The string content.
+        height: Extrusion height along Z (default 1).
+        size: Font size (default 10).
+        font: Font family name, resolved by the host's font engine. An unknown name does **not**
+            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
+        halign: Horizontal alignment: ``"left"``, ``"center"``, ``"right"``; derived from
+            *anchor*'s X component when omitted.
+        valign: Vertical alignment: ``"top"``, ``"center"``, ``"baseline"``, ``"bottom"``; derived
+            from *anchor*'s Y component when omitted.
+        spacing: Relative spacing multiplier between characters (default 1.0).
+        direction: Text direction: ``"ltr"``, ``"rtl"``, ``"ttb"``, ``"btt"``.
+        language: Language the text is in (default ``"en"``).
+        script: Script the text is in (default ``"latin"``).
+        anchor: Anchor point in the anchor language (default the baseline-left corner,
+            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not
+            given, which is where the typographic half of the placement lives.
+        spin: Z-axis rotation in degrees, applied after anchoring.
+        orient: Direction to rotate the top towards (default UP).
+        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
+            value applies.
+        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fa=...)`` value applies.
+        fs: Minimum fragment size for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fs=...)`` value applies.
+        res: Sampling resolution for the field. Omitted, the ambient ``use_defaults(res=...)``
+            value applies.
+
+    Returns:
+        The extruded text as a :class:`PyShape`.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import text3d, use_backend
+
+            with use_backend("sdf"):
+                shape = text3d("BOSL2", size=10, height=3)
+            shape.show()
+
+    """
+    # `pybosl2.sdf.shapes2d` imports this module for `PyShape`, so the 2-D side is reached from
+    # inside the call (PLAN M-5). `text_placement` is the rule the CSG constructor derives its
+    # alignment with, shared rather than transcribed (SPEC PAR-4).
+    from pybosl2._helpers import text_placement
+    from pybosl2.sdf.shapes2d import text2d
+
+    vector, horizontal, vertical = text_placement(anchor, halign, valign)
+    flat = text2d(
+        text,
+        size=size,
+        font=font,
+        halign=horizontal,
+        valign=vertical,
+        spacing=spacing,
+        direction=direction,
+        language=language,
+        script=script,
+        fn=fn,
+        fa=fa,
+        fs=fs,
+        res=res,
+    )
+    shape = flat.linear_extrude(height=height, center=True, res=res)
+    offset = _anchor_offset_box3([size, size, height], [0, 0, vector[2]])
+    return _place(shape, offset, spin, orient)
+
+
+# ---------------------------------------------------------------------------
 #  regular-prism family
 # ---------------------------------------------------------------------------
 

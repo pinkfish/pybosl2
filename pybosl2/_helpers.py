@@ -1169,41 +1169,50 @@ def sign(value: float) -> int:
     return (value > 0) - (value < 0)
 
 
-def refuse_text_labels(call: str) -> None:
-    """Refuse a debug helper's text labels when the active backend cannot render a font.
+def text_placement(
+    anchor: "Anchor | Sequence[float] | str",
+    halign: str | None,
+    valign: str | None,
+) -> tuple[list[float], str, str]:
+    """Return the anchor vector and the typographic alignment for 3-D text, on either backend.
 
-    `Path2D.debug_polygon` and `Region.debug_region` both draw their outline through the façade --
-    so it builds on either backend -- and then number the vertices with `text3d`, which renders a
-    font and is CSG-only. The refusal belongs on the *option*, the way `cyl(teardrop=)` refuses on
-    the option rather than the shape (SPEC B-9), and it has to name the call the caller made:
-    letting `text3d`'s own guard fire surfaces `'pybosl2.shapes3d.extrusions.text3d' is not
-    supported`, an internal path three frames down (SPEC E-5).
+    `text3d` is built twice, once per backend (SPEC PAR-1, B-10), and the half of its placement
+    that is not geometry lives here so there is one convention rather than two spellings of it
+    (PAR-4): the anchor's X and Y components say which corner of the glyph box the origin sits at,
+    which is what the font engine is told through `halign`/`valign`, and an explicit
+    `halign=`/`valign=` overrides them. The Z component is handed back untouched, because each
+    backend applies the anchor offset in its own idiom.
 
-    It is one function because it is one rule. The two helpers are the same feature written twice,
-    and `Region.debug_region` *delegates* to `Path2D.debug_polygon` for a single-path region -- so
-    fixing one and not the other left the most common case still reporting the old message.
+    *anchor* also accepts a string, to accommodate this port's former
+    ``anchor: str = "baseline[-1,0,-1]"`` default: the bracketed vector is read out of it, and a
+    string carrying none falls back to LEFT, which is BOSL2's own
+    ``default(anchor, center?CENTER:LEFT)`` (T39). :func:`anchor_vector` refuses a string outright,
+    and that is the right answer everywhere else -- this is the one call that still has to read the
+    old spelling.
 
     Args:
-        call: How the caller spelled it, for the message.
+        anchor: The anchor, as a vector, an :class:`~pybosl2._edges_lang.Anchor`, or the legacy
+            string form.
+        halign: The caller's horizontal alignment, or None to derive it from *anchor*.
+        valign: The caller's vertical alignment, or None to derive it from *anchor*.
 
-    Raises:
-        UnsupportedByBackendError: if the active backend is not the CSG one.
+    Returns:
+        ``(anchor vector, halign, valign)``.
 
     """
-    from pybosl2._backend import current_backend
-    from pybosl2.exceptions import UnsupportedByBackendError
-
-    backend = current_backend()
-    if backend != "csg":
-        raise UnsupportedByBackendError(
-            call,
-            backend,
-            hint=(
-                "the vertex labels are rendered text, which is a csg-backend feature. Call it "
-                "with vertices=False for the outline alone, or build it inside "
-                '`with use_backend("csg")`.'
-            ),
-        )
+    if isinstance(anchor, str):
+        start, end = anchor.find("["), anchor.find("]")
+        if start >= 0 and end > start:
+            vector = [float(v) for v in anchor[start + 1 : end].split(",")]
+        else:
+            vector = [-1.0, 0.0, 0.0]
+    elif isinstance(anchor, Anchor):
+        vector = [float(v) for v in anchor.vector]
+    else:
+        vector = [float(v) for v in anchor]
+    horizontal = halign if halign is not None else ("left" if vector[0] < 0 else "right" if vector[0] > 0 else "center")
+    vertical = valign if valign is not None else ("bottom" if vector[1] < 0 else "top" if vector[1] > 0 else "baseline")
+    return vector, horizontal, vertical
 
 
 def rim_wall_angle(radius1: float, radius2: float, length: float) -> float:

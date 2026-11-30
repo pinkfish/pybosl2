@@ -136,16 +136,33 @@ def test_the_text_constructors_agree_on_their_language_default() -> None:
 
     Compared across the spellings rather than against `"en"`, so the test says *agree* rather than
     pinning a particular language -- changing the default deliberately should take one edit, not
-    four.
+    six.
+
+    There were three spellings when this was written and there are **six**, because every text
+    constructor exists once per backend plus once on each façade: T145 added `text3d` to
+    `pybosl2.solid` and to the SDF backend, which doubles the places a default can drift and is
+    exactly the shape of the defect this records. The two SDF spellings are included rather than
+    trusted, since neither parity check in the suite compares a *default* across backends -- they
+    compare the parameter lists.
     """
     import inspect
 
     from pybosl2.flat import text as flat_text
+    from pybosl2.sdf.shapes2d import text2d as sdf_text2d
+    from pybosl2.sdf.shapes3d import text3d as sdf_text3d
     from pybosl2.shapes2d.ops import text as text2d
     from pybosl2.shapes3d.extrusions import text3d
+    from pybosl2.solid import text3d as facade_text3d
 
     defaults = {
         name: inspect.signature(fn).parameters["language"].default
-        for name, fn in (("flat.text", flat_text), ("text2d", text2d), ("text3d", text3d))
+        for name, fn in (
+            ("flat.text", flat_text),
+            ("text2d", text2d),
+            ("sdf.text2d", sdf_text2d),
+            ("text3d", text3d),
+            ("sdf.text3d", sdf_text3d),
+            ("solid.text3d", facade_text3d),
+        )
     }
     assert len(set(defaults.values())) == 1, f"the text constructors disagree on their language default: {defaults}"

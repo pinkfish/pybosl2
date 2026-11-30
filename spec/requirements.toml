@@ -286,8 +286,15 @@ Where an L2 type builds a shape — `Path2D.polygon()`, `linear_extrude()`, `str
 '''
 enforced_by = [
     "tests/test_layering.py::test_every_runtime_upward_import_is_known_debt",
+    "tests/test_neutral_geometry_is_not_gated.py::test_the_vertex_labels_build_on_either_backend",
+    "tests/test_neutral_geometry_is_not_gated.py::test_importing_a_geometry_module_does_not_drag_in_a_shape_module",
 ]
 status = "enforced"
+note = '''
+The layering check sees the *import* and that is most of this rule, but not the part a reader cares about: an L2 type that reaches a backend module hands back that backend's class, which is the A-6 defect arriving by a different road. T145 closed the last of those reaches, and it is the one that had been justified rather than overlooked. `Region.debug_region(vertices=True)` and `Path2D.debug_polygon(vertices=True)` number their vertices with `text3d`, which was CSG-only -- so `pybosl2.regions` and `pybosl2.path2d` each imported `pybosl2.shapes3d` for it, and the helpers refused their labels on the other backend rather than returning a solid that could not combine with it. With `text3d` on the façade (PAR-1, B-10) both take it from there, the labels build on either backend, and `regions -> shapes3d` left `spec/layers.toml` entirely: it had been in `capability_edges`, the list of upward imports that buy something, and what it bought no longer needs buying.
+
+**The deferred import stays, for the other half of A-1.** A debug helper most callers never touch should not be every caller's import cost, so both modules reach the façade from inside the method -- measured rather than assumed: importing either one pulls in none of `pybosl2.shapes3d`, `pybosl2.solid` or `pybosl2.sdf`. That half was only checked for `regions`, and `path2d` carries the same helper.
+'''
 
 [[requirement]]
 id = "SPEC-A-2"
@@ -2322,9 +2329,9 @@ section = "7. Backend model"
 title = "Fonts come from the host, on both backends."
 keyword = "MUST"
 statement = '''
-`text()` is the one façade shape whose geometry pybosl2 does not define. A glyph is a curve the font supplies, so there is nothing for a backend to compute: **both** build text from PythonSCAD's native `text()` outlines — the CSG backend by using the native shape, the SDF backend by assembling the same contour rings into a field (`pybosl2/sdf/shapes2d.py::text2d`). Three things follow, and they are specified here rather than left to be discovered:
-* **The SDF backend's `text()` needs the CSG runtime**, and it is the only SDF *constructor* that does — the backend's other two reaches into `pythonscad` are the mesh door and the render-time bake, both on the way *out* (B-5). So `use_backend("sdf")` is not a way to build text without `pythonscad`, and when the module is missing the error MUST name the backend the caller selected and MUST NOT offer the other backend as the remedy (E-2, E-4).
-* **The two backends agree on text exactly**, not up to tessellation: `text("AB", size=10)` measures 19.7222 × 10.7639 on both. PAR-5 allows tessellation detail to differ; a glyph outline has none to differ in, so an inexact agreement here would mean one of the two had started drawing its own letters.
+`text()` and `text3d()` are the façade shapes whose geometry pybosl2 does not define. A glyph is a curve the font supplies, so there is nothing for a backend to compute: **both** build text from PythonSCAD's native `text()` outlines — the CSG backend by using the native shape, the SDF backend by assembling the same contour rings into a field (`pybosl2/sdf/shapes2d.py::text2d`). 3-D text is that same 2-D shape extruded, on either backend, so everything below governs it too. Three things follow, and they are specified here rather than left to be discovered:
+* **The SDF backend's `text()` needs the CSG runtime**, and it is the only SDF *constructor* that does — the backend's other two reaches into `pythonscad` are the mesh door and the render-time bake, both on the way *out* (B-5). So `use_backend("sdf")` is not a way to build text without `pythonscad`, and when the module is missing the error MUST name the backend the caller selected and MUST NOT offer the other backend as the remedy (E-2, E-4). A text constructor added to that backend MUST reach the font engine *through* this one rather than adding a second reach of its own, which is what holds the exception to a single entry.
+* **The two backends agree on text exactly**, not up to tessellation: `text("AB", size=10)` measures 19.7222 × 10.7639 on both, and `text3d("AB", size=10, height=3)` agrees corner for corner on both boxes. PAR-5 allows tessellation detail to differ; a glyph outline has none to differ in, so an inexact agreement here would mean one of the two had started drawing its own letters.
 * **An unknown font name does not raise.** The host's font engine substitutes, silently, and the substitute is a different solid — `font="Totally Not A Font 12345"` comes back 7.3% narrower than Liberation Sans, measured, with nothing in the result to say a substitution happened. This is the one argument in the library where the same call builds different geometry on two machines, and §9's error contract cannot reach it: there is no portable way to enumerate a host's installed fonts. A documented departure (B2-4), not a defect with a fix.
 '''
 enforced_by = [
@@ -2333,6 +2340,9 @@ enforced_by = [
     "tests/test_fonts_come_from_the_host.py::test_the_sdf_text_failure_names_the_sdf_backend_and_the_thing_it_needs",
     "tests/test_fonts_come_from_the_host.py::test_the_csg_text_failure_still_offers_the_other_backend",
     "tests/test_fonts_come_from_the_host.py::test_only_the_declared_reaches_touch_the_csg_runtime",
+    "tests/test_fonts_come_from_the_host.py::test_every_text_constructor_cites_the_requirement_that_governs_its_font_argument",
+    "tests/test_a_letter_builds_on_the_field.py::test_the_two_backends_measure_the_same_letters",
+    "tests/test_a_letter_builds_on_the_field.py::test_the_field_text_still_needs_the_host_font_engine",
 ]
 candidates = [
     "tests/test_flat_facade.py",
@@ -2347,6 +2357,12 @@ Written when 2-D `text()` arrived on the SDF backend (PR #361) and the three con
 **The list of reaches is held to one entry on purpose.** `tests/test_fonts_come_from_the_host.py` scans `pybosl2/sdf/` for `native(...)` and requires each one to be declared with its reason, the way T135's ratchet does for `to_csg()`. A second SDF constructor that needed the CSG runtime would be a backend that is no longer independent of the other, and the exception would have stopped being an exception.
 
 **It also made a recorded reason false in four places, which T144 corrected without changing the behaviour.** `text3d` is CSG-only, and `pybosl2/regions.py`, `pybosl2/path2d.py`, `tests/test_neutral_geometry_is_not_gated.py` and `spec/layers.toml`'s `regions -> shapes3d` edge all said so *because a field has no way to render a font*. It has one now, and `text("AB").linear_extrude(3)` on the SDF backend measures 19.7222 x 10.7639 x 3.0 -- so what `text3d` lacks there is the wiring. The refusal stands because putting `text3d` on the façade is a decision about what `pybosl2.solid` means (T53), not a port; what changed is that the reason now says that. PAR-3's rule is about `CSG_ONLY_FEATURES`, which `text3d` is not in, and a justification outside the list goes stale just as quietly.
+
+**T145 wrote the wiring, and the measurement it was waiting on is that the wiring is all there was.** The SDF `text3d` is `text2d(...).linear_extrude(height, center=True)` placed by the same anchor offset the CSG one uses, and the two agree on *both corners of the box, to the digit*, across fifteen argument combinations -- sizes, heights, alignments, anchors, letter spacing, text direction, script, and a font nobody has installed. The sharper statement is pointwise: every vertex of the CSG text mesh reads exactly 0.0 against the SDF field, plain, spun 30 degrees and oriented onto +X (`tests/test_the_backends_build_the_same_solid.py`), which is the measure this campaign uses for primitives and which text now passes with no tolerance at all. **The reach list stays at one entry**, because the 3-D constructor goes through `text2d` rather than touching `native()`: that is now a clause of this requirement rather than an accident of how it was written.
+
+**What the refusal had been costing is a composition, not a shape.** `text3d` on the CSG backend inside `use_backend("sdf")` hands back something that cannot combine with its surroundings, so the honest answer was `UnsupportedByBackendError` -- and that is what `Region.debug_region(vertices=True)` and `Path2D.debug_polygon(vertices=True)` returned on one backend for three tasks. A plate engraved with `plate - text3d(...)` is one field now, checked at 2,997 grid points: material gone wherever a glyph is, kept wherever none is.
+
+**The one thing T145 did not change is this requirement's subject.** A letter is still a curve somebody else drew, so `use_backend("sdf")` is still not a way to build text without `pythonscad`, and the shared-runtime message is now raised for 3-D text as well through the same door. The six constructors that take `font=` are also now required to *cite* this item, which is the check that found PR #365's renumbering: adding B-11 moved three of `text2d`'s citations onto it, including "this is the one SDF constructor that needs the CSG runtime" -- a true sentence pointing at a requirement about expression trees. Nothing in the suite could see it, because both ids exist.
 '''
 
 [[requirement]]
@@ -2391,14 +2407,17 @@ enforced_by = [
     "tests/test_neutral_geometry_is_not_gated.py::test_the_path_extrusions_refuse_rather_than_failing_from_inside",
     "tests/test_neutral_geometry_is_not_gated.py::test_convexity_is_accepted_by_every_extrude_on_both_backends",
     "tests/test_a_neutral_call_does_not_hand_back_csg.py::test_each_builder_follows_the_backend_or_refuses_by_name",
-    "tests/test_neutral_geometry_is_not_gated.py::test_the_vertex_labels_refuse_under_a_name_the_caller_can_act_on",
-    "tests/test_neutral_geometry_is_not_gated.py::test_importing_regions_does_not_drag_in_a_backend_module",
+    "tests/test_neutral_geometry_is_not_gated.py::test_the_vertex_labels_build_on_either_backend",
+    "tests/test_neutral_geometry_is_not_gated.py::test_importing_a_geometry_module_does_not_drag_in_a_shape_module",
     "tests/test_neutral_geometry_is_not_gated.py::test_the_path_extrusions_take_a_profile_a_sweep_cannot",
     "tests/test_neutral_geometry_is_not_gated.py::test_the_bezier_debug_helper_builds_where_it_can_and_refuses_where_it_cannot",
     "tests/test_the_two_sweeps_agree.py::test_the_two_sweeps_build_the_same_solid",
     "tests/test_the_two_sweeps_agree.py::test_a_reflected_frame_is_caught",
     "tests/test_the_two_sweeps_agree.py::test_the_facade_sweep_takes_the_exact_route_on_sdf",
     "tests/test_a_twisted_extrusion_has_a_field.py::test_the_meshed_twist_lies_on_the_field",
+    "tests/test_a_letter_builds_on_the_field.py::test_the_same_call_builds_text_on_either_backend",
+    "tests/test_a_letter_builds_on_the_field.py::test_the_letters_compose_with_the_surrounding_field",
+    "tests/test_a_letter_builds_on_the_field.py::test_the_facade_is_the_door_and_the_backend_constructors_sit_behind_it",
 ]
 candidates = [
     "tests/test_dimension_validation.py",
@@ -2416,6 +2435,8 @@ or arrays` for **any** argument, same backend or not. A parity walk over `vars(c
 a name the class does not define, and a walk that only calls the no-argument form never passes
 one. Both halves are symmetric now (T138), and the same-backend half of T138's table is what
 holds it: it calls each n-ary method with a real shape, which is the thing nothing did.
+
+**A refusal can be the right answer and still be the wrong fix, which is what T145 settled.** `text3d` was CSG-only for this whole campaign, and the reason on record was that a distance field has no way to render a font -- false since PR #361, and T144 said so while leaving the refusal in place, because what remained was a decision about what `pybosl2.solid` means rather than geometry anybody had to invent (T53: the façade is the primitives *both* backends expose, with 22 CSG-only names exported outside it). T145 decided it the other way: the SDF backend has a `text3d`, the façade has the shared door, and the two agree corner for corner because they read the same glyph outlines. **Three things that had been written as limits turned out to be consequences of the one gap** -- `Region.debug_region(vertices=True)` and `Path2D.debug_polygon(vertices=True)` refused their labels on one backend, the `regions -> shapes3d` capability edge existed to hold `text3d`, and the group partition read 19-0 with `text3d` on the wrong side of it. All three closed by writing the constructor, and none of them needed a line of its own.
 
 **Two implementations of one operation is how parity goes wrong quietly, and T142 found the case.** The SDF backend had a `path_sweep` of its own that walked the path and built its own rotation-minimizing frames -- the same algorithm `skin._path_sweep` runs -- and the two nonetheless built different solids, because running the same algorithm twice is not the same as running it once. They differed in the end tangents, the seed normal, the closing-twist correction and which in-plane axis carried the profile's `u`; the last of those is a reflection, which is why the measured "-90 degrees about X" on a straight route did not generalise to a bend and the bend looked like a separate problem for two tasks. The backend's sweep takes the **stations** now, from `path_sweep_transforms`, so the two agree by construction: every vertex of the meshed sweep is a point of a cross-section the field places. Parity between two spellings of one operation is better bought by deleting one of them than by measuring the pair.
 '''
@@ -2484,6 +2505,7 @@ enforced_by = [
     "tests/test_sdf_texture.py::test_the_field_is_zero_where_the_mesh_puts_a_vertex",
     "tests/test_sdf_rim.py::test_all_five_spellings_build_the_same_rim",
     "tests/test_option_parity.py::test_neither_backend_is_ahead_of_the_other",
+    "tests/test_a_letter_builds_on_the_field.py::test_every_option_changes_the_geometry_it_claims_to",
 ]
 candidates = [
     "tests/test_partitions.py::test_partition_returns_two_pieces",
@@ -2496,6 +2518,8 @@ The two backends' constructors are compared option by option. 176 options the SD
 **The measure was one-directional until T130, and that is where the next gap was.** It asked which options CSG declares that SDF lacks, so a figure of zero said only that SDF had caught up. Parity as stated here is mutual, and when a backend is *ahead* the gap is in the one the measure treats as the reference -- the figure still reads zero while the call refuses on one side, which is strictly worse than budgeted debt, since budgeted debt at least refuses with its own name. The reverse scan found `regular_prism`'s `outer_radius=`/`outer_diameter=` -- BOSL2's `or=`/`od=`, built on SDF and never on CSG -- and following them to BOSL2's source is what found three rim defects both backends shared (T130, B2-1).
 
 **T41 then built `texture=` on the SDF backend, and the interesting part is why it looked impossible.** This file, `docs/design/sdf-csg-compatibility.md` and the §12.2 row all said the same thing: a texture is a *mesh* feature, so B-5 rules out the cheap route. Every one of those was written by reading the CSG signature rather than the CSG code. `textured_cylinder_vnf` has no "texture" primitive either -- it reduces a texture (named height field, rasterised VNF tile, or a caller's own array) to a **grid of heights** and only then places a vertex per cell, pushed out radially. The displacement map exists before either backend sees it. Nothing is converted, nothing is crossed, and the field reads the same tile with the same repeat counts and the same radius formula, so it is **zero at every vertex the mesh is built from** (`tests/test_sdf_texture.py`). The reason a gap looks unclosable is worth checking against the code that supposedly proves it.
+
+**The measure reads signatures, and T145 names what that cannot see.** A parameter list comparison proves both constructors *accept* `spacing=`; it would pass just as happily if one of them accepted the argument and dropped it, which is a worse failure than a budgeted gap for the same reason a missing translation is: the figure reads zero while the call quietly builds the wrong solid. No tolerance or box could catch it either, since the plain form is identical. The rule the new constructor is held to instead is that each option must *move* the geometry and move it identically on both backends -- fourteen rows, one per option, with a row that cannot move it on this host's font engine skipping rather than passing. That is a per-constructor check and not a scan, so it is not offered as a general measure; it is what a new shared constructor should arrive with.
 
 **What T40 closed is the argument for measuring per option rather than per shape.** Every shape in the matrix already built on both backends, so nothing before this rule was broken -- and 63 of the 176 turned out to need no distance-field work at all. 38 were `spin` and `orient`, absent from *every* SDF constructor: a rotation about Z and a rotation of +Z onto a direction, both exact in a field, neither ever written. 11 were `center`, which is not a shape option but `anchor` spelled as a boolean. 14 were an alias declining to pass on what it aliases: `cube` is `cuboid` and `cylinder` and `zcyl` are `cyl` on both backends, but each SDF alias had grown its own field, so `cylinder(rounding=1)` was refused while `cyl(rounding=1)` built it -- the false refusal again, this time caused by a second implementation of one shape rather than a missing table entry (B-3).
 '''

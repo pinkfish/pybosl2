@@ -75,6 +75,17 @@ SHAPES = {
     "xcyl": lambda: solid.xcyl(height=20, radius=6),
     "ycyl": lambda: solid.ycyl(height=20, radius=6),
     "onion": lambda: solid.onion(radius=7),
+    # Text is the one row neither backend derives. A glyph is a curve the font supplies, so both
+    # read the outlines from PythonSCAD's `text()` (SPEC B-10) and the question this file asks --
+    # are the two building the same solid? -- has a different force here: there is no second
+    # drawing of a letter for the field to disagree with, only the extrusion and the placement.
+    # Those are what the three rows exercise, since `text3d` places by a *nominal* [size, size,
+    # height] box rather than by the glyphs' own extent, and each backend applies the
+    # offset-then-spin-then-orient order in its own idiom (PAR-5). A letter with a descender, so a
+    # row that confused the baseline with the bottom of the box could not read zero.
+    "text3d": lambda: solid.text3d("Ag", size=10, height=3),
+    "text3d spun": lambda: solid.text3d("Ag", size=10, height=3, spin=30),
+    "text3d oriented, centred": lambda: solid.text3d("Ag", size=10, height=3, anchor=(0, 0, 0), orient=[1, 0, 0]),
 }
 
 #: A vertex may sit this far outside the field before it counts. It is not a tolerance for faceting

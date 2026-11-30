@@ -97,24 +97,6 @@ def _interior_fillet_path(radius: float, angle: float, overlap: float, sides: in
 # ---------------------------------------------------------------------------
 
 
-def _text3d_anchor_vec(anchor: "Anchor | Sequence[float] | str") -> list[float]:
-    """Extract a 3-vector from an `anchor` argument that may be a plain vector or (to.
-
-    accommodate this port's unusual `anchor: str = "baseline[-1,0,-1]"` default) a string
-    with a bracketed `[x,y,z]` vector embedded in it. Falls back to LEFT if no vector can
-    be found in a string anchor, matching BOSL2's own `default(anchor, center?CENTER:LEFT)`.
-    """
-    if isinstance(anchor, str):
-        i = anchor.find("[")
-        j = anchor.find("]")
-        if i >= 0 and j > i:
-            return [float(x) for x in anchor[i + 1 : j].split(",")]
-        return [-1.0, 0.0, 0.0]
-    if isinstance(anchor, Anchor):
-        anchor = list(anchor.vector)
-    return [float(x) for x in anchor]
-
-
 def _frame_map(
     x: Sequence[float] | None = None,
     y: Sequence[float] | None = None,
@@ -242,9 +224,12 @@ def text3d(
             text3d("BOSL2", size=10, height=3).show()
 
     """
-    av = _text3d_anchor_vec(anchor)
-    ha = halign if halign is not None else ("left" if av[0] < 0 else "right" if av[0] > 0 else "center")
-    va = valign if valign is not None else ("bottom" if av[1] < 0 else "top" if av[1] > 0 else "baseline")
+    # The typographic half of the placement is one rule shared with the SDF backend's `text3d`,
+    # which builds the same glyph outlines into a field (SPEC PAR-1, B-10). Imported here rather
+    # than at the top because `_helpers` imports this package back (PLAN M-5).
+    from pybosl2._helpers import text_placement
+
+    av, ha, va = text_placement(anchor, halign, valign)
     flat = _text2d(
         text,
         size=size,

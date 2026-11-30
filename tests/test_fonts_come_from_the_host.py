@@ -21,7 +21,10 @@ Three consequences, each of which had no check before T144:
   (`frep`) and the bake (`polyhedron`), both on the way out. Before T144 the resulting error named
   the **csg** backend and advised the caller to "build on the other backend with
   `use_backend(...)`", from inside `use_backend("sdf")`: both halves wrong, since the other
-  backend reads the same engine (SPEC E-2, E-4).
+  backend reads the same engine (SPEC E-2, E-4). T145 put 3-D text on the field as well, and the
+  list below is still one entry long: the SDF `text3d` reaches the font engine *through* `text2d`
+  rather than touching `native()` itself, which is the only way to add a shape under this
+  exception without widening it.
 * **An unknown font name does not raise.** The engine substitutes, quietly, and the substitute is
   a different shape: `font="Totally Not A Font 12345"` measures 18.29 x 10.099 against Liberation
   Sans's 19.7222 x 10.7639, 7.3% narrower. So this is the one argument in the library where the
@@ -56,10 +59,23 @@ SDF = ROOT / "pybosl2" / "sdf"
 REACHES_THE_CSG_RUNTIME: dict[str, str] = {
     "pybosl2/sdf/shapes2d.py::text2d": (
         "builds from PythonSCAD's font engine, because a glyph outline is not something a "
-        "distance field can derive (SPEC B-10). The one constructor in the list."
+        "distance field can derive (SPEC B-10). The one constructor in the list, and the one "
+        "door: the SDF `text3d` extrudes what this returns (T145)."
     ),
     "pybosl2/sdf/shapes3d.py::mesh": "the mesh door: frep() tessellates the field (SPEC B-5).",
     "pybosl2/sdf/shapes3d.py::_baked": "hands the tessellated field to the renderer as a polyhedron.",
+}
+
+#: Every spelling of a text constructor, by the file it is written in. All six are governed by
+#: B-10 -- it is the requirement that covers `font=`, the one argument in this library whose value
+#: cannot be checked -- so all six have to cite it.
+TEXT_CONSTRUCTORS: dict[str, str] = {
+    "pybosl2/flat.py": "text",
+    "pybosl2/solid.py": "text3d",
+    "pybosl2/shapes2d/ops.py": "text",
+    "pybosl2/shapes3d/extrusions.py": "text3d",
+    "pybosl2/sdf/shapes2d.py": "text2d",
+    "pybosl2/sdf/shapes3d.py": "text3d",
 }
 
 _DEFAULT_FONT = "Liberation Sans"
@@ -141,6 +157,39 @@ def test_the_substitution_reaches_the_sdf_backend_too() -> None:
     with use_backend("sdf"):
         substituted = _box(text("AB", size=10, font=_NO_SUCH_FONT))
     assert substituted == _box(text("AB", size=10, font=_NO_SUCH_FONT))
+
+
+@pytest.mark.parametrize("path", sorted(TEXT_CONSTRUCTORS))
+def test_every_text_constructor_cites_the_requirement_that_governs_its_font_argument(path: str) -> None:
+    """A citation that names the wrong item is wrong in a way nothing else here can see.
+
+    `tests/test_requirements.py` checks that every registry id reaches the generated prose, and
+    `docs/_reqgen.py` checks the documents regenerate -- neither can tell `SPEC B-10` from
+    `SPEC B-11`, because both exist. So a renumbering slip lands silently: adding B-11 (the SDF
+    backend's tree and bounds optimization) moved three of `text2d`'s citations onto it, including
+    the sentence "this is the one SDF constructor that needs the CSG runtime", which is B-10's
+    central claim and has nothing to do with expression trees. T145 found it by reading the
+    file it was working in, which is not a method.
+
+    What makes this checkable without checking prose against prose is that the *subject* is
+    narrow: `font=` is the one argument in the library whose value cannot be validated (B-10), and
+    every constructor that takes it is a constructor this claim is about. Six of them now, because
+    text exists once per backend plus once on each façade.
+
+    Scoped to the docstring, which is what a caller reads. The third slipped citation was in a
+    comment and is not reachable this way; it was corrected by hand.
+    """
+    name = TEXT_CONSTRUCTORS[path]
+    tree = ast.parse((ROOT / path).read_text())
+    found = [
+        node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
+    ]
+    assert found, f"{path} has no module-level {name}() -- the scan is looking in the wrong place"
+    docstring = ast.get_docstring(found[-1]) or ""
+    assert "B-10" in docstring, (
+        f"{path}::{name} does not cite SPEC B-10, which is the requirement its `font=` argument "
+        f"is governed by. If the number changed, change it here; if the claim moved, say where."
+    )
 
 
 # ---------------------------------------------------------------------------
