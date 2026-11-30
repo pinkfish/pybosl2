@@ -2367,7 +2367,9 @@
 <span class="sd">        text:      text to create</span>
 <span class="sd">        height:         extrusion height (default 1)</span>
 <span class="sd">        size:      font size divided by 0.72 (default 10)</span>
-<span class="sd">        font:      font to use (default "Liberation Sans")</span>
+<span class="sd">        font:      font to use (default "Liberation Sans"), resolved by the host's font</span>
+<span class="sd">                   engine. An unknown name does **not** raise: the engine substitutes,</span>
+<span class="sd">                   silently and differently per machine (SPEC B-10)</span>
 <span class="sd">        halign:    horizontal alignment: "left", "center", "right" (overrides anchor)</span>
 <span class="sd">        valign:    vertical alignment: "top", "center", "baseline", "bottom" (overrides anchor)</span>
 <span class="sd">        spacing:   relative spacing multiplier between characters (default 1.0)</span>
@@ -2491,7 +2493,9 @@
 <span class="sd">    Args:</span>
 <span class="sd">        path:        path to place the text on, a Path2D (flat letters) or Path3D (extruded)</span>
 <span class="sd">        text:        text to create</span>
-<span class="sd">        font:        font to use (default "Liberation Sans")</span>
+<span class="sd">        font:        font to use (default "Liberation Sans"), resolved by the host's font</span>
+<span class="sd">                     engine. An unknown name does **not** raise: the engine substitutes,</span>
+<span class="sd">                     silently and differently per machine (SPEC B-10)</span>
 <span class="sd">        size:        font size divided by 0.72 (default 10)</span>
 <span class="sd">        thickness:   thickness of the letters (not allowed for a 2-D path)</span>
 <span class="sd">        lettersize:  scalar or array giving the size of the letters</span>

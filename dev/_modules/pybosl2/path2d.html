@@ -4309,8 +4309,10 @@
         <span class="n">solid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">polygon</span><span class="p">()</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">center</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">vertices</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">solid</span>
-        <span class="c1"># `text3d` renders a font and is CSG-only, and it is imported here rather than at the top</span>
-        <span class="c1"># of the module so a debug helper's dependency is not every caller's import cost.</span>
+        <span class="c1"># `text3d` is CSG-only -- unwritten on the field rather than unbuildable there, since</span>
+        <span class="c1"># PR #361 gave the SDF backend 2-D `text()` and a 2-D field extrudes (SPEC B-10, T144).</span>
+        <span class="c1"># Imported here rather than at the top of the module so a debug helper's dependency is</span>
+        <span class="c1"># not every caller's import cost.</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">refuse_text_labels</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">text3d</span>
 

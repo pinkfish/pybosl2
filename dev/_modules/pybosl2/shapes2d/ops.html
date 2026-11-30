@@ -2505,7 +2505,10 @@
 <span class="sd">    Args:</span>
 <span class="sd">        text:      text to create</span>
 <span class="sd">        size:      font size (default 10)</span>
-<span class="sd">        font:      font to use (default "Liberation Sans")</span>
+<span class="sd">        font:      font to use (default "Liberation Sans"), resolved by the host's font</span>
+<span class="sd">                   engine. An unknown name does **not** raise: the engine substitutes,</span>
+<span class="sd">                   silently and differently per machine, so the same call can build</span>
+<span class="sd">                   different geometry on two machines (SPEC B-10)</span>
 <span class="sd">        halign:    horizontal alignment: "left", "center", "right" (default "center")</span>
 <span class="sd">        valign:    vertical alignment: "top", "center", "baseline", "bottom" (default "baseline")</span>
 <span class="sd">        spacing:   relative spacing multiplier between characters (default 1.0)</span>

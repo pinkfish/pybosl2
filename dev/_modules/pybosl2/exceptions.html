@@ -2274,18 +2274,41 @@
 <span class="sd">    the same pairing :class:`Bosl2ValueError` uses.</span>
 <span class="sd">    """</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">module</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">install</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span>
+        <span class="n">module</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="n">install</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">needed_for</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">shared</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Build the message naming the backend, the module, and how to get it.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            module: The missing module's import name.</span>
 <span class="sd">            backend: Which pybosl2 backend needs it.</span>
 <span class="sd">            install: How to install it.</span>
+<span class="sd">            needed_for: What in this backend needs it, when the backend does not need it in</span>
+<span class="sd">                general -- *"for glyph outlines"*. Omitted, the message says only that the</span>
+<span class="sd">                backend needs the module, which is the usual case.</span>
+<span class="sd">            shared: True when the *other* backend needs this module for the same thing, so</span>
+<span class="sd">                switching is not a way out. T144 found the one case: `text()` on the SDF backend</span>
+<span class="sd">                reads its glyph contours from PythonSCAD's font engine, so a caller without</span>
+<span class="sd">                `pythonscad` was told to "build on the other backend with `use_backend(...)`"</span>
+<span class="sd">                while already inside `use_backend("sdf")` -- advice that is both what they had</span>
+<span class="sd">                already done and useless if they undid it (SPEC E-2, E-4).</span>
 
 <span class="sd">        """</span>
+        <span class="n">purpose</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">" </span><span class="si">{</span><span class="n">needed_for</span><span class="si">}</span><span class="s2">"</span> <span class="k">if</span> <span class="n">needed_for</span> <span class="k">else</span> <span class="s2">""</span>
+        <span class="n">way_out</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">". Switching backends will not help: </span><span class="si">{</span><span class="n">module</span><span class="si">!r}</span><span class="s2"> is what supplies this on both."</span>
+            <span class="k">if</span> <span class="n">shared</span>
+            <span class="k">else</span> <span class="s2">", or build on the other backend with `use_backend(...)`."</span>
+        <span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span>
-            <span class="sa">f</span><span class="s2">"the '</span><span class="si">{</span><span class="n">backend</span><span class="si">}</span><span class="s2">' backend needs </span><span class="si">{</span><span class="n">module</span><span class="si">!r}</span><span class="s2">, which is not installed. Install it with "</span>
-            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">install</span><span class="si">}</span><span class="s2">, or build on the other backend with `use_backend(...)`."</span>
+            <span class="sa">f</span><span class="s2">"the '</span><span class="si">{</span><span class="n">backend</span><span class="si">}</span><span class="s2">' backend needs </span><span class="si">{</span><span class="n">module</span><span class="si">!r}{</span><span class="n">purpose</span><span class="si">}</span><span class="s2">, which is not installed. Install "</span>
+            <span class="sa">f</span><span class="s2">"it with </span><span class="si">{</span><span class="n">install</span><span class="si">}{</span><span class="n">way_out</span><span class="si">}</span><span class="s2">"</span>
         <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">name</span> <span class="o">=</span> <span class="n">module</span>
 

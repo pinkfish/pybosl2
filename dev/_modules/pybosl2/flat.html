@@ -2713,7 +2713,10 @@
 <span class="sd">    Args:</span>
 <span class="sd">        text: The string content.</span>
 <span class="sd">        size: Text height.</span>
-<span class="sd">        font: Font family name.</span>
+<span class="sd">        font: Font family name, resolved by the host's font engine on **both** backends --</span>
+<span class="sd">            glyph outlines come from PythonSCAD's `text()` either way, which is why the two</span>
+<span class="sd">            agree here to the last digit (SPEC B-10). An unknown name does not raise: the</span>
+<span class="sd">            engine substitutes, silently and differently per machine.</span>
 <span class="sd">        halign: Horizontal alignment.</span>
 <span class="sd">        valign: Vertical alignment: "top", "center", "baseline" or "bottom" (default "baseline").</span>
 <span class="sd">        spacing: Character spacing factor.</span>

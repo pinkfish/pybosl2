@@ -3317,8 +3317,12 @@
         <span class="n">solid</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometry</span><span class="p">()</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mf">0.01</span><span class="p">,</span> <span class="n">center</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">vertices</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">solid</span>
-        <span class="c1"># `text3d` is CSG-only -- it renders a font, which the SDF backend has no equivalent for --</span>
-        <span class="c1"># and it is imported *here* rather than at the top of the module so that importing</span>
+        <span class="c1"># `text3d` is CSG-only, and since PR #361 that is **unwritten work rather than a gap in</span>
+        <span class="c1"># the field**: 2-D `text()` builds on the SDF backend from PythonSCAD's glyph outlines</span>
+        <span class="c1"># (SPEC B-10) and `text("AB").linear_extrude(3)` is already an `SdfSolid`, so what</span>
+        <span class="c1"># `text3d` lacks there is the wiring, not a way to render a font. Recorded in T144;</span>
+        <span class="c1"># putting it on the façade is a decision about what `pybosl2.solid` means (T53), not a</span>
+        <span class="c1"># port. It is imported *here* rather than at the top of the module so that importing</span>
         <span class="c1"># `pybosl2.regions` does not drag a backend module in for a debug helper most callers never</span>
         <span class="c1"># use. The refusal below names this call rather than letting `text3d`'s own name surface</span>
         <span class="c1"># from three frames down, which is what a caller can act on (SPEC B-9, E-5).</span>
