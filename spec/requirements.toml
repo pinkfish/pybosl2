@@ -1850,12 +1850,23 @@ aliases = ["S-41"]
 layer = "contract"
 section = "6.13 Import, export and interchange"
 statement = '''
-SVG import produces ordinary geometry: outlines (`svg_outlines`), a `Region` (`region_from_svg`), grouped elements (`svg_element_groups`), and colour-carrying rings (`svg_rings_with_colors`) — with curve flattening controlled by the ordinary resolution arguments (§8).
+SVG import produces ordinary geometry: outlines (`svg_outlines`), a `Region` (`region_from_svg`), grouped elements (`svg_element_groups`), and colour-carrying rings (`svg_rings_with_colors`) — with curve flattening controlled by the ordinary resolution arguments (§8). What it answers with MUST be the document's own user units — the coordinates written in the file — whatever physical size or aspect-ratio rule its root declares; and the resolution arguments MUST mean the same thing in every file, because `fs` is a length in those same units.
 '''
 enforced_by = [
     "tests/test_svg.py",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_rings_are_the_numbers_the_file_was_written_with",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_an_inkscape_page_measures_its_own_page",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_a_stroke_is_as_wide_as_the_file_says",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_fragment_count_does_not_depend_on_the_declared_size",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_a_stretched_viewbox_keeps_its_two_scales",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_drawings_that_were_right_are_untouched",
 ]
 status = "enforced"
+note = '''
+The units half was added in T148, measured rather than assumed. `svgelements` resolves the viewBox -> viewport transform before it returns any point, so what arrived was viewport px: an Inkscape page of `width="210mm" viewBox="0 0 210 297"` read **794** units across for its 210, a 2-unit stroke in a millimetre file measured **7.56** wide and 60.47 long for 2 and 16, and the same circle at `fs=2` sampled **97** points where an identical unitless file sampled **29** -- the resolution arguments quietly meaning something different per file. The docstring had promised "the SVG's own USER UNITS" since T15, and it was true only of a file that declares no size, which is not what Inkscape, Illustrator, OpenSCAD or this library's own `write_outlines` write.
+
+The transform is taken from the parsed root rather than re-derived from the `viewBox` attribute, because the root's `Viewbox` carries `preserveAspectRatio`: a `preserveAspectRatio="none"` file really is scaled non-uniformly, and a uniform re-derivation is wrong by the aspect ratio -- which has its own row in the table and its own failing control. Clipping, clip paths and stroke buffering stay in the arriving space, where the mask and the lengths agree; each ring is mapped once on its way out. A root that declares no size with its viewBox at the origin has an identity transform, so every file this repository was already reading correctly reads the same: `tests/test_svg.py` passed unchanged through the task, and the committed flag still measures 600 x 400.
+'''
 
 [[requirement]]
 id = "SPEC-S-42"
@@ -1903,6 +1914,8 @@ candidates = [
 ]
 status = "enforced"
 note = '''
+*T147 left one thing recorded here, and T148 closed it: the rings came back in viewport px for a file that declares a physical size, so a drawing written in millimetres by `write_outlines` did not read back in millimetres. It does now (S-41), which makes this library's own writer and reader an exact round trip rather than one up to a convention.*
+
 The clause reads "on any shape", and after T147 it is true of every *outline* and every mesh but still not of 2-D **geometry**: a `Flat` -- the CSG `Bosl2Shape2D` or the field's `SdfShape2D` -- has no `export`. The reason is not an oversight to tidy away. A drawing is written from ring points, and a 2-D shape is the one form that cannot hand any over: on the CSG side its rings live inside the native handle, and on the SDF side it is a field, which has no rings at all by construction (B-5 is the same wall `projection` meets). Both routes exist from the data -- `Path2D` and `Region` are what a 2-D shape is usually built *from* -- so what is missing is a way back out of geometry, not a writer.
 '''
 

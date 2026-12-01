@@ -16,6 +16,17 @@ upgrading a model that uses one.
 
 ### Output changes
 
+- **An imported SVG now measures what its file says.** `svgelements` applies the viewBox →
+  viewport transform before handing back a point, so a drawing that declares a physical size came
+  back scaled: an Inkscape A4 page of `width="210mm" viewBox="0 0 210 297"` read **718 × 1047** for
+  190 × 277 of drawing, a 2-unit stroke 16 long measured **7.56 × 60.47**, and the same circle at
+  `fs=2` sampled **97** points against **29** in an identical file with no declared size — so the
+  resolution arguments meant different things in different files. All three are fixed together,
+  because they are the same transform. A file whose root declares no size and whose viewBox starts
+  at the origin has an identity transform and is **unchanged**, which covers every drawing this
+  library was already reading correctly. If you were correcting for the old scaling by hand, drop
+  the correction.
+
 - **`Region.from_svg()` clipped away most or all of any drawing with a real page size.** The
   viewBox clip was built from the attribute's own numbers while the outlines arrive in viewport
   coordinates, so the two only agreed for a file whose box starts at the origin and declares no
@@ -377,10 +388,10 @@ upgrading a model that uses one.
 
 ### Documentation
 
-- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which is true only of a unitless
-  file.** A file that declares `width="210mm"` comes back scaled by 96/25.4 with the viewBox
-  origin moved to the corner, measured; the docstring now says that, with the factor, instead of
-  promising something the reader does not do. The scaling itself is unchanged and is its own task.
+- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which was true only of a unitless
+  file.** A file declaring `width="210mm"` came back scaled by 96/25.4 with the viewBox origin
+  moved to the corner. Rather than document the discrepancy, the reader now undoes it (see "Output
+  changes"), so the sentence that had been aspirational since T15 is what the code does.
 
 - **`path_text()`'s "no textmetrics" refusal sent the caller to a parameter that refuses them.**
   With neither `lettersize=` nor `textmetrics=True` it raised *"this build has no textmetrics, so
