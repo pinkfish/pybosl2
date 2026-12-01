@@ -8361,3 +8361,105 @@ Three, each firing on a different set:
 * **A `%`-sized root resolves against svgelements' default viewport**, which happens to equal the
   viewBox, so `width="100%"` reads as user units by coincidence rather than by rule. It is in the
   table so the coincidence is at least measured.
+
+## T149 — The resolution has to carry the shape ✅
+
+**Requirement:** SPEC E-8 (new — a wrong answer we can see coming is an error), R-8 (new — `res`
+is a length in disguise), E-4 (argument validation names the parameter), E-5 (a call that cannot
+mean what it says fails loudly).
+
+**From a user report:** *"make sure we have alerts if the sdf resolution would be too low and
+would miss parts of the output … we should be erroring when we can find errors rather than leaving
+the user to wonder what went wrong."*
+
+**The first thing to establish was what the number means**, because the two plausible readings
+differ by a factor of `res²` and nothing in this repository settled it. Traced two layers down:
+PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's
+C API does exactly one thing with it — `settings.min_feature = 1/res` — after which its octree
+stops subdividing once every side of a cell is below `min_feature`. So **`res` is samples per
+millimetre and `1/res` is a length**: the finest feature that survives. The library's docstrings
+("higher = finer") were right.
+
+*libfive's own header comment for that function says `res` "should be approximately half the
+model's smallest feature size", which describes `min_feature`, not `res` — stale against the
+implementation three lines below it. Following the comment would have inverted the rule, which is
+why the implementation is what got read.*
+
+### Nothing checked any of it
+
+| Call | Before | Now |
+|---|---|---|
+| `cuboid([20,20,20], res=0)` | builds; libfive gets `min_feature = 1/0` | refused, naming `res` |
+| `res=-4`, `res=nan`, `res="10"` | all build | refused, naming `res` |
+| a 0.05mm cube at `res=10` | meshes to nothing; empty STL | refused, naming **`res=40`** |
+| `res=0.05` on a 20mm box | builds a 20mm *cell* | refused: `1/0.05 = 20mm`, use `res=1` |
+| `plate - plate` | exports an empty file | refused at the readback |
+| a 50mm plate minus a 0.04mm cutter | a plate with no hole, measuring exactly right | refused, naming the cutter |
+
+### Four guards, at the four moments something is knowable
+
+* **Where `res` is accepted** (`SdfSolid.__init__`, `PyShape2D.__init__`): positive, finite,
+  numeric. `res=0` deserves its own sentence because `fn=0` *is* meaningful in this library
+  (R-5: "ignore the ambient `fn`"), so a caller could reasonably expect `res=0` to mean something.
+* **Before sampling** (`mesh()`, ahead of `frep`): the shape's own extent against the cell size,
+  refused with the `res` that would carry it. **At mesh time rather than at construction**, on
+  purpose: a shape built small and scaled up is legitimate, and the domain is only final when it
+  is about to be sampled.
+* **Before sampling, again** — the *parts* the shape was composed from, which is what the
+  request was actually about. A 0.04mm cutter taken out of a 50mm plate leaves a 50mm result: every
+  other guard passes, the hole is simply not in the mesh, and **measuring what came back cannot
+  reveal it**, because the plate is exactly the plate that was asked for. So the booleans record
+  the smallest operand they were handed (`_finest_part`, as `(extent, description)`) and meshing
+  refuses on it, naming the cutter or the union term and the `res` that would carry it.
+* **At the readback** (`_baked()`): a mesh that came back with nothing in it names `res` and the
+  other likely cause, an empty field.
+
+The recorded figure is checked at meshing rather than refused on the spot, and the reason is a
+false positive worth avoiding: `res` is fixed at construction (R-6), so **building below the grid
+and scaling up is legal** -- `(plate - tiny).scale(100)` is a 4mm hole and meshes. `scale()`
+multiplies the figure, a transform that cannot resize a feature carries it unchanged, and the
+record composes through nested booleans, so a part three levels down still reaches the mesh.
+
+The floor is **two cells**, which is a statement about the mesher rather than a taste: one cell
+holds one surface crossing per edge, so a shape narrower than two has no room for an inside
+between its two surfaces. The message says a feature wants several cells to *look* right.
+
+### What it cannot see, recorded rather than implied
+
+* **A wall left by a difference**, which was designed and then rejected. The arithmetic is
+  tempting -- `cutter.mn[i] - base.mn[i]` is the wall on that side, and a wall under two cells is
+  lost -- but it rests on bounding boxes, and **an AABB is conservative for a rotated cutter**: a
+  diagonal rod through a plate has a box that nearly fills it, so the check would report a 0.05mm
+  wall where the real wall is 5mm. A false refusal is worse than a missed alert, and the hulls
+  that would make it sound are not carried by every shape. Not shipped, and this is the reason.
+
+* **A thin feature inside a large solid** — a 0.05mm wall in a 50mm box — is below the grid while
+  the solid's extent is not. Finding it means sampling the field numerically, and that is a
+  test-only capability here: under real libfive `_sdf_fn(x, y, z)` returns an expression tree, not
+  a float (only `tests/mock_libfive.py` evaluates), so production code cannot probe its own field.
+* **A mesh smaller than its analytic box is not evidence of loss.** A conservative box is legal on
+  this backend — `pie_slice` keeps the full disc's bounds by design (PAR-5,
+  `BOUNDS_NOT_YET_EXACT`) — so "shorter than its box" cannot mean "geometry went missing", and the
+  bounds comparison that looked like the obvious third guard was dropped for that reason.
+* **The empty-mesh guard cannot name its cause.** An empty field and an unresolvable one both
+  arrive as nothing, so the message names both and says a finer `res` tells them apart.
+
+### Found on the way: the new guard makes an old defect unreachable
+
+`tests/test_an_attribute_miss_is_not_a_conversion.py::test_the_probes_can_fail` is T137's control:
+it restores the pre-T137 `SdfShape2D.__getattr__` -- `return getattr(self.extrude(0.01).mesh(),
+name)` -- and asserts that every probe above it fires. With T149 in place **the restored defect
+cannot do anything at all**: 0.01mm is below two cells of the default grid, so the thin extrusion
+it meshes is refused outright and none of the three symptoms can be reached through it. That is two
+independent guards against the same defect, which is worth having -- but it leaves the control
+unable to measure the probes. It restores the *pattern* at a thickness the grid can carry
+(`extrude(1.0)`) and records why, because what the probes were written to catch is answering a
+miss by meshing an extrusion, not the number 0.01.
+
+### What E-8 adds that E-5 did not
+
+E-5 already covered a call that cannot *mean* what it says. This is a call that cannot *deliver*
+it, which is the asymmetry worth writing down: a caller looking at an empty viewport cannot tell
+it from a mistake of their own, and the library usually can. The rule's second half is the one
+that keeps it honest — where no check is possible, the limit is recorded, because "it did not
+complain" is how a silent failure gets read as a pass.

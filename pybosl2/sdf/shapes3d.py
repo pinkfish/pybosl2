@@ -44,6 +44,7 @@ from pybosl2.path3d import Path3D
 from pybosl2.paths import require_path
 from pybosl2.sdf._constants import BOTTOM, CENTER, FRONT, LEFT, TOP
 from pybosl2.sdf._libfive import LVTree, lv
+from pybosl2.sdf._resolution import refuse_bad_res, refuse_lost_part, refuse_resolution_too_coarse
 from pybosl2.sdf.edges import (
     _anchor_offset_box3,
     _anchor_offset_cyl,
@@ -463,12 +464,40 @@ def _turns_about_its_own_axis(
     )
 
 
+def _finer_part(a: "tuple[float, str] | None", b: "tuple[float, str] | None") -> "tuple[float, str] | None":
+    """Return whichever of two recorded parts is smaller (SPEC E-8)."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return a if a[0] <= b[0] else b
+
+
+def _finest_part_of(shapes: "Sequence[PyShape]", what: str) -> "tuple[float, str] | None":
+    """Return the smallest operand a boolean was handed, as ``(extent, description)``.
+
+    Each operand contributes its own narrowest extent and whatever it recorded itself, so a part
+    nested three booleans deep still reaches the shape that gets meshed.
+    """
+    best: "tuple[float, str] | None" = None
+    for shape in shapes:
+        own = min(b - a for a, b in zip(shape.mn, shape.mx, strict=True))
+        best = _finer_part(best, _finer_part((own, what), shape._finest_part))
+    return best
+
+
 class SdfSolid(Colorable, Anchorable, Distributable):
     """Wrap a libfive SDF kept as a *symbolic* function of (x, y, z).
 
     Rather than an already-evaluated tree or an already-meshed solid, plus the bounding box
     (`mn`/`mx`) frep() needs and (for cuboid-shaped instances) enough metadata to add more edge
     treatments after the fact.
+
+    `res` is this backend's one quality control and it is a density, not a count or a pitch:
+    `frep()` hands it to libfive as `min_feature = 1/res`, the size at which its octree stops
+    subdividing, so **higher is finer** and `res=10` resolves features down to 0.1mm. A shape
+    thinner than two of those cells is not meshed roughly but lost, so meshing refuses and names
+    the `res` that would carry it (SPEC R-8, E-8; `pybosl2/sdf/_resolution.py`).
 
     Extra controls beyond a bare `frep()` call:
       - Lazy, cached meshing: the real PythonSCAD/libfive C extension is only touched by
@@ -514,6 +543,7 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         cuboid_edge_amounts: Sequence[Sequence[float]] | None = None,
         cuboid_edge_modes: Sequence[Sequence[EdgeMode]] | None = None,
     ) -> None:
+        refuse_bad_res(res)
         self._sdf_fn = sdf_fn
         self.mn = list(mn)
         self.mx = list(mx)
@@ -529,6 +559,12 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         self.cuboid_edge_modes = [list(row) for row in cuboid_edge_modes] if cuboid_edge_modes is not None else None
         self._mesh_cache = None
         self._baked_cache = None
+        #: The smallest *part* this shape was composed from, as ``(extent, description)``, when a
+        #: boolean was handed an operand narrower than the result's own box. A cutter or a union
+        #: term below the sampling grid is a hole or a lug that will not appear in the mesh, and
+        #: the result's own extent cannot reveal it (SPEC E-8). None means "nothing smaller than
+        #: my own box", which is what every primitive records.
+        self._finest_part: tuple[float, str] | None = None
         # appearance travels with the field and is applied when it is realized (SPEC C-19)
         self._colour: tuple[Any, float | None] | None = None
         self._modifier: str | None = None
@@ -589,6 +625,10 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         out._modifier = self._modifier
         out._nominal_size = None if self._nominal_size is None else list(self._nominal_size)
         out._nominal_anchor = self._nominal_anchor
+        # A rotate, a translate or a mirror moves a feature without resizing it, so what the
+        # composition recorded still holds; `scale` is the one transform that changes it, and
+        # adjusts the figure at its own call site (SPEC E-8).
+        out._finest_part = self._finest_part
         return out
 
     def with_nominal_size(self, size: Sequence[float], *, anchor: Any = None) -> PyShape:
@@ -896,6 +936,10 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         plain unrounded box, whose every face is flush with the domain boundary).
         """
         if self._mesh_cache is None:
+            # BEFORE SAMPLING, NOT AFTER: a shape the grid cannot carry meshes to nothing, and an
+            # empty viewport or an empty STL looks exactly like a modelling mistake (SPEC E-8).
+            refuse_resolution_too_coarse(self.mn, self.mx, res=self.res, what="this solid")
+            refuse_lost_part(self._finest_part, res=self.res)
             pad = [max(1e-3, (b - a) * 0.01) for a, b in zip(self.mn, self.mx, strict=False)]
             mn = [a - p for a, p in zip(self.mn, pad, strict=False)]
             mx = [b + p for b, p in zip(self.mx, pad, strict=False)]
@@ -919,6 +963,13 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         if self._baked_cache is None:
             handle = self.mesh()
             verts, faces = handle.mesh()
+            if not verts and not faces:
+                raise Bosl2ValueError(
+                    f"this solid meshed to nothing at res={self.res:g}, which resolves no feature "
+                    f"finer than {1.0 / float(self.res):g}mm. Either the field is empty -- an "
+                    f"intersection or difference that removed everything -- or its features are "
+                    f"below that size; pass a finer res= to tell the two apart (SPEC E-8)."
+                )
             # polyhedron() winds its faces the opposite way round from the mesh() output; handing
             # them over as-is builds the solid inside out (see VNF.polyhedron()).
             self._baked_cache = (
@@ -1140,7 +1191,14 @@ class SdfSolid(Colorable, Anchorable, Distributable):
             points, radius = self._hull
             if radius == 0.0 or len(set(s)) == 1:
                 hull = ([[p[i] * s[i] for i in range(3)] for p in points], radius * s[0])
-        return self._wrap(new_fn, new_mn, new_mx, hull=hull)
+        out = self._wrap(new_fn, new_mn, new_mx, hull=hull)
+        if self._finest_part is not None:
+            # Scaling up is how a shape built below the grid becomes meshable, and `res` is fixed
+            # at construction (R-6), so the recorded part has to scale with it or the refusal
+            # would outlive the problem.
+            size, what = self._finest_part
+            out._finest_part = (size * smin, what)
+        return out
 
     def mirror(self, v: Sequence[float]) -> PyShape:
         """Reflect across the plane through the origin with normal `v`, exact and free.
@@ -1525,6 +1583,7 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         mx = [max(s.mx[i] for s in shs) for i in range(3)]
         out = PyShape(sdf_fn, mn, mx, max(s.res for s in shs))
         out._union_terms = tuple(fns)
+        out._finest_part = _finest_part_of(shs, "a part of this union")
         return out
 
     @staticmethod
@@ -1601,6 +1660,9 @@ class SdfSolid(Colorable, Anchorable, Distributable):
         mn, mx = _box_after_cutting(shape, active)
         out = PyShape(sdf_fn, mn, mx, shape.res)
         out._diff_terms = (fa, tuple(fns))
+        # The base's own extent is the result's and is checked directly; what only this call knows
+        # is how small the cutters were (SPEC E-8).
+        out._finest_part = _finer_part(shape._finest_part, _finest_part_of(active, "a cutter in this difference"))
         return out
 
     # ---- cuboid-only edge treatments ----
