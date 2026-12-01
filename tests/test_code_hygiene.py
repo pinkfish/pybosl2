@@ -36,6 +36,17 @@ PACKAGE = ROOT / "pybosl2"
 UNFINISHED = re.compile(r"#\s*(TODO|FIXME|XXX|HACK)\b")
 
 
+def _is_overload(node: ast.FunctionDef) -> bool:
+    """True if *node* is an `@overload` stub rather than an implementation.
+
+    Matches both spellings the package uses: the bare `@overload` and `@typing.overload`.
+    """
+    return any(
+        (isinstance(d, ast.Name) and d.id == "overload") or (isinstance(d, ast.Attribute) and d.attr == "overload")
+        for d in node.decorator_list
+    )
+
+
 def _union_arms(annotation: ast.expr) -> list[str]:
     """Return the top-level arms of a return annotation, or one arm if it is not a union.
 
@@ -172,6 +183,15 @@ def test_no_public_return_type_is_a_flag_selected_union() -> None:
     `path_sweep(..., transforms=True)` returning matrices instead of geometry is the case these
     rules exist for; it was split into `path_sweep_transforms()` in T18. PLAN X-4 has named this
     test since it was written and it did not exist until T39 -- the triage found the claim.
+
+    **What a flag is not.** A union can also be selected by an argument's *type*, and then the
+    rule does not apply: `path_text(Path3D(...))` builds a solid and `path_text(Path2D(...))`
+    builds 2-D geometry, which is BOSL2's behaviour and not a mode switch. The difference is
+    checkable rather than a matter of opinion -- a typed dispatch is declared with `@overload`,
+    one per arm, so a caller and a type checker both see which they get, whereas a flag-selected
+    union cannot be declared that way without naming the flag's value. So a union whose arms are
+    each the return type of an overload is exempt, and `bool` parameters in it are irrelevant;
+    one that is not stays an offender however it is reached.
     """
     offenders: list[str] = []
     for name, _, tree in MODULES:
@@ -183,9 +203,18 @@ def test_no_public_return_type_is_a_flag_selected_union() -> None:
                 }
         if not exported:
             continue
+        # Return types declared by `@overload` stubs, per function name. Read before the targets
+        # so an implementation can be checked against the arms its overloads promise.
+        overloaded: dict[str, set[str]] = {}
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.returns is not None and _is_overload(node):
+                overloaded.setdefault(node.name, set()).update(_union_arms(node.returns))
+
         targets: list[tuple[str, ast.FunctionDef]] = []
         for node in tree.body:
             if isinstance(node, ast.FunctionDef) and node.name in exported:
+                if _is_overload(node):
+                    continue
                 targets.append((node.name, node))
             elif isinstance(node, ast.ClassDef) and node.name in exported:
                 targets += [
@@ -202,6 +231,10 @@ def test_no_public_return_type_is_a_flag_selected_union() -> None:
             # subscript (`list[tuple[str | None, ...]]`) is not a union of the return type at all,
             # which is why this reads the tree rather than splitting the text.
             if len(arms) < 2 or (len(arms) == 2 and "None" in arms):
+                continue
+            # Each arm is the declared result of an overload, so the choice is made by argument
+            # types rather than by a flag. See the docstring.
+            if set(arms) <= overloaded.get(callable_name, set()):
                 continue
             booleans = [
                 a.arg

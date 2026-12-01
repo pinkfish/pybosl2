@@ -18,13 +18,13 @@ import math
 import operator
 from enum import Enum
 from functools import reduce
-from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, Any, NamedTuple, TypeVar, cast
 
 from pybosl2._edges_lang import Anchor
 from pybosl2.defaults import resolve_facets
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
 
     from pybosl2.paths import PathLike
     from pybosl2.shapes2d import Bosl2Shape2D
@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 import numpy as np
 
 from pybosl2.exceptions import Bosl2ValueError
+from pybosl2.vectors import is_vector
 
 # ---------------------------------------------------------------------------
 # Scalar/number predicates
@@ -1213,6 +1214,420 @@ def text_placement(
     horizontal = halign if halign is not None else ("left" if vector[0] < 0 else "right" if vector[0] > 0 else "center")
     vertical = valign if valign is not None else ("bottom" if vector[1] < 0 else "top" if vector[1] > 0 else "baseline")
     return vector, horizontal, vertical
+
+
+# ---------------------------------------------------------------------------
+# Text along a path: the layout both backends place their glyphs by (SPEC PAR-4)
+# ---------------------------------------------------------------------------
+#
+# `path_text` is almost entirely arithmetic that has nothing to do with either backend. Where each
+# letter goes is a question about a *path* -- cut it at the running centre of each glyph, read the
+# tangent and normal there, complete a frame from them -- and a path is backend-neutral. The only
+# backend-specific steps are "turn this character into a 2-D shape" and "extrude it", which is
+# eight lines on each side.
+#
+# So the plan is computed once, here, and the two constructors consume it. The alternative was a
+# second transcription of some seventy lines of BOSL2 port, which is what PAR-4 says not to do and
+# what T145 avoided for the typographic half of `text3d` with :func:`text_placement` just above.
+
+
+def frame_map(
+    x: "Sequence[float] | None" = None,
+    y: "Sequence[float] | None" = None,
+    z: "Sequence[float] | None" = None,
+) -> np.ndarray:
+    """Return the 4x4 rotation whose columns are the given orthonormal axes (BOSL2 ``frame_map()``).
+
+    Give any two of *x*/*y*/*z* as 3-vectors and the third is completed by the cross product, in
+    BOSL2's order: a missing X is ``cross(y, z)``, a missing Y is ``cross(z, x)``, a missing Z is
+    ``cross(x, y)``. The order matters -- the other two give a left-handed frame.
+
+    One spelling, used by :func:`pybosl2.skin.frame_map` (which is the public name for it) and by
+    :func:`plan_path_text`. There had been two identical ports of this rule, one here-ish in
+    `pybosl2/skin.py` and one private to `pybosl2/shapes3d/extrusions.py`, and a third backend
+    would have made it three (SPEC PAR-4).
+
+    Args:
+        x: The X axis, or None to complete it.
+        y: The Y axis, or None to complete it.
+        z: The Z axis, or None to complete it.
+
+    Returns:
+        The 4x4 change-of-basis matrix.
+
+    Raises:
+        Bosl2ValueError: If fewer than two axes are given, which leaves the frame undetermined.
+
+    """
+    if sum(axis is not None for axis in (x, y, z)) < 2:
+        raise Bosl2ValueError(
+            "frame_map(): give any two of x=, y= and z= as 3-vectors; the third is completed by the cross product."
+        )
+    # Each branch completes its missing axis from the two that are present, so the three locals
+    # below are arrays rather than `ndarray | None`. The nine `assert`s this rule carried in
+    # `pybosl2/skin.py` were narrowing exactly that, which the structure now does on its own.
+    if x is None:
+        y_unit, z_unit = unit(y), unit(z)
+        x_unit = np.cross(y_unit, z_unit)
+    elif y is None:
+        x_unit, z_unit = unit(x), unit(z)
+        y_unit = np.cross(z_unit, x_unit)
+    elif z is None:
+        x_unit, y_unit = unit(x), unit(y)
+        z_unit = np.cross(x_unit, y_unit)
+    else:
+        x_unit, y_unit, z_unit = unit(x), unit(y), unit(z)
+    matrix = np.eye(4)
+    matrix[:3, :3] = np.column_stack([x_unit, y_unit, z_unit])
+    return matrix
+
+
+def point3d(vector: "Sequence[float]") -> list[float]:
+    """Return *vector* as three components, padding a 2-D one with ``z = 0``.
+
+    Args:
+        vector: A 2- or 3-component point.
+
+    Returns:
+        Its 3-D form.
+
+    """
+    return list(vector) if len(vector) >= 3 else [vector[0], vector[1], 0.0]
+
+
+def _cut_interp(cuts: "Sequence[Any]", path: "PathLike", data: "Sequence[Sequence[float]]") -> list[list[float]]:
+    """Port of BOSL2's ``_cut_interp()``: interpolate a per-path-vertex vector array to the cuts.
+
+    Each cut point lies on the segment ending at ``cut.next_index``, so the fraction along that
+    segment is read off whichever coordinate changes most (the one least sensitive to rounding)
+    and used to blend the two endpoints' vectors.
+
+    Args:
+        cuts: The cut points, as :meth:`pybosl2.path3d.Path3D.cut_points` returns them.
+        path: The path they were cut from.
+        data: One vector per path vertex.
+
+    Returns:
+        One interpolated vector per cut point.
+
+    """
+    out = []
+    for entry in cuts:
+        idx = entry.next_index
+        start, end, here = path[idx - 1], path[idx], entry.point
+        axis = max(range(len(end)), key=lambda k: abs(end[k] - start[k]))
+        factor = (here[axis] - start[axis]) / (end[axis] - start[axis])
+        out.append([(1 - factor) * a + factor * b for a, b in zip(data[idx - 1], data[idx], strict=False)])
+    return out
+
+
+def _broadcast_dir(
+    value: "Sequence[float] | Sequence[Sequence[float]] | None", dim: int, path: "PathLike", label: str
+) -> list[list[float]] | None:
+    """Broadcast a ``normal=``/``top=`` argument to one vector per path point.
+
+    Accepts nothing (``None``), a single vector, or a list of one vector per path point, mirroring
+    BOSL2's ``normalok``/``topok`` checks -- including the "3-vector with ``z == 0`` on a 2-D path"
+    form, which BOSL2 accepts and callers write.
+
+    Args:
+        value: What the caller passed.
+        dim: 2 or 3, the dimension of the path.
+        path: The path, for the per-point length.
+        label: ``"normal"`` or ``"top"``, for the message.
+
+    Returns:
+        One vector per path point, or None if *value* was None.
+
+    Raises:
+        Bosl2ValueError: If *value* is neither a single vector nor one per path point.
+
+    """
+    if value is None:
+        return None
+    # A single vector and a list of them have the same Python shape, so the narrowing is the
+    # `is_vector` check itself and `cast` is how that is told to the type checker.
+    one = cast("Sequence[float]", value)
+    if is_vector(one, dim):
+        return [[float(v) for v in one]] * len(path)
+    if dim == 2 and is_vector(one, 3) and abs(one[2]) < 1e-9:
+        return [[float(one[0]), float(one[1])]] * len(path)
+    if isinstance(value, list) and len(value) == len(path) and all(is_vector(p, dim) for p in value):
+        return [[float(v) for v in p] for p in value]
+    raise Bosl2ValueError(
+        f'path_text(): "{label}" must be a length-{dim} vector or a list of {len(path)} such vectors matching the path.'
+    )
+
+
+class GlyphPlacement(NamedTuple):
+    """Where one character of a :func:`plan_path_text` layout goes, in whatever geometry.
+
+    Attributes:
+        char: The character to build.
+        advance: The width the layout gave it; the glyph is centred on that width, so a
+            constructor draws it at ``halign="left"`` and shifts it back by half of this.
+        matrix: The 4x4 frame that turns the glyph onto the path.
+        point: The point on the path to translate it to, always 3 components.
+
+    """
+
+    char: str
+    advance: float
+    matrix: list[list[float]]
+    point: list[float]
+
+
+def _refuse_bad_path_text(
+    text: str,
+    size: float,
+    dim: int,
+    *,
+    thickness: float | None,
+    offset: float,
+    reverse: bool,
+    normal: object,
+    top: object,
+) -> None:
+    """Raise for every `path_text` argument combination BOSL2 rejects, in BOSL2's order.
+
+    Order matters and is the reason this is one function rather than a check beside each use: the
+    first question is "is there any text at all", and resolving the letter widths before asking it
+    turns `path_text(path, "")` into a complaint about widths.
+
+    Args:
+        text: The string to lay out.
+        size: The font size.
+        dim: 2 or 3, the dimension of the path.
+        thickness: Letter depth, which only a 3-D path has.
+        offset: Shift towards the reader, which only a 3-D path has.
+        reverse: Flip the letters, which only a 3-D path has.
+        normal: Direction towards the reader, which only a 3-D path has.
+        top: Direction towards the top of the text.
+
+    Raises:
+        Bosl2ValueError: For empty text, a non-scalar or non-positive *size*, both *normal* and
+            *top*, a path that is neither 2-D nor 3-D, or a 3-D-only argument on a 2-D path.
+
+    """
+    if not text:
+        raise Bosl2ValueError("path_text(): text must be non-empty.")
+    if isinstance(size, (list, tuple)):
+        raise Bosl2ValueError(
+            "path_text(): size= is one number for the whole string; per-character widths go in lettersize=."
+        )
+    if not size > 0:
+        raise Bosl2ValueError("path_text(): must give positive text size.")
+    if not (normal is None or top is None):
+        raise Bosl2ValueError('path_text(): cannot define both "normal" and "top".')
+    if dim not in (2, 3):
+        raise Bosl2ValueError("path_text(): must supply a 2d or 3d path.")
+    if dim == 2:
+        if thickness is not None:
+            raise Bosl2ValueError("path_text(): cannot give a thickness with a 2d path.")
+        if reverse:
+            raise Bosl2ValueError("path_text(): reverse not allowed with a 2d path.")
+        if offset != 0:
+            raise Bosl2ValueError("path_text(): cannot give offset with a 2d path.")
+        if normal is not None:
+            raise Bosl2ValueError('path_text(): cannot define "normal" for a 2d path, only "top".')
+
+
+def _letter_run(
+    text: str,
+    lettersize: "float | Sequence[float] | None",
+    kern: "float | Sequence[float]",
+    advances: "Callable[[], Sequence[float]] | None",
+) -> tuple[list[float], list[float], float]:
+    """Return the per-letter widths, their running centres, and the length of the whole run.
+
+    Each letter is centred on its own width, and the kerning accumulates between them rather than
+    scaling them, which is BOSL2's arithmetic.
+
+    Args:
+        text: The string to lay out.
+        lettersize: One width for every letter, or one per letter, or None to measure.
+        kern: One adjustment between every pair of letters, or one per gap.
+        advances: Measures the widths when *lettersize* is None; see :func:`plan_path_text`.
+
+    Returns:
+        ``(widths, centres, length)``.
+
+    Raises:
+        Bosl2ValueError: If *lettersize* or *kern* is a list of the wrong length, or if there is
+            no way to measure the widths.
+
+    """
+    letters = len(text)
+    if lettersize is not None:
+        widths = (
+            [float(cast("float", lettersize))] * letters
+            if is_num(lettersize)
+            else [float(v) for v in cast("Sequence[float]", lettersize)]
+        )
+        if len(widths) != letters:
+            raise Bosl2ValueError("path_text(): lettersize list must have one entry per character.")
+    elif advances is not None:
+        widths = [float(v) for v in advances()]
+    else:
+        # Not "this build has no textmetrics", which is what this said until T146 and was wrong in
+        # both halves: the build has it, the caller had not asked for it, and `size=` -- the
+        # parameter the message sent them to -- refuses a list under its own name two checks back.
+        raise Bosl2ValueError(
+            "path_text(): the letter widths are not known -- pass lettersize= as one width or one "
+            "per character, or textmetrics=True to measure them from the font."
+        )
+
+    kerns = (
+        [float(cast("float", kern))] * (letters - 1)
+        if is_num(kern)
+        else [float(v) for v in cast("Sequence[float]", kern)]
+    )
+    if len(kerns) != letters - 1:
+        raise Bosl2ValueError("path_text(): kern must be a scalar or a list of length len(text)-1.")
+
+    centres: list[float] = []
+    along = 0.0
+    kerned = 0.0
+    for i in range(letters):
+        centres.append(along + kerned + widths[i] / 2.0)
+        along += widths[i]
+        if i < letters - 1:
+            kerned += kerns[i]
+    return widths, centres, along + kerned
+
+
+def _glyph_frame(
+    tangent: "Sequence[float]",
+    dim: int,
+    *,
+    square_to: "Sequence[float] | None",
+    top: "Sequence[float] | None",
+    normal: "Sequence[float]",
+) -> np.ndarray:
+    """Return the 4x4 that turns a glyph drawn flat in XY onto the path at one cut point.
+
+    The glyph's X axis is the tangent with its component along *square_to* taken out, so a path
+    that climbs still carries upright letters rather than letters tilted with it. Its Y axis is
+    *top* when the caller gave one; otherwise the frame is completed from the normal, which is
+    what makes `normal=` turn the letters to face a direction rather than stand them on it.
+
+    Args:
+        tangent: The path's direction at the cut point.
+        dim: 2 or 3, the dimension of the path.
+        square_to: The direction to keep the letters square to -- the caller's ``top=``, or their
+            ``normal=``, or None with neither, in which case the tangent is used as it comes.
+        top: The glyph's Y axis, when the caller gave ``top=``; None otherwise.
+        normal: The path's normal at the cut point, already signed for ``reverse=``.
+
+    Returns:
+        The 4x4 frame.
+
+    """
+    if square_to is None:
+        adjustment = [0.0] * dim
+    else:
+        projection = sum(a * b for a, b in zip(tangent, square_to, strict=False)) / sum(v * v for v in square_to)
+        adjustment = [projection * v for v in square_to]
+    x_axis = [tangent[k] - adjustment[k] for k in range(dim)]
+    if dim == 3:
+        return frame_map(x=x_axis, y=top, z=None if top is not None else normal)
+    return frame_map(x=point3d(x_axis), y=point3d(top if top is not None else [-v for v in normal]))
+
+
+def plan_path_text(
+    path: "PathLike",
+    text: str,
+    *,
+    size: float = 10,
+    thickness: float | None = None,
+    lettersize: "float | Sequence[float] | None" = None,
+    offset: float = 0,
+    reverse: bool = False,
+    normal: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    top: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    center: bool = False,
+    kern: "float | Sequence[float]" = 0,
+    advances: "Callable[[], Sequence[float]] | None" = None,
+) -> tuple[int, float, list[GlyphPlacement]]:
+    """Lay *text* out along *path*, returning where each glyph goes (SPEC PAR-4).
+
+    The whole of BOSL2's ``path_text()`` except the two steps that need a backend: making a glyph
+    and extruding it. Both ``pybosl2.shapes3d.path_text`` and ``pybosl2.sdf.shapes3d.path_text``
+    call this and then build the placements it returns, so the two cannot drift apart.
+
+    *advances* is how the letter widths are measured when the caller did not give *lettersize*: a
+    zero-argument callable the constructor supplies, already bound to its own text, font and size.
+    It is injected rather than called from here because measuring a font needs the host's font
+    engine, which is an L3 reach this module does not have and must not grow (SPEC A-1, B-10).
+
+    Args:
+        path: The path to lay the text along: a ``Path2D``, a ``Path3D``, or the raw points of
+            either. A 2-D path lays the letters flat; a 3-D path stands them up.
+        text: The string to lay out.
+        size: Font size, one number for the whole string.
+        thickness: Letter depth for a 3-D path; refused for a 2-D one. ``None`` means 1.
+        lettersize: One width for every letter, or one per letter. Omitted, *advances* measures
+            them, and with neither the call raises.
+        offset: Distance to shift the letters towards the reader (3-D paths only).
+        reverse: Flip the letters to face the other way (3-D paths only).
+        normal: Direction(s) towards the reader (3-D paths only).
+        top: Direction(s) towards the top of the text.
+        center: Centre the text on the path instead of starting at its first point.
+        kern: One adjustment between every pair of letters, or one per gap.
+        advances: Measures the per-character widths when *lettersize* is omitted.
+
+    Returns:
+        ``(dim, thickness, placements)`` -- the path's dimension (2 or 3), the letter depth to
+        extrude by, and one :class:`GlyphPlacement` per character.
+
+    Raises:
+        Bosl2ValueError: For anything :func:`_refuse_bad_path_text` or :func:`_letter_run` rejects,
+            or a path too short to carry the text.
+
+    """
+    from pybosl2.path2d import Path2D
+    from pybosl2.path3d import Path3D
+
+    dim = len(path[0])
+    _refuse_bad_path_text(text, size, dim, thickness=thickness, offset=offset, reverse=reverse, normal=normal, top=top)
+    widths, centres, textlength = _letter_run(text, lettersize, kern, advances)
+
+    # A bare point list is indexable, so it survives every check above and only falls over at
+    # perimeter()/cut_points() below, which are Path methods. Promote it rather than crash.
+    if not isinstance(path, (Path2D, Path3D)):
+        path = Path2D(path) if dim == 2 else Path3D(path)
+
+    perimeter = path.perimeter()
+    if textlength > perimeter:
+        raise Bosl2ValueError("path_text(): path is too short for the text.")
+    start = (perimeter - textlength) / 2.0 if center else 0.0
+    # `direction=True` is what fills in each cut's `direction` and `normal`; both are typed
+    # optional because the flag is runtime data, so the two reads below say so once here rather
+    # than carrying an ignore each.
+    cuts = path.cut_points([start + c for c in centres], direction=True)
+
+    given_normals = _broadcast_dir(normal, 3, path, "normal")
+    given_tops = _broadcast_dir(top, dim, path, "top")
+    if given_normals is None:
+        sign_of = 1.0 if reverse else -1.0
+        normals = [[sign_of * float(v) for v in cast("Sequence[float]", cut.normal)] for cut in cuts]
+    else:
+        normals = _cut_interp(cuts, path, given_normals)
+    tops = None if given_tops is None else _cut_interp(cuts, path, given_tops)
+
+    placements = []
+    for i, char in enumerate(text):
+        # With no `top=`, a user-given `normal=` is what the letters are kept square to -- but it
+        # is still the frame's Z, not its Y. Conflating the two turns the letters onto their backs,
+        # which is the one thing `tests/test_shapes3d.py` measures about `normal=`.
+        top_here = tops[i] if tops is not None else None
+        square_to = top_here if top_here is not None else (normals[i] if given_normals is not None else None)
+        tangent = [float(v) for v in cast("Sequence[float]", cuts[i].direction)]
+        matrix = _glyph_frame(tangent, dim, square_to=square_to, top=top_here, normal=normals[i])
+        placements.append(
+            GlyphPlacement(char, widths[i], [[float(v) for v in row] for row in matrix], point3d(cuts[i].point))
+        )
+    return dim, (1.0 if thickness is None else float(thickness)), placements
 
 
 def rim_wall_angle(radius1: float, radius2: float, length: float) -> float:

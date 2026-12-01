@@ -84,6 +84,24 @@ upgrading a model that uses one.
 
 ### New features
 
+- **`path_text()` builds on the SDF backend, and is a facade constructor.** The same call now
+  places text along a path on either backend -- `path_text(arc, "BOSL2", size=10, thickness=2,
+  textmetrics=True)` inside `use_backend("sdf")` is an `SdfSolid` that composes with the field
+  around it, where it used to raise. `pybosl2.path_text` resolves to `pybosl2.solid.path_text`
+  rather than `pybosl2.shapes3d.path_text`; the signature, the positional order and the loose
+  BOSL2 spelling are unchanged, so existing calls build the same geometry. A 2-D path still gives
+  2-D geometry and a 3-D path a solid, on both backends, and the facade declares that with two
+  `@overload`s so a 2-D path no longer types as a solid. The two backends agree on both box
+  corners to nine decimal places wherever the glyph frames are axis-aligned, and pointwise
+  everywhere -- every vertex of the CSG mesh reads zero against the SDF field to a part in 1e15
+  across fourteen argument combinations. `path_text` still needs `pythonscad` on both backends,
+  now for two things: the glyph outlines and, with `textmetrics=True`, the letter widths.
+
+- **`pybosl2.sdf.shapes2d.letter_advances()`** reports a font's advance width per character, which
+  is what `path_text` lays letters out by. It is not the glyph's ink width and cannot be derived
+  from one: `"I"` at size 8 advances 2.900 and inks 1.233, and a space advances 3.700 and inks
+  nothing at all, so a layout taken from the outlines would stack every space onto its neighbours.
+
 - **`text3d()` builds on the SDF backend, and is a facade constructor.** The same call now builds
   3-D text on either backend -- `text3d("BOSL2", size=10, height=3)` inside `use_backend("sdf")`
   is an `SdfSolid` that composes with the field around it, where it used to raise. `pybosl2.text3d`
@@ -116,6 +134,21 @@ upgrading a model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **Text along a path joined it (SPEC PAR-1, PAR-4), and almost none of it was backend work.**
+  Where each letter goes is a question about a path -- cut it at the glyph's running centre, read
+  the tangent and the normal, project the tangent off the up-direction, complete a frame -- and a
+  path is backend-neutral. That layout is one shared helper now
+  (`pybosl2._helpers.plan_path_text`) which **both** constructors call, so the validation, the
+  kerning arithmetic and the error messages are the same on either backend rather than two
+  transcriptions of one BOSL2 port. What the SDF constructor needed written was thirteen lines.
+  `pybosl2.shapes3d.path_text` keeps its `@backend_only("csg")` guard and the facade dispatches.
+
+- **One rule for the glyph frames, where there had been two.** BOSL2's `frame_map()` existed as
+  both a public `pybosl2.skin.frame_map` and a private copy in `pybosl2/shapes3d/extrusions.py`,
+  identical down to the axis-completion order. `skin.frame_map` is unchanged as an API and now
+  delegates to the shared spelling; giving it fewer than two axes raises `Bosl2ValueError` naming
+  the fix, where it used to raise `AssertionError`.
 
 - **3-D text joined 2-D text on the field (SPEC PAR-1).** The SDF `text3d` extrudes what `text2d`
   returns, so it reaches the font engine through the one constructor that is allowed to and the
@@ -315,6 +348,12 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **`path_text()`'s "no textmetrics" refusal sent the caller to a parameter that refuses them.**
+  With neither `lettersize=` nor `textmetrics=True` it raised *"this build has no textmetrics, so
+  the letter widths cannot be measured -- pass size= as a list of per-character widths"*. The build
+  has textmetrics; the caller had not asked for it. And `size=` refuses a list under its own name,
+  so following the advice produced a second error. It now names both ways out.
 
 - **Three `SPEC B-10` citations in `text2d` named B-11 instead.** B-11 is the SDF backend's
   expression-tree and bounds optimisation, added in the same release; the renumbering moved the

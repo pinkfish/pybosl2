@@ -14,9 +14,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast, overload
-
-import numpy as np
+from typing import TYPE_CHECKING, cast, overload
 
 from pybosl2._backend import backend_only
 from pybosl2._edges_lang import Anchor
@@ -31,7 +29,6 @@ if TYPE_CHECKING:
 from pybosl2.constants import CENTER
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.shapes2d import text as _text2d
-from pybosl2.vectors import is_vector, unit
 
 # Import base class and helper functions from shapes3d.base
 from .base import (
@@ -56,6 +53,30 @@ else:
     _opolyhedron = native("polyhedron")
     _osphere_native = native("sphere")
     _otextmetrics = native("textmetrics")
+
+
+def _advance(char: str, font: str, size: float) -> float:
+    """Return how far the pen moves after drawing *char*: the font's advance width for it.
+
+    The CSG half of `path_text(textmetrics=True)`. Not the glyph's ink width, which is a different
+    number and the wrong one: ``"I"`` at size 8 advances 2.900 and inks 1.233, and a space advances
+    3.700 and inks nothing at all, so laying text out by ink would stack every space on its
+    neighbours. The SDF backend asks its own engine the same question
+    (`pybosl2.sdf.shapes2d.letter_advances`), because this is a measurement of the font rather than
+    of either backend's geometry (SPEC B-10).
+
+    Args:
+        char: The character to measure.
+        font: Font family name, resolved by the host's font engine.
+        size: Font size.
+
+    Returns:
+        The advance width, in the same units as *size*.
+
+    """
+    # The stub types every value of the metrics dict as `float | list[float]`, so the subscript
+    # needs its narrowing spelled out (T124).
+    return float(cast("Sequence[float]", _otextmetrics(char, font=font, size=size)["advance"])[0])
 
 
 def _interior_fillet_path(radius: float, angle: float, overlap: float, sides: int) -> list[list[float]]:
@@ -95,79 +116,6 @@ def _interior_fillet_path(radius: float, angle: float, overlap: float, sides: in
 # ---------------------------------------------------------------------------
 # Section: Text
 # ---------------------------------------------------------------------------
-
-
-def _frame_map(
-    x: Sequence[float] | None = None,
-    y: Sequence[float] | None = None,
-    z: Sequence[float] | None = None,
-) -> list[list[float]]:
-    """Port of BOSL2's frame_map(): builds the 4x4 change-of-basis matrix whose columns are.
-
-    the (up to) two given unit axes plus the third axis completed via cross product, matching
-    BOSL2's exact axis-completion rules (used by path_text() to orient each glyph).
-    """
-    xu = unit(x) if x is not None else None
-    yu = unit(y) if y is not None else None
-    zu = unit(z) if z is not None else None
-    if xu is None:
-        m = [np.cross(yu, zu), yu, zu]  # type: ignore[arg-type]
-    elif yu is None:
-        m = [xu, np.cross(zu, xu), zu]  # type: ignore[arg-type]
-    elif zu is None:
-        m = [xu, yu, np.cross(xu, yu)]
-    else:
-        m = [xu, yu, zu]
-    return [
-        [m[0][0], m[1][0], m[2][0], 0.0],  # type: ignore[index]
-        [m[0][1], m[1][1], m[2][1], 0.0],  # type: ignore[index]
-        [m[0][2], m[1][2], m[2][2], 0.0],  # type: ignore[index]
-        [0.0, 0.0, 0.0, 1.0],
-    ]
-
-
-def _point3d(v: Sequence[float]) -> list[float]:
-    return list(v) if len(v) >= 3 else [v[0], v[1], 0.0]
-
-
-def _cut_interp(
-    pathcut: list[Any], path: Sequence[Sequence[float]] | Path2D | Path3D, data: Sequence[Sequence[float]]
-) -> list[list[float]]:
-    """Port of BOSL2's `_cut_interp()`: linearly interpolates a per-path-vertex vector array.
-
-    `data` to the fractional position of each `cut_points()` cut point.
-    """
-    out = []
-    for entry in pathcut:
-        idx = entry.next_index
-        a = path[idx - 1]
-        b = path[idx]
-        c = entry.point
-        i = max(range(len(b)), key=lambda k: abs(b[k] - a[k]))
-        factor = (c[i] - a[i]) / (b[i] - a[i])
-        out.append([(1 - factor) * da + factor * db for da, db in zip(data[idx - 1], data[idx], strict=False)])
-    return out
-
-
-def _path_text_bcast_dir(
-    v: object, dim: int, path: Sequence[Sequence[float]] | Path2D | Path3D, label: str
-) -> list[list[float]] | None:
-    """Broadcasts a `normal=`/`top=` argument (undefined, a single vector, or a per-path-point.
-
-    list of vectors) to a list of one vector per path point, mirroring BOSL2's normalok/topok
-    argument checks (including the "3-vector with z==0 on a 2d path" compatibility form).
-    """
-    if v is None:
-        return None
-    if is_vector(v, dim):  # type: ignore[arg-type]
-        return [list(v)] * len(path)  # type: ignore[call-overload]
-    if dim == 2 and is_vector(v, 3) and abs(v[2]) < 1e-9:  # type: ignore[arg-type,index]
-        return [[v[0], v[1]]] * len(path)  # type: ignore[index]
-    if isinstance(v, list) and len(v) == len(path) and all(is_vector(p, dim) for p in v):
-        return [list(p) for p in v]
-    raise Bosl2ValueError(
-        f'path_text(): "{label}" must be a length-{dim} vector or a list of {len(path)} such vectors matching the path.'
-    )
 
 
 @backend_only("csg")
@@ -341,133 +289,51 @@ def path_text(
         fs: minimum fragment size for circle resolution. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
 
     """
-    # Imported lazily (only path_text() needs it) so that everything else in this file stays
-    # free of a numpy dependency -- pybosl2.paths uses numpy internally, and numpy isn't always
-    # loadable inside the real PythonSCAD app (e.g. a hardened-runtime-signed build combined
-    # with an ad-hoc-signed/unsigned numpy install fails library validation).
-
-    from pybosl2.path2d import Path2D as _Path2D
-    from pybosl2.path3d import Path3D as _Path3D
+    # `_helpers` and `pybosl2.paths` are imported inside the call rather than at the top for two
+    # separate reasons. `_helpers` imports this package back, so the edge is a genuine cycle
+    # (PLAN M-5). And `pybosl2.paths` uses numpy, which isn't always loadable inside the real
+    # PythonSCAD app -- a hardened-runtime-signed build combined with an ad-hoc-signed or
+    # unsigned numpy install fails library validation -- so everything else in this file stays
+    # free of it.
+    from pybosl2._helpers import plan_path_text
     from pybosl2.shapes2d import Bosl2Shape2D as _Bosl2Shape2D
 
-    if not (len(text) > 0):
-        raise Bosl2ValueError("path_text(): text must be non-empty.")
-    if isinstance(size, (list, tuple)):
-        raise Bosl2ValueError(
-            "path_text(): size= is one number for the whole string; per-character widths go in lettersize=."
-        )
-    if not size > 0:
-        raise Bosl2ValueError("path_text(): must give positive text size.")
-    if not (normal is None or top is None):
-        raise Bosl2ValueError('path_text(): cannot define both "normal" and "top".')
-    dim = len(path[0])
-    if dim not in (2, 3):
-        raise Bosl2ValueError("path_text(): must supply a 2d or 3d path.")
-    if dim == 2:
-        if thickness is not None:
-            raise Bosl2ValueError("path_text(): cannot give a thickness with a 2d path.")
-        if reverse:
-            raise Bosl2ValueError("path_text(): reverse not allowed with a 2d path.")
-        if not (offset == 0):
-            raise Bosl2ValueError("path_text(): cannot give offset with a 2d path.")
-        if normal is not None:
-            raise Bosl2ValueError('path_text(): cannot define "normal" for a 2d path, only "top".')
-
-    th = 1.0 if thickness is None else thickness
-    sides = len(text)
-
-    if lettersize is not None:
-        lsize = [float(lettersize)] * sides if isinstance(lettersize, (int, float)) else [float(v) for v in lettersize]
-        if not (len(lsize) == sides):
-            raise Bosl2ValueError("path_text(): lettersize list must have one entry per character.")
-    elif textmetrics:
-        # `advance` is the [x, y] the pen moves, but the stub types every value of the metrics
-        # dict as `float | list[float]`, so the subscript needs its narrowing spelled out (T124).
-        lsize = [float(cast("Sequence[float]", _otextmetrics(ch, font=font, size=size)["advance"])[0]) for ch in text]
-    else:
-        raise Bosl2ValueError(
-            "path_text(): this build has no textmetrics, so the letter widths cannot be "
-            "measured -- pass size= as a list of per-character widths."
-        )
-
-    kern_list = [float(kern)] * (sides - 1) if isinstance(kern, (int, float)) else [float(v) for v in kern]
-    if not (len(kern_list) == sides - 1):
-        raise Bosl2ValueError("path_text(): kern must be a scalar or a list of length len(text)-1.")
-
-    centers = []
-    prefix = 0.0
-    kern_prefix = 0.0
-    for i in range(sides):
-        centers.append(prefix + kern_prefix + lsize[i] / 2.0)
-        prefix += lsize[i]
-        if i < sides - 1:
-            kern_prefix += kern_list[i]
-    textlength = prefix + kern_prefix
-
-    # A bare point list is indexable, so it survives every check above and only falls over at
-    # perimeter()/cut_points() below, which are Path methods. Promote it rather than crash.
-    if not isinstance(path, (_Path2D, _Path3D)):
-        path = _Path2D(path) if dim == 2 else _Path3D(path)
-
-    plen = path.perimeter()
-    if not (textlength <= plen):
-        raise Bosl2ValueError("path_text(): path is too short for the text.")
-    start = (plen - textlength) / 2.0 if center else 0.0
-    dists = [start + c for c in centers]
-
-    pts = path.cut_points(dists, direction=True)
-
-    normal_pv = _path_text_bcast_dir(normal, 3, path, "normal")
-    top_pv = _path_text_bcast_dir(top, dim, path, "top")
-
-    if normal_pv is None:
-        sign = 1.0 if reverse else -1.0
-        normpts = [[sign * v for v in p.normal] for p in pts]  # type: ignore[union-attr]
-    else:
-        normpts = _cut_interp(pts, path, normal_pv)
-    toppts = None if top_pv is None else _cut_interp(pts, path, top_pv)
-
-    _usetop = top_pv is not None
-    usernorm = normal_pv is not None
+    # The layout is one rule shared with the SDF backend's `path_text`, which places the same
+    # glyphs in a field (SPEC PAR-4, B-10). Only the two steps that need a backend are here:
+    # making a glyph, and extruding it.
+    dim, depth, placements = plan_path_text(
+        path,
+        text,
+        size=size,
+        thickness=thickness,
+        lettersize=lettersize,
+        offset=offset,
+        reverse=reverse,
+        normal=normal,
+        top=top,
+        center=center,
+        kern=kern,
+        advances=(lambda: [_advance(ch, font, size) for ch in text]) if textmetrics else None,
+    )
 
     letters = []
-    for i, ch in enumerate(text):
-        tangent = pts[i].direction
-        if toppts is not None:
-            tt = toppts[i]
-            proj = sum(a * b for a, b in zip(tangent, tt, strict=False)) / sum(v * v for v in tt)  # type: ignore[arg-type]
-            adjustment = [proj * v for v in tt]
-        elif usernorm:
-            nn = normpts[i]
-            proj = sum(a * b for a, b in zip(tangent, nn, strict=False)) / sum(v * v for v in nn)  # type: ignore[arg-type]
-            adjustment = [proj * v for v in nn]
-        else:
-            adjustment = [0.0] * dim
-        x_axis = [tangent[k] - adjustment[k] for k in range(dim)]  # type: ignore[index]
-
+    for place in placements:
         # .shape: the letters are composed as raw natives and wrapped once, at the end.
         glyph = (
-            _text2d(ch, size=size, font=font, halign="left", valign="baseline", fn=fn, fa=fa, fs=fs)
-            .translate([-lsize[i] / 2.0, 0])
+            _text2d(place.char, size=size, font=font, halign="left", valign="baseline", fn=fn, fa=fa, fs=fs)
+            .translate([-place.advance / 2.0, 0])
             .shape
         )
-
-        if dim == 3:
-            z_axis = None if toppts is not None else normpts[i]
-            y_axis = toppts[i] if toppts is not None else None
-            m = _frame_map(x=x_axis, y=y_axis, z=z_axis)
-            letter = glyph.linear_extrude(height=th, fn=fn, fa=fa, fs=fs).translate([0.0, 0.0, offset - th / 2.0])
-        else:
-            y_axis = toppts[i] if toppts is not None else [-v for v in normpts[i]]
-            m = _frame_map(x=_point3d(x_axis), y=_point3d(y_axis))
-            letter = glyph
-
-        # A cut point on a 2-D path is (x, y), but translate() wants three components.
-        letters.append(letter.multmatrix(m).translate(_point3d(pts[i].point)))
+        letter = (
+            glyph.linear_extrude(height=depth, fn=fn, fa=fa, fs=fs).translate([0.0, 0.0, offset - depth / 2.0])
+            if dim == 3
+            else glyph
+        )
+        letters.append(letter.multmatrix(place.matrix).translate(place.point))
 
     result = letters[0]
-    for s in letters[1:]:
-        result = result | s
+    for letter in letters[1:]:
+        result = result | letter
 
     # A 2-D path lays the letters out flat, so the result is 2-D geometry: wrapping it as a
     # Bosl2Solid would hand back a "solid" that no 3-D operation can use.

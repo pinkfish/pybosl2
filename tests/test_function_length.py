@@ -80,7 +80,11 @@ BUDGET: dict[str, int] = {
     "shapes3d/base.py": 1,
     "shapes3d/cuboid.py": 3,
     "shapes3d/cylinder.py": 3,
-    "shapes3d/extrusions.py": 1,
+    # 0 since T146: the one over-long function here was `path_text`, whose 70 lines of layout
+    # were a BOSL2 port with nothing backend-specific in them. They are shared with the SDF
+    # constructor now (`pybosl2._helpers.plan_path_text` and the two helpers beside it), so
+    # the row came down by being needed twice rather than by being split to fit.
+    "shapes3d/extrusions.py": 0,
     # The five cylinder constructors, each 55 lines of which 44 is the forwarding dict -- one
     # line per parameter, which is B-3's duplication and not "this function does too much". They
     # crossed when `texturing=` was added in T37. Collapsing the three group-resolution calls into

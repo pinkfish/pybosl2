@@ -152,7 +152,7 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "wedge": ("pybosl2.solid", "wedge"),
     "tube": ("pybosl2.solid", "tube"),
     "cross": ("pybosl2.shapes3d", "cross"),
-    "path_text": ("pybosl2.shapes3d", "path_text"),
+    "path_text": ("pybosl2.solid", "path_text"),
     "text3d": ("pybosl2.solid", "text3d"),
     "polyhedron": ("pybosl2.solid", "polyhedron"),
     "union": ("pybosl2.solid", "union"),

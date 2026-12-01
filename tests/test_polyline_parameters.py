@@ -473,6 +473,11 @@ GUARDED_BY_DELEGATION = {
     "pybosl2/sdf/shapes2d.py::distribute_on_path::path": "calls distributors.path_copies(), which guards",
     "pybosl2/sdf/shapes3d.py::distribute_on_path::path": "calls distributors.path_copies(), which guards",
     "pybosl2/shapes3d/extrusions.py::path_text::path": "calls Path2D/Path3D methods that guard",
+    # T146: the same delegation, one layer further back. Both of these hand the path to
+    # `plan_path_text`, which promotes a bare point list and then calls the Path methods that
+    # guard it -- so a guard here would be a third copy of one message.
+    "pybosl2/sdf/shapes3d.py::path_text::path": "calls plan_path_text(), which guards",
+    "pybosl2/solid.py::path_text::path": "dispatches to a backend path_text(), which guards",
     # T142 made this a two-line function: the stations come from skin._path_sweep (which guards the
     # path, and refuses a repeated point by name) and the profile goes to swept_profile (which
     # guards it). Guarding here as well would duplicate both messages.

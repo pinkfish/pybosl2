@@ -110,6 +110,17 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
   previous answer was a refusal, and `Region.debug_region(vertices=True)` and
   `Path2D.debug_polygon(vertices=True)` label their vertices on either backend instead of refusing
   on one (T145).
+* **`path_text` followed them, and this is the entry where the ratchet above stops reading three.**
+  The letters' *placement* needed no backend at all — cutting a path at each glyph's running
+  centre and completing a frame from the tangent and the normal is arithmetic about a path, so it
+  is one shared helper both constructors call (`pybosl2._helpers.plan_path_text`) and the SDF
+  constructor is thirteen lines on top of it. What did need the engine again is the **letter
+  widths**: an advance width includes the side bearings, so `"I"` at size 8 advances 2.900 and inks
+  1.233 and a space advances 3.700 and inks nothing, and no layout can be derived from the outlines
+  `text2d` already returns. `letter_advances` sits beside `text2d` for that, with the same
+  `shared=True` error, and B-10's claim became a claim about a *module* rather than a function:
+  every reach into the font engine is in `pybosl2/sdf/shapes2d.py`, declared, and exactly one of
+  them returns geometry. Four reaches now, two of them still the way *out* (T146).
 
 ## Adding a feature to one backend
 

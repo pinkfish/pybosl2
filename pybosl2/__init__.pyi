@@ -162,7 +162,6 @@ from pybosl2.shapes2d import supershape as supershape
 from pybosl2.shapes2d import teardrop2d as teardrop2d
 from pybosl2.shapes3d import cone as cone
 from pybosl2.shapes3d import cross as cross
-from pybosl2.shapes3d import path_text as path_text
 from pybosl2.shapes3d import roof as roof
 from pybosl2.skin import OSProfile as OSProfile
 from pybosl2.skin import OSType as OSType
@@ -182,6 +181,7 @@ from pybosl2.solid import effective_defaults as effective_defaults
 from pybosl2.solid import intersection as intersection
 from pybosl2.solid import octahedron as octahedron
 from pybosl2.solid import onion as onion
+from pybosl2.solid import path_text as path_text
 from pybosl2.solid import pie_slice as pie_slice
 from pybosl2.solid import polyhedron as polyhedron
 from pybosl2.solid import prismoid as prismoid
