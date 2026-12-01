@@ -158,7 +158,7 @@ Static safety is enforced by `mypy --strict` over the whole package; it MUST pas
   wearing the first one's name: split it (`path_sweep` / `path_sweep_transforms`). The only unions a
   public return may carry are ones the *caller's own input* selects — a façade returning `Flat` or
   `Solid` by dimension — and even those need `@overload` so the checker can narrow. Guarded by
-  `tests/test_exports.py::test_no_public_return_type_is_a_flag_selected_union`.
+  `tests/test_code_hygiene.py::test_no_public_return_type_is_a_flag_selected_union`.
 * **T-6b Protocol members must be real methods.** Since Python 3.12, `isinstance()` against a
   `runtime_checkable` Protocol uses static lookup and
   ignores anything `__getattr__` supplies. A member that exists only through a dynamic passthrough

@@ -80,6 +80,7 @@ if TYPE_CHECKING:
     from pybosl2.caps import CapSpec
     from pybosl2.paths import PathLike
     from pybosl2.points import PointLike
+    from pybosl2.sdf.shapes2d import PyShape2D
     from pybosl2.textures import TextureData, TextureType
     from pybosl2.vnf import VNF
 
@@ -5747,6 +5748,134 @@ def text3d(
     shape = flat.linear_extrude(height=height, center=True, res=res)
     offset = _anchor_offset_box3([size, size, height], [0, 0, vector[2]])
     return _place(shape, offset, spin, orient)
+
+
+def path_text(
+    path: "Path2D | Path3D",
+    text: str,
+    font: str = "Liberation Sans",
+    size: float = 10,
+    thickness: float | None = None,
+    lettersize: "float | Sequence[float] | None" = None,
+    offset: float = 0,
+    reverse: bool = False,
+    normal: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    top: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    *,
+    center: bool = False,
+    textmetrics: bool = False,
+    kern: "float | Sequence[float]" = 0,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int = 10,
+) -> "PyShape | PyShape2D":
+    """Place text characters along *path* as a field (SPEC PAR-1, B-10).
+
+    A 3-D *path* gives extruded letters (a :class:`PyShape`); a 2-D *path* gives flat ones (a
+    :class:`~pybosl2.sdf.shapes2d.PyShape2D`), matching BOSL2 and matching the CSG constructor,
+    where a 2-D path yields 2-D geometry.
+
+    The same construction as the CSG backend's `path_text`, and almost none of it is this
+    backend's: where each letter goes is a question about a path, and a path is backend-neutral.
+    :func:`pybosl2._helpers.plan_path_text` answers it once for both backends -- cut the path at
+    each glyph's running centre, read the tangent and normal there, complete a frame from them --
+    and what is left here is making a glyph and extruding it (SPEC PAR-4).
+
+    The letters are the field's own union, so the result combines with surrounding SDF geometry
+    instead of refusing. Like every text constructor it needs `pythonscad` for the font, on either
+    backend, and both of the questions it asks the engine -- the outline and the advance width --
+    go through `pybosl2/sdf/shapes2d.py` (B-10).
+
+    Args:
+        path: The path to place the text on: a ``Path2D`` (flat letters), a ``Path3D`` (extruded),
+            or the raw points of either.
+        text: The string to place.
+        font: Font family name, resolved by the host's font engine. An unknown name does **not**
+            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
+        size: Font size, one number for the whole string (default 10).
+        thickness: Letter depth; not allowed with a 2-D path. ``None`` means 1.
+        lettersize: One width for every letter, or one per letter. Omitted, *textmetrics* measures
+            them from the font, and with neither the call raises naming both ways out.
+        offset: Distance to shift the letters "up" towards the reader (3-D paths only).
+        reverse: Reverse the letters (3-D paths only).
+        normal: Direction(s) pointing towards the reader (3-D paths only).
+        top: Direction(s) pointing towards the top of the text.
+        center: Centre the text on the path instead of starting at its first point.
+        textmetrics: Measure the letter widths from the font when *lettersize* is not given
+            (:func:`~pybosl2.sdf.shapes2d.letter_advances`).
+        kern: One adjustment between every pair of letters, or one per gap.
+        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
+            value applies.
+        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fa=...)`` value applies.
+        fs: Minimum fragment size for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fs=...)`` value applies.
+        res: Sampling resolution for the field. Omitted, the ambient ``use_defaults(res=...)``
+            value applies.
+
+    Returns:
+        The letters as a :class:`PyShape` for a 3-D path, or a
+        :class:`~pybosl2.sdf.shapes2d.PyShape2D` for a 2-D one.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import Path3D, path_text, use_backend
+
+            with use_backend("sdf"):
+                arc = Path3D([[0, 0, 0], [40, 0, 10], [80, 0, 0]])
+                shape = path_text(arc, "BOSL2", size=10, thickness=2, textmetrics=True)
+            shape.show()
+
+    """
+    # `pybosl2.sdf.shapes2d` imports this module for `PyShape`, so the 2-D side is reached from
+    # inside the call (PLAN M-5); `_helpers` imports the shape packages back, so it is the same
+    # kind of cycle.
+    from pybosl2._helpers import plan_path_text
+    from pybosl2.sdf.shapes2d import PyShape2D, letter_advances, text2d
+
+    dim, depth, placements = plan_path_text(
+        path,
+        text,
+        size=size,
+        thickness=thickness,
+        lettersize=lettersize,
+        offset=offset,
+        reverse=reverse,
+        normal=normal,
+        top=top,
+        center=center,
+        kern=kern,
+        advances=(lambda: letter_advances(text, font=font, size=size)) if textmetrics else None,
+    )
+
+    glyphs = [
+        text2d(
+            place.char, size=size, font=font, halign="left", valign="baseline", fn=fn, fa=fa, fs=fs, res=res
+        ).translate([-place.advance / 2.0, 0])
+        for place in placements
+    ]
+    # The n-ary union rather than a `|` fold: both flatten into a balanced tree, which is what
+    # keeps a long string's evaluation depth at log2(n) (SPEC B-11). Branching before the union
+    # rather than inside the loop, so each list holds one kind of shape and the dimension of the
+    # result is a fact about the code rather than something a reader has to trace.
+    if dim == 2:
+        return PyShape2D.union(
+            [
+                glyph.multmatrix(place.matrix).translate(place.point)
+                for glyph, place in zip(glyphs, placements, strict=True)
+            ]
+        )
+    return PyShape.union(
+        *[
+            glyph.linear_extrude(height=depth, res=res)
+            .translate([0.0, 0.0, offset - depth / 2.0])
+            .multmatrix(place.matrix)
+            .translate(place.point)
+            for glyph, place in zip(glyphs, placements, strict=True)
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------

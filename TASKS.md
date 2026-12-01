@@ -7807,6 +7807,184 @@ a way forward.
   corrected reasons are three sentences gone and one rewritten, and the capability edge went with
   them.*
 
+## T146 — The letters follow the path, on the other backend ✅
+
+**Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend, with
+the same name and the same meaning), PAR-4 (one rule, not two spellings of it), B-10 (fonts come
+from the host, on both backends), A-10 (a geometry type reaches *down* to the façade).
+
+**The estimate was the thing to check first.** T145 closed `text3d` and left `path_text` with a
+note: *"now the same kind of unwritten, with a route that exists and real work on top of it — cut
+points along the path, a frame per glyph, `top=`/`normal=` broadcasting."* All three are real.
+None of them is a backend's work. Where a letter goes is a question about a **path** — cut it at
+each glyph's running centre, read the tangent and the normal there, project the tangent off the
+up-direction so a climbing path still carries upright letters, complete a frame from the two axes
+— and a path is backend-neutral. Only two steps belong to a backend: turn a character into a 2-D
+shape, and extrude it.
+
+So the shape of the work was not "port seventy lines again" but "find out how little of the
+existing port is CSG's". The answer, measured by writing it:
+
+| Piece | Where it went | Size |
+|---|---|---|
+| validation, in BOSL2's order | `_helpers._refuse_bad_path_text` | 1 function, shared |
+| widths, kerning, running centres | `_helpers._letter_run` | 1 function, shared |
+| the per-glyph frame | `_helpers._glyph_frame` + `_helpers.frame_map` | 2 functions, shared |
+| cut points, broadcasting, the plan | `_helpers.plan_path_text` | 1 function, shared |
+| make a glyph, extrude it, place it | each backend's `path_text` | **13 lines each** |
+| the door | `pybosl2.solid.path_text`, two `@overload`s | 1 façade entry |
+
+`pybosl2/shapes3d/extrusions.py` went from 1 over-long function to **0** as a side effect: its
+`path_text` was the long one, and the layout left it by being needed twice rather than by being
+split to fit.
+
+**The route was the same decision T145 made, for the same reason.** A façade constructor with a
+backend constructor behind each side, not a branch inside `pybosl2.shapes3d` — a function in a CSG
+module returning an `SdfSolid` is the A-6 defect this campaign keeps removing. The CSG constructor
+keeps its `@backend_only("csg")` guard and still refuses when reached directly under
+`use_backend("sdf")`.
+
+### What the two backends agree on
+
+Fourteen argument combinations, each exercising one option, built through the façade on both:
+
+| Measure | Result |
+|---|---|
+| both box corners, rows with axis-aligned frames (10 of 14) | **equal to 9 decimal places** |
+| every CSG mesh vertex against the SDF field, all 14 rows | worst **2.0e-15**, 11 rows ≤ 1.2e-16 |
+| the three rows with no matrix product to round | **5.6e-17** |
+| 2-D path, flat letters, both backends | equal to 7 decimal places |
+| `center=True` lead-in on an 80mm path with 24mm of text | **28.0mm** on both, exactly |
+
+The pointwise figure is the one that covers everything, because **a turned glyph's `bounds()`
+cannot be compared across backends**: an SDF shape's box is the domain the field is meshed over,
+and `multmatrix` recomputes it as the transform of the *old box*, so for a glyph on a diagonal it
+is the rotated construction domain — wider than the solid, and conservative rather than wrong
+(PAR-5). `text3d(spin=30)` showed the same thing in T145; the difference here is that a frame per
+glyph means most rows have one.
+
+The residue above zero is rounding in a 4×4 product, not a surface difference, and the split
+across the rows says so: the rows whose frames are axis-aligned read 1.1e-16 and the bent ones
+read 2.0e-15. `text3d` reads 5.6e-17 plain and 3.6e-15 spun, which is the same split.
+
+### An advance width is not an ink width
+
+T145 recorded that the per-glyph advance widths were *"available from each glyph's own `text2d`
+box"*. They are not, and the gap is not rounding:
+
+| glyph at size 8 | advance | ink width |
+|---|---|---|
+| `a` | 6.5778 | 5.2778 |
+| `I` | **2.9000** | **1.2333** |
+| `W` | 11.3445 | 11.0555 |
+| space | **3.7000** | **0.0000** |
+
+An advance width is how far the pen moves and includes the side bearings. A space has an advance
+and no ink whatsoever, so a layout computed from the outlines already in hand would stack every
+space onto its neighbours. `path_text(textmetrics=True)` therefore needs the font engine a second
+time, for a **measurement** rather than for geometry.
+
+**That forced a decision on B-10 rather than a satisfaction of it.** T145 had written the clause
+*"a text constructor added to that backend MUST reach the font engine through this one rather than
+adding a second reach of its own"*, and `letter_advances` cannot. Two answers were available:
+refuse `textmetrics=True` on the SDF backend and record an option gap (`OPTION_GAPS` has been
+empty since T63 and a row needs a spec item), or widen the door. Widening it is right, and the
+honest form of the widening is that the door was never really a *function*: what matters is that
+the SDF backend's dependency on `pythonscad` stays in one place with one error shape, and that
+only one of the reaches returns geometry. So B-10 now says **every reach into the font engine
+lives in `pybosl2/sdf/shapes2d.py`**, declared with its reason, with exactly one constructor among
+them — `letter_advances` sits beside `text2d`, re-raising the same `shared=True`
+`BackendRuntimeMissingError` that names the backend the caller selected rather than the one they
+left (E-2, E-4). The ratchet caught the undeclared reach on the first run, which is what it is for.
+
+### Three checks that were wrong before this task touched them
+
+* **PLAN T-6d's carve-out had never been implemented, and the first thing to use it was
+  refused.** The statement reads *"The only unions a public return may carry are ones the caller's
+  own input selects — a façade returning `Flat` or `Solid` by dimension — and even those need
+  `@overload` so the checker can narrow"*. `pybosl2.solid.path_text` is exactly that: 2-D geometry
+  for a 2-D path, a solid for a 3-D one, as BOSL2 does it. The guard saw a union return plus three
+  `bool` parameters (`reverse`, `center`, `textmetrics`) and called it a flag. The fix is the
+  second half of that sentence, not an allowlist: the guard reads the `@overload` stubs and exempts
+  a union whose arms are each an overload's declared return. **Negative control:** deleting the two
+  stubs brings the refusal straight back.
+* **T-6d's statement named the wrong file.** It pointed at `tests/test_exports.py`, where the guard
+  was planned, rather than `tests/test_code_hygiene.py`, where it was written. Nothing could see
+  it — `tests/test_requirements.py` checks that `enforced_by` paths exist, and a test named in
+  prose is not an `enforced_by` entry.
+* **`tests/test_the_backends_build_the_same_solid.py` claimed more than it measured.** Its 1e-6
+  budget carried the comment *"every shape above measures exactly 0.0 against it"*. 20 of 23 rows
+  do; the rest read `onion` 3.2e-9, `pie_slice` 2.6e-9, `torus` 3.3e-10, the plain cylinders and
+  `teardrop` 8.9e-16. Four orders of headroom either way, so the budget is unchanged — what
+  changed is that the comment no longer claims something sharper than the suite.
+
+### One rule was already written twice
+
+BOSL2's `frame_map()` — the axis completion every glyph is turned by — existed as a public
+`pybosl2.skin.frame_map` **and** as a private copy in `pybosl2/shapes3d/extrusions.py`, identical
+down to the completion order, and placing glyphs on a second backend would have made three. One
+spelling now, `pybosl2._helpers.frame_map`, with `skin.frame_map` as the public name for it. The
+nine `assert`s the `skin` copy narrowed its own locals with went with the move: completing the
+third axis from the two that are present needs no narrowing, and PLAN E-P2 keeps `assert` to
+internal invariants. Fewer than two axes now raises `Bosl2ValueError` naming the fix, where the
+old code would have raised `AssertionError`.
+
+### A message that sent the caller to a parameter that refuses them
+
+`path_text` with neither `lettersize=` nor `textmetrics=True` used to raise *"this build has no
+textmetrics, so the letter widths cannot be measured — pass size= as a list of per-character
+widths"*. Both halves wrong: the build has textmetrics and the caller had not asked for it, and
+`size=` refuses a list under its own name two checks earlier — so following the advice produced a
+second error. It now names both ways out, and `tests/test_validation_messages.py` pins the new
+wording with a comment saying what it replaced.
+
+### Checks added
+
+`tests/test_the_letters_follow_the_path.py` (65 tests), plus three rows in
+`tests/test_the_backends_build_the_same_solid.py`, one in `tests/test_backend_matrix.py`, the
+`@overload` exemption in `tests/test_code_hygiene.py`, the module claim in
+`tests/test_fonts_come_from_the_host.py`, and the citation map there widened from six constructors
+to nine — `path_text` takes `font=` on both backends and on the façade, and all three of those
+files already held a `text3d`, so a map of one name per file had room for only one of each pair.
+
+### A threshold that was a statement about a machine's fonts
+
+The compose test's "did this measure anything" guard asserted that more than 20 grid points landed
+inside a glyph. It read 15 in CI, where the installed fonts are not the ones here — so the guard
+was a claim about which font the host substituted, dressed up as one about geometry, in the file
+whose own first test is that the letter widths come from the host (B-10). The two claims that
+matter had passed on all three Python versions; only the guard failed.
+
+Corrected in two ways rather than by moving the number. The sample is denser and better placed —
+capitals, with the path set at the bottom of the sampled band, so there are no descenders to miss
+and the cap height is much the same whatever is substituted (3,297 points, 102 inside letters and
+2,458 in plain plate, against 1,027 and 15 before). And the guard no longer counts: it asserts
+both sets are non-empty and that the plain-plate set is the larger, which holds for any font,
+because three glyphs cannot hollow out an 80×24 plate. `tests/test_a_letter_builds_on_the_field.py`
+had settled on `any()` for the same test in T145; the count was this task's own addition.
+
+### Found and not fixed
+
+* **Two more spellings of `frame_map` remain, and they are not the same rule.**
+  `_helpers.frame_map4_yz` re-orthogonalizes (`unit(cross(...))` twice) rather than taking a plain
+  cross product, and `Turtle3D._frame_map` is a two-axis form with its own pre-rotation. Merging
+  either would move geometry, so they are recorded rather than collapsed.
+* **`path_text` has two required arguments**, against SPEC §3's "at most one". Unchanged by this
+  task — BOSL2's signature is `path_text(path, text, ...)` and neither can be derived from the
+  other — but it is the same shape of departure `path_sweep` has and it is not written down
+  anywhere as a decision.
+* **The façade's `size=` refusal is less specific than the backend's.** Reached through
+  `pybosl2.solid.path_text`, a `size=[5]` or `size=[5, 5, 5]` is caught by
+  `refuse_bad_dimensions`'s generic message before the constructor's own *"size= is one number for
+  the whole string; per-character widths go in lettersize="* can fire. `size=[5, 5]` still gets the
+  specific one, because a 2-component size is legitimate elsewhere. A general problem with
+  `refuse_bad_dimensions` running ahead of a constructor's own checks, not a `path_text` one.
+* **An unknown font still substitutes silently** (B-10), now in nine places rather than six.
+* **`path_text` on the SDF backend has no `res=` on the façade path for the 2-D case**, in the
+  sense that a flat result's sampling resolution is the one its glyphs were built at; nothing
+  measures whether that is the right default for a 2-D shape that will be extruded later. The same
+  is true of `flat.text` and was not introduced here.
+
 ## T145 — Where a letter comes from, on the other backend ✅
 
 **Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend, with
@@ -7936,6 +8114,13 @@ require its citation, where one that governs a shape cannot.
   `text2d`, so the widths would come from each glyph's own `text2d` box. That is available; what
   makes this a different job is the rest of it — cut points along the path, a frame per glyph, and
   `top=`/`normal=` broadcasting. Not a footnote, and not this task.
+
+  *Closed by [T146](#t146--the-letters-follow-the-path-on-the-other-backend-), and the estimate
+  above was wrong twice. The three things it called "the rest of it" are arithmetic about a path,
+  which is backend-neutral, so they became one shared helper rather than a second port. And the
+  widths are **not** available from each glyph's `text2d` box: an advance width includes the side
+  bearings, so a space advances 3.700 and inks nothing. That sentence is why B-10's one-reach
+  clause is now a claim about a module rather than about a function.*
 * **The nominal box is `[size, size, height]` on both backends**, which is not the glyphs' extent:
   `text3d("AB", size=10)` measures 19.72 across and anchors as though it were 10. Both backends
   inherit it from the CSG constructor, so they agree exactly — the figures above would not change

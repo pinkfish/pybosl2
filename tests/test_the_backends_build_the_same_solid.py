@@ -86,11 +86,39 @@ SHAPES = {
     "text3d": lambda: solid.text3d("Ag", size=10, height=3),
     "text3d spun": lambda: solid.text3d("Ag", size=10, height=3, spin=30),
     "text3d oriented, centred": lambda: solid.text3d("Ag", size=10, height=3, anchor=(0, 0, 0), orient=[1, 0, 0]),
+    # The same letters again, laid along a path (T146). Different in one way that matters here: a
+    # frame per glyph, so unlike `text3d` the matrices are not axis-aligned and actually multiply.
+    # That is the whole of the departure from 0.0 these rows show -- the bent one reads 2.0e-15,
+    # which is rounding in a 4x4 product and not a surface disagreement. The straight row is the
+    # control: identical arithmetic with an axis-aligned frame, and it reads 1.1e-16.
+    "path_text": lambda: solid.path_text(
+        [[0.0, 0.0, 0.0], [40.0, 0.0, 0.0], [80.0, 0.0, 0.0]], "Ag", size=10, lettersize=10.0, thickness=3
+    ),
+    "path_text on a bend": lambda: solid.path_text(
+        [[0.0, 0.0, 0.0], [30.0, 0.0, 10.0], [60.0, 20.0, 10.0]], "Ag", size=10, lettersize=20.0, thickness=3
+    ),
+    "path_text measured and centred": lambda: solid.path_text(
+        [[0.0, 0.0, 0.0], [40.0, 0.0, 0.0], [80.0, 0.0, 0.0]],
+        "Ag",
+        size=10,
+        thickness=3,
+        textmetrics=True,
+        center=True,
+        top=[0, 0, 1],
+    ),
 }
 
 #: A vertex may sit this far outside the field before it counts. It is not a tolerance for faceting
-#: -- faceting goes the other way -- only for the arithmetic of evaluating the tree, and every
-#: shape above measures exactly 0.0 against it.
+#: -- faceting goes the other way -- only for the arithmetic of evaluating the tree.
+#:
+#: It used to say "and every shape above measures exactly 0.0 against it". T146 measured the
+#: table and that had stopped being true some time earlier: 20 of the 23 rows do read a literal
+#: 0.0, and the rest read rounding. The two worst are `onion` at 3.2e-9 and `pie_slice` at 2.6e-9,
+#: both of which compose a field from a profile revolved and then clipped; `torus` reads 3.3e-10;
+#: the plain cylinders and `teardrop` read 8.9e-16; and the text rows read between 5.6e-17
+#: (unturned) and 3.6e-15 (a glyph on a diagonal frame, where a 4x4 product actually multiplies).
+#: Four orders of magnitude of headroom either way, so the budget is unchanged -- what changed is
+#: that the comment no longer claims something sharper than the suite measures.
 OUTSIDE = 1e-6
 
 

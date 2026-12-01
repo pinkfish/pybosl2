@@ -52,6 +52,7 @@ if TYPE_CHECKING:
 import numpy as np
 
 from pybosl2._helpers import frag_count as _segs
+from pybosl2._helpers import frame_map as _frame_map_axes
 from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2._helpers import scale4 as _scale4
 from pybosl2._helpers import translate4, zrot4
@@ -532,33 +533,20 @@ def frame_map(
 
     Give any two of x/y/z (as 3-vectors); the third is filled in by the cross product.
 
+    This is the public name for the rule; the rule itself is
+    :func:`pybosl2._helpers.frame_map`, shared because `path_text` lays every glyph out with it on
+    both backends and a second transcription of it was what T146 found here (SPEC PAR-4). The
+    nine ``assert`` statements this body used to narrow its own locals with went with the move:
+    PLAN E-P2 keeps them to internal invariants, and completing the third axis needs no
+    narrowing.
+
     Args:
         x: The X coordinate.
         y: The Y coordinate.
         z: The Z coordinate.
 
     """
-    xu = _u(x) if x is not None else None
-    yu = _u(y) if y is not None else None
-    zu = _u(z) if z is not None else None
-    if xu is None:
-        assert yu is not None
-        assert zu is not None
-        xu = np.cross(yu, zu)
-    elif yu is None:
-        assert zu is not None
-        assert xu is not None
-        yu = np.cross(zu, xu)
-    elif zu is None:
-        assert xu is not None
-        assert yu is not None
-        zu = np.cross(xu, yu)
-    assert xu is not None
-    assert yu is not None
-    assert zu is not None
-    m = np.eye(4)
-    m[:3, :3] = np.column_stack([xu, yu, zu])
-    return m
+    return _frame_map_axes(x=x, y=y, z=z)
 
 
 def _sweep(

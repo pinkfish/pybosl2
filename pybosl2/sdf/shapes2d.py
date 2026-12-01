@@ -1636,6 +1636,67 @@ def text2d(
     return region2d(paths, res=res)
 
 
+def letter_advances(text: str, *, font: str = "Liberation Sans", size: float = 10) -> list[float]:
+    """Return how far the pen moves after each character of *text*: the font's advance widths.
+
+    The second question a font engine answers about a glyph, and the other half of B-10's one door
+    (SPEC B-10). :func:`text2d` asks for the outline; this asks for the width, and both go to the
+    same engine with the same error when it is missing. It is here, beside `text2d`, rather than
+    wherever it happened to be needed, because the exception B-10 states is only worth stating if
+    the SDF backend's reaches into the CSG runtime stay in one place and stay declared
+    (`tests/test_fonts_come_from_the_host.py::REACHES_THE_CSG_RUNTIME`).
+
+    **Not the glyph's ink width**, which is what the outline `text2d` returns would give and is a
+    different number: ``"I"`` at size 8 advances 2.900 and inks 1.233, and a space advances 3.700
+    and inks nothing at all. Laying text out by ink would overlap every letter after a narrow one
+    and stack every space on its neighbours, which is why this needs the engine rather than the
+    contours already in hand.
+
+    Args:
+        text: The string to measure, character by character.
+        font: Font family name, resolved by the host's font engine. An unknown name does **not**
+            raise: the engine substitutes, silently and differently per machine (SPEC B-10).
+        size: Font size, in the units the widths come back in.
+
+    Returns:
+        One advance width per character of *text*.
+
+    Raises:
+        BackendRuntimeMissingError: If `pythonscad` is not importable. Switching backends does not
+            help -- the CSG side reads the same engine (SPEC E-2, E-4).
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import use_backend
+            from pybosl2.sdf.shapes2d import letter_advances, text2d
+
+            with use_backend("sdf"):
+                widths = letter_advances("AB", size=10)
+                text2d("AB", size=10).linear_extrude(height=sum(widths) / 10).show()
+
+    """
+    from pybosl2._native import native
+
+    metrics = native("textmetrics")
+    try:
+        # `native()` itself never raises -- the handle is lazy and the import happens on the first
+        # call -- so the try has to be around the calls, not around the lookup.
+        advances = [metrics(char, font=font, size=size)["advance"] for char in text]
+    except BackendRuntimeMissingError as missing:
+        # The same re-raise `text2d` does, and for the same reason: the handle raises on behalf of
+        # the backend it belongs to, which would tell a caller inside `use_backend("sdf")` to go
+        # back to the backend they just left (SPEC B-10, E-2, E-4).
+        raise BackendRuntimeMissingError(
+            "pythonscad",
+            "sdf",
+            "the PythonSCAD app, or `pip install pythonscad`",
+            needed_for="for the letter widths text along a path is laid out by",
+            shared=True,
+        ) from missing
+    return [float(cast("Sequence[float]", advance)[0]) for advance in advances]
+
+
 def stroke2d(
     path: "Path2D",
     width: float = 1,

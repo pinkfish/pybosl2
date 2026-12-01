@@ -33,6 +33,16 @@ SHARED_SHAPES = {
     "cylinder": ((), {"height": 20, "radius": 5}, [10, 10, 20], True),
     "octahedron": ((10,), {}, [10, 10, 10], True),
     "onion": ((), {"radius": 10}, None, True),
+    # No nominal size either, and for the same reason as the `text3d` row below. Letter widths
+    # are given rather than measured, so the row needs no textmetrics. A 3-D path, so both
+    # backends return a solid; the 2-D-path form returns 2-D geometry and is checked in
+    # `tests/test_the_letters_follow_the_path.py`.
+    "path_text": (
+        ([[0.0, 0.0, 0.0], [40.0, 0.0, 0.0], [80.0, 0.0, 0.0]], "BOSL2"),
+        {"size": 8, "lettersize": 8.0, "thickness": 3},
+        None,
+        True,
+    ),
     # a 45deg wedge of an r=8 disc: 8 across in X, 8*sin(45) in Y (PAR-5)
     "pie_slice": ((), {"height": 10, "radius": 8, "angle": 45}, [8, 5.657, 10], True),
     "prismoid": ((), {"size1": [10, 10], "size2": [6, 6], "height": 8}, [10, 10, 8], True),

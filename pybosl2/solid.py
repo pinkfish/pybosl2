@@ -28,7 +28,7 @@
 from __future__ import annotations
 
 import inspect
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast, overload
 
 from pybosl2._backend import (
     Solid,
@@ -66,6 +66,9 @@ if TYPE_CHECKING:
     from typing import TypeAlias
 
     from pybosl2._edges_lang import EdgeAtom
+    from pybosl2.flat import Flat
+    from pybosl2.path2d import Path2D
+    from pybosl2.path3d import Path3D
     from pybosl2.points import (
         Point,  # noqa: F401  # used by the DefaultValue alias (a string, so ruff cannot see it)
     )
@@ -77,6 +80,7 @@ _SHARED_3D = (
     "cylinder",
     "octahedron",
     "onion",
+    "path_text",
     "pie_slice",
     "prismoid",
     "rect_tube",
@@ -102,6 +106,7 @@ __all__ = [
     "cylinder",
     "octahedron",
     "onion",
+    "path_text",
     "pie_slice",
     "prismoid",
     "rect_tube",
@@ -1849,6 +1854,160 @@ def text3d(
                 },
                 placement=placement,
             )
+        ),
+    )
+
+
+@overload
+def path_text(
+    path: "Path3D",
+    text: str,
+    font: str | None = "Liberation Sans",
+    size: float | None = 10,
+    thickness: float | None = None,
+    lettersize: "float | Sequence[float] | None" = None,
+    offset: float | None = 0,
+    reverse: bool | None = False,
+    normal: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    top: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    *,
+    center: bool | None = False,
+    textmetrics: bool | None = False,
+    kern: "float | Sequence[float] | None" = 0,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int | None = None,
+) -> Solid: ...
+@overload
+def path_text(
+    path: "Path2D",
+    text: str,
+    font: str | None = "Liberation Sans",
+    size: float | None = 10,
+    thickness: float | None = None,
+    lettersize: "float | Sequence[float] | None" = None,
+    offset: float | None = 0,
+    reverse: bool | None = False,
+    normal: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    top: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    *,
+    center: bool | None = False,
+    textmetrics: bool | None = False,
+    kern: "float | Sequence[float] | None" = 0,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int | None = None,
+) -> "Flat": ...
+
+
+def path_text(
+    path: "Path2D | Path3D",
+    text: str,
+    font: str | None = "Liberation Sans",
+    size: float | None = 10,
+    thickness: float | None = None,
+    lettersize: "float | Sequence[float] | None" = None,
+    offset: float | None = 0,
+    reverse: bool | None = False,
+    normal: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    top: "Sequence[float] | Sequence[Sequence[float]] | None" = None,
+    *,
+    center: bool | None = False,
+    textmetrics: bool | None = False,
+    kern: "float | Sequence[float] | None" = 0,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+    res: int | None = None,
+) -> "Solid | Flat":
+    """Place text characters along a path, on the active backend.
+
+    A 3-D *path* gives extruded letters (a :class:`~pybosl2._backend.Solid`); a 2-D *path* gives
+    flat ones (a :class:`~pybosl2.flat.Flat`), matching BOSL2, where a 2-D path yields a 2-D
+    region. The dimension of the result follows the *path*, not the backend, and the overloads
+    above say so, so a 2-D path does not type as a solid.
+
+    It sits here rather than in `pybosl2.shapes3d` for the reason `text3d` does: the façade is the
+    primitives both backends expose, and the letters this places are built from PythonSCAD's glyph
+    outlines on either one (SPEC B-10). Only two of its steps belong to a backend -- making a glyph
+    and extruding it. Where each letter *goes* is a question about a path, which is backend-neutral
+    arithmetic shared by both (SPEC PAR-4), so the two agree pointwise rather than to a tolerance.
+
+    Args:
+        path: The path to place the text on: a :class:`~pybosl2.path2d.Path2D` (flat letters) or
+            a :class:`~pybosl2.path3d.Path3D` (extruded letters). The raw points of either are
+            accepted and promoted, as everywhere a path is taken (SPEC C-7a).
+        text: The string to place.
+        font: Font family name (default "Liberation Sans"), resolved by the host's font engine on
+            **both** backends. An unknown name does **not** raise: the engine substitutes,
+            silently and differently per machine (SPEC B-10).
+        size: Font size, one number for the whole string (default 10). Per-character widths go in
+            *lettersize*.
+        thickness: Letter depth, for a 3-D path only. Omitted, the letters are 1 deep.
+        lettersize: One width for every letter, or one per letter. Omitted, *textmetrics* measures
+            them from the font; with neither, the call raises naming both ways out.
+        offset: Distance to shift the letters "up" towards the reader (default 0, 3-D paths only).
+        reverse: Reverse the letters (default False, 3-D paths only).
+        normal: Direction(s) pointing towards the reader of the text (3-D paths only). Giving this
+            and *top* raises, since the call cannot mean both.
+        top: Direction(s) pointing towards the top of the text.
+        center: Centre the text on the path instead of starting at its first point (default False).
+        textmetrics: Measure the letter widths from the font when *lettersize* is not given
+            (default False). This is the one argument whose answer comes from the host rather than
+            from either backend, the way *font* does.
+        kern: One size adjustment between every pair of letters, or one per gap (default 0).
+        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
+            value applies; ``fn=0`` opts back out to fa/fs.
+        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fa=...)`` value applies.
+        fs: Minimum fragment size for the glyph outlines. Omitted, the ambient
+            ``use_defaults(fs=...)`` value applies.
+        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
+            ``use_defaults(res=...)`` value applies.
+
+    Returns:
+        The letters, built by whichever backend is active: a solid for a 3-D path, a 2-D shape for
+        a 2-D one.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import Path3D, path_text
+
+            arc = Path3D([[0, 0, 0], [40, 0, 10], [80, 0, 0]])
+            path_text(arc, "BOSL2", size=10, thickness=2, textmetrics=True).show()
+
+    """
+    # `construct` is typed to return a `Solid`, which is right for a 3-D path and is the only
+    # thing a backend's `construct` can promise. The 2-D case is narrowed by the overloads above,
+    # which is where a caller reads it from.
+    return cast(
+        "Solid | Flat",
+        get_backend().construct(
+            "path_text",
+            _forward(
+                {
+                    "path": path,
+                    "text": text,
+                    "font": font,
+                    "size": size,
+                    "thickness": thickness,
+                    "lettersize": lettersize,
+                    "offset": offset,
+                    "reverse": reverse,
+                    "normal": normal,
+                    "top": top,
+                    "center": center,
+                    "textmetrics": textmetrics,
+                    "kern": kern,
+                    "fn": fn,
+                    "fa": fa,
+                    "fs": fs,
+                    "res": res,
+                }
+            ),
         ),
     )
 

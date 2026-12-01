@@ -172,7 +172,11 @@ EXTRUSION_CASES: list[tuple[Callable[[], object], str]] = [
     (lambda: s3.path_text(TEXT_PATH, "hi", size=5, normal=[0, 0, 1]), 'define "normal" for a 2d path'),
     (lambda: s3.path_text(TEXT_PATH, "hi", size=5, lettersize=[5.0]), "lettersize list"),
     (lambda: s3.path_text(TEXT_PATH, "hi", size=[5.0, 5.0]), "per-character widths go in lettersize"),
-    (lambda: s3.path_text(TEXT_PATH, "hi", size=5), "no textmetrics"),
+    # Was "this build has no textmetrics ... pass size= as a list of per-character widths",
+    # which blamed the build for a flag the caller had not set and then named the one
+    # parameter that refuses a list (the case just above). Corrected in T146.
+    (lambda: s3.path_text(TEXT_PATH, "hi", size=5), "letter widths are not known"),
+    (lambda: s3.path_text(TEXT_PATH, "hi", size=5), "textmetrics=True"),
     (lambda: s3.cross(height=0), "positive height"),
 ]
 
