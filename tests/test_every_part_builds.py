@@ -31,13 +31,13 @@ import pytest
 from part_fixtures import PARTS, arguments
 
 from pybosl2 import use_backend
-from pybosl2.parts._buildable import Buildable
+from pybosl2.parts._buildable import Buildable, Buildable2D
 
-#: The parts that take their display/measure/save surface from the mixin -- 48 of the 51. The
-#: other three (`SpurGear2d`, `Rack2d`, `TorxMask2d`) are 2-D profiles that do not inherit
-#: `Buildable` at all: they declare `shape` and a `show` of their own and have no `export`,
-#: `bounds` or `vnf`. A 2-D region is not a mesh, so `vnf` is right to be absent there; that they
-#: also have no `bounds` or `export` is recorded in TASKS.md (T144) and not fixed here.
+#: The parts that take their display/measure/save surface from the mesh mixin -- 48 of the 51. The
+#: other three (`SpurGear2d`, `Rack2d`, `TorxMask2d`) are 2-D profiles, and they take theirs from
+#: `Buildable2D` instead: `show`, `export` and `bounds` over a 2-D drawing, with no `vnf`, because
+#: an outline has no mesh until a caller gives it a height (T147). They had no surface at all
+#: until then, which is what `tests/test_the_flat_way_out.py` now holds.
 MESHABLE = sorted(name for name, cls in PARTS.items() if issubclass(cls, Buildable))
 
 #: What a part is allowed to hand back: the wrapped geometry types, never a native handle. Named by
@@ -112,6 +112,11 @@ def test_the_delegating_surface_is_the_one_the_mixin_declares() -> None:
     assert len(MESHABLE) == len(PARTS) - 3, (
         f"{len(PARTS) - len(MESHABLE)} parts are not Buildable; three 2-D profiles are expected "
         f"(see MESHABLE), a fourth is a part that has gone its own way"
+    )
+    flat = sorted(name for name, cls in PARTS.items() if issubclass(cls, Buildable2D))
+    assert flat == ["Rack2d", "SpurGear2d", "TorxMask2d"], (
+        f"the flat parts are {flat}; every part takes a delegating surface from one mixin or the "
+        f"other, and which one follows the dimension of its shape"
     )
 
 

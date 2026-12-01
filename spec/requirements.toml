@@ -1891,16 +1891,20 @@ section = "6.13 Import, export and interchange"
 title = "There is a way out of the library."
 keyword = "MUST"
 statement = '''
-A caller who has built something MUST be able to write it to a file: `shape.export(path)` on any shape, `VNF.export(path)` on any mesh, with the format taken from the suffix and overridable. This section is titled "import, export and interchange" and specified only import; a modelling toolkit whose output can be *displayed* but not *saved* is not finished, and "drive the app yourself" is not an answer for a library whose L0 promise is that geometry works with no CAD runtime present (A-2).
+A caller who has built something MUST be able to write it to a file: `shape.export(path)` on any shape, `VNF.export(path)` on any mesh, `Path2D.export(path)`/`Region.export(path)` on any outline, with the format taken from the suffix and overridable. This section is titled "import, export and interchange" and specified only import; a modelling toolkit whose output can be *displayed* but not *saved* is not finished, and "drive the app yourself" is not an answer for a library whose L0 promise is that geometry works with no CAD runtime present (A-2).
 '''
 enforced_by = [
     "tests/test_sweep_contract.py",
+    "tests/test_the_flat_way_out.py::test_a_path_and_a_region_are_both_a_way_out",
 ]
 candidates = [
     "tests/test_export.py",
     "tests/test_no_mesher.py::test_exporting_surfaces_the_real_error",
 ]
 status = "enforced"
+note = '''
+The clause reads "on any shape", and after T147 it is true of every *outline* and every mesh but still not of 2-D **geometry**: a `Flat` -- the CSG `Bosl2Shape2D` or the field's `SdfShape2D` -- has no `export`. The reason is not an oversight to tidy away. A drawing is written from ring points, and a 2-D shape is the one form that cannot hand any over: on the CSG side its rings live inside the native handle, and on the SDF side it is a field, which has no rings at all by construction (B-5 is the same wall `projection` meets). Both routes exist from the data -- `Path2D` and `Region` are what a 2-D shape is usually built *from* -- so what is missing is a way back out of geometry, not a writer.
+'''
 
 [[requirement]]
 id = "SPEC-S-54"
@@ -1910,10 +1914,16 @@ section = "6.13 Import, export and interchange"
 title = "Export is pure where it can be."
 keyword = "MUST"
 statement = '''
-Mesh formats that are pure data — STL (binary and ASCII), OBJ, OFF, PLY — MUST be written by pybosl2 itself from a `VNF`, with no native runtime involved, so exporting works everywhere `import pybosl2` does. A solid exports by meshing to a `VNF` first; where a backend can only mesh through its runtime, the requirement is that runtime, not a hand-rolled second mesher. Formats that are a CAD kernel's own (3MF, AMF, DXF, SVG out) MAY delegate, and MUST raise naming what is missing rather than writing a broken file.
+Mesh formats that are pure data — STL (binary and ASCII), OBJ, OFF, PLY — MUST be written by pybosl2 itself from a `VNF`, with no native runtime involved, so exporting works everywhere `import pybosl2` does. A solid exports by meshing to a `VNF` first; where a backend can only mesh through its runtime, the requirement is that runtime, not a hand-rolled second mesher. **Two dimensions go out as a drawing**, written the same way and for the same reason: a closed outline is a list of ring points, so SVG -- text describing those rings -- is pure data by the same test that makes an ASCII STL one, and `Path2D`, `Region` and a flat part MUST all write one with no runtime involved. The two halves are not interchangeable and neither MAY guess: an outline asked for a mesh format MUST refuse naming the extrusion that would give it a thickness, and a solid asked for a drawing format MUST refuse naming the projection that would give it an outline. Formats that are a CAD kernel's own (3MF, AMF), and formats nothing in the dependency set can read back to check what was written (DXF), MAY delegate, and MUST raise naming what is missing rather than writing a broken file.
 '''
 enforced_by = [
     "tests/test_sweep_contract.py",
+    "tests/test_the_flat_way_out.py::test_the_drawing_is_the_outline_that_was_modelled",
+    "tests/test_the_flat_way_out.py::test_the_drawing_is_in_millimetres",
+    "tests/test_the_flat_way_out.py::test_a_drawing_needs_no_backend_at_all",
+    "tests/test_the_flat_way_out.py::test_a_mesh_format_names_the_extrusion_that_would_make_one",
+    "tests/test_the_flat_way_out.py::test_a_solid_asked_for_a_drawing_names_the_projection",
+    "tests/test_the_flat_way_out.py::test_dxf_says_what_is_missing_rather_than_being_written_on_faith",
 ]
 candidates = [
     "tests/test_export.py::test_a_kernel_format_is_refused_by_name",
@@ -1921,6 +1931,12 @@ candidates = [
     "tests/test_export.py::test_writing_a_mesh_touches_no_native_module",
 ]
 status = "enforced"
+
+note = '''
+`SVG out` was in this rule's delegate-it list -- alongside 3MF and AMF, as "a CAD kernel's own" -- until T147, and it never belonged there. An SVG of closed rings is text, no more a kernel's format than the ASCII STL this module already writes, and the library had been *reading* SVG into real outlines since T15 (`pybosl2.svg`, on the hard dependency `svgelements`) while this sentence said it could not write one. The misclassification had a cost beyond tidiness: it was the reason the three flat parts had no `export` for two tasks (S-51), because the only answer the spec allowed them was a refusal.
+
+DXF stays delegated, and the reason is sharper than "a kernel owns it": nothing in the dependency set can read a DXF back, so a file written here could never be compared against the outline it came from. Every SVG the suite writes is re-read through a separate implementation and compared point for point -- 5e-9 mm, the writer's ten-significant-digit formatting -- and an unchecked writer is exactly how the broken file this rule's last clause is about gets shipped. Adding a DXF reader to the dependency set is a decision about dependencies, not about geometry.
+'''
 
 [[requirement]]
 id = "SPEC-S-55"
@@ -2106,12 +2122,16 @@ layer = "contract"
 section = "6.16 Display and output"
 title = "Builders delegate."
 statement = '''
-A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same convenience for saving and measuring, and all four come from one mixin rather than being written per class (PLAN O-1c).
+A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same convenience for saving and measuring, and all four come from one mixin rather than being written per class (PLAN O-1c). A builder whose shape is *flat* takes the same surface from the flat mixin, minus `vnf`: an outline has no mesh until a caller gives it a height, so the honest answer there is the absence rather than a method that invents a thickness.
 '''
 enforced_by = [
     "tests/test_backend_parity.py",
     "tests/test_every_part_builds.py::test_the_delegating_surface_is_the_one_the_mixin_declares",
     "tests/test_every_part_builds.py::test_a_part_hands_over_its_mesh_without_being_opened",
+    "tests/test_the_flat_way_out.py::test_the_flat_parts_take_their_surface_from_the_flat_mixin",
+    "tests/test_the_flat_way_out.py::test_a_flat_part_has_no_mesh_and_does_not_pretend_to",
+    "tests/test_the_flat_way_out.py::test_a_flat_part_measures_and_writes_without_being_opened",
+    "tests/test_the_flat_way_out.py::test_the_drawing_a_part_shows_is_the_drawing_it_writes",
 ]
 candidates = [
     "tests/test_exports.py::test_part_show_returns_the_shape",
@@ -2121,7 +2141,9 @@ status = "enforced"
 note = '''
 `vnf` was the one of the four that was not there. `show`, `export` and `bounds` were all on `Buildable`; `part.vnf()` raised `AttributeError` on all 48 parts that mix it in, while `part.shape.vnf()` worked -- the reach inside that this rule exists to remove, on the call that measures rather than displays, and `export` was already meshing internally to validate what it writes. It was found from the other end of the repository (T144): of the visual catalogue's 93 expressions exactly one does not end in `.shape`, because `hex_mask` is an alias for the `HexDriveMask` *class*, and that was the only row the catalogue's new mesh reference could not measure.
 
-Three of the 51 discovered parts -- `SpurGear2d`, `Rack2d`, `TorxMask2d` -- do not mix `Buildable` in at all: they declare `shape` and a `show` of their own and have no `export`, `bounds` or `vnf`. `vnf` is right to be absent on a 2-D profile; that the other two are missing is recorded in TASKS.md (T144) and not fixed.
+Three of the 51 discovered parts -- `SpurGear2d`, `Rack2d`, `TorxMask2d` -- mixed nothing in at all: they declared `shape` and a `show` of their own and had no `export`, `bounds` or `vnf`. **Closed in T147** by `Buildable2D`, which took three parts' hand-written `show` with it. `vnf` stays absent, for the reason now in the statement above. What held the gap open for a task and a half was not the delegation but the decision behind it -- what a flat part's `export` writes -- and the answer is a drawing (S-54): the same three lines of delegation as the solid mixin, over a writer that had to be built first.
+
+`SpurGear2d` keeps one override, and it is the hook the flat mixin declares rather than a per-class copy: `region()`, because its bore is a second ring and a gear cut without its bore is the wrong part. `show`, `export` and `bounds` all work from `region()`, so the hole is in all three or in none.
 '''
 
 [[requirement]]

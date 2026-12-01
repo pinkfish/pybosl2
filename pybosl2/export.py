@@ -5,19 +5,32 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # DocCategory: Foundational
 # LibFile: pybosl2/export.py
-# FileSummary: Mesh writers -- STL, OBJ, OFF, PLY -- straight from a VNF, with no CAD runtime.
+# FileSummary: File writers -- STL, OBJ, OFF, PLY from a VNF, SVG from a 2-D outline -- with no CAD runtime.
 # FileGroup: BOSL2
 
-"""Write a mesh to a file (SPEC S-53, S-54, S-55).
+"""Write geometry to a file (SPEC S-53, S-54, S-55).
 
 The way out of the library. :meth:`pybosl2.vnf.VNF.export` and
-:meth:`~pybosl2._backend.Solid.export` are the calls a user makes; this module holds the format
-writers behind them.
+:meth:`~pybosl2._backend.Solid.export` are the calls a user makes for a solid,
+:meth:`pybosl2.path2d.Path2D.export` and :meth:`pybosl2.regions.Region.export` for an outline;
+this module holds the format writers behind all four.
+
+**Three dimensions go out as a mesh, two as a drawing**, and the two halves are not
+interchangeable: a 2-D outline has no thickness to mesh, so asking it for an STL refuses and names
+``linear_extrude``, and a mesh has no outline to draw, so asking a solid for an SVG refuses and
+names ``projection()``. Each refusal names the call that bridges the gap rather than guessing at a
+height or a view direction.
+
+SVG is the one 2-D format written here, and the reason is that it can be *checked*:
+:func:`pybosl2.svg.region_from_svg` reads an SVG back into real outlines through ``svgelements``,
+which is a hard dependency, so every file this writes is read back and compared in the suite. DXF
+has no reader in the dependency set, and a format nobody can read back is how a broken file ships
+-- which is the failure S-54's "MUST raise naming what is missing" clause exists to prevent, so it
+is refused by name like 3MF and AMF rather than hand-written on faith.
 
 Every format here is **pure data**, so it is written by pybosl2 itself with no native runtime
-involved (S-54, A-2): a mesh built with nothing but numpy can be saved with nothing but numpy.
-Formats that are a CAD kernel's own (3MF, AMF) are the kernel's job and are refused by name rather
-than half-written.
+involved (S-54, A-2): a mesh built with nothing but numpy can be saved with nothing but numpy, and
+a drawing with nothing at all. Formats that are a CAD kernel's own (3MF, AMF) are the kernel's job.
 
 Winding follows the rest of the library: faces counter-clockwise seen from outside, so
 :meth:`~pybosl2.vnf.VNF.volume` is positive for a solid. Normals are computed per face on the way
@@ -34,11 +47,12 @@ import numpy as np
 from pybosl2.exceptions import Bosl2ValueError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from pybosl2.vnf import VNF
 
-__all__ = ["FORMATS", "format_for", "write_mesh"]
+__all__ = ["FORMATS", "FORMATS_2D", "format_for", "format_for_2d", "write_mesh", "write_outlines"]
 
 #: The mesh formats pybosl2 writes itself, mapped from the file suffixes that select them.
 #: ``"stl"`` is binary; ``"stla"`` is the ASCII form, chosen with an explicit ``format=``.
@@ -49,13 +63,19 @@ FORMATS: dict[str, str] = {
     ".ply": "ply",
 }
 
-#: Formats a CAD kernel owns. Named here so the refusal can say what is missing rather than
-#: writing a file a slicer will reject (SPEC S-54).
+#: The 2-D drawing formats pybosl2 writes itself, mapped from the file suffixes that select them.
+#: One entry, deliberately -- see the module docstring on why DXF is not a second.
+FORMATS_2D: dict[str, str] = {".svg": "svg"}
+
+#: Formats a CAD kernel owns, or that nothing here can check. Named so the refusal can say what is
+#: missing rather than writing a file a slicer will reject (SPEC S-54). ``.svg`` was in this list
+#: until T147: it is plain text describing closed rings, which is no more a kernel's own format
+#: than an ASCII STL is, and the library already *read* it (:mod:`pybosl2.svg`) while claiming it
+#: could not write it.
 _DELEGATED: dict[str, str] = {
     ".3mf": "3MF",
     ".amf": "AMF",
     ".dxf": "DXF",
-    ".svg": "SVG",
 }
 
 
@@ -90,10 +110,18 @@ def format_for(path: "Path | str", explicit: str | None = None) -> str:
             )
         return name
 
-    suffix = str(path).lower()
-    suffix = suffix[suffix.rfind(".") :] if "." in suffix else ""
+    suffix = _suffix(path)
     if suffix in FORMATS:
         return FORMATS[suffix]
+    if suffix in FORMATS_2D:
+        # Not "unknown" and not a kernel's: this library writes SVG, from an outline. A solid has
+        # no outline until something decides a view direction, which is `projection()`'s job and
+        # not an exporter's to guess (SPEC B-5 refuses it on a field backend by the same logic).
+        raise Bosl2ValueError(
+            f"export(): {suffix} is a 2-D drawing format and this is a mesh. Write the outline "
+            f"instead -- `path.export(...)` or `region.export(...)` -- or take a 2-D view of this "
+            f"solid first with `projection()`, which needs the csg backend."
+        )
     if suffix in _DELEGATED:
         raise Bosl2ValueError(
             f"export(): {_DELEGATED[suffix]} is a CAD kernel's own format, not one pybosl2 writes. "
@@ -102,6 +130,61 @@ def format_for(path: "Path | str", explicit: str | None = None) -> str:
     raise Bosl2ValueError(
         f"export(): cannot tell the format from {str(path)!r} -- use one of "
         f"{', '.join(sorted(FORMATS))}, or pass format= explicitly."
+    )
+
+
+def _suffix(path: "Path | str") -> str:
+    """Return *path*'s lower-cased suffix, or ``""`` if it has none."""
+    text = str(path).lower()
+    return text[text.rfind(".") :] if "." in text else ""
+
+
+def format_for_2d(path: "Path | str", explicit: str | None = None) -> str:
+    """Return the 2-D writer name for *path*, or the *explicit* override (SPEC S-53).
+
+    Args:
+        path: the destination file; its suffix selects the format.
+        explicit: a format name that overrides the suffix (``"svg"``).
+
+    Returns:
+        The writer name.
+
+    Raises:
+        Bosl2ValueError: If the format is unknown, is a mesh format (an outline has no thickness
+            to mesh), or belongs to a CAD kernel this library does not carry.
+
+    Examples:
+        >>> format_for_2d("gear.svg")
+        'svg'
+        >>> format_for_2d("gear.out", explicit="svg")
+        'svg'
+
+    """
+    names = sorted(set(FORMATS_2D.values()))
+    if explicit is not None:
+        name = explicit.lower().lstrip(".")
+        if name not in set(FORMATS_2D.values()):
+            raise Bosl2ValueError(f"export(): unknown 2-D format {explicit!r}; pybosl2 writes {', '.join(names)}.")
+        return name
+
+    suffix = _suffix(path)
+    if suffix in FORMATS_2D:
+        return FORMATS_2D[suffix]
+    if suffix in FORMATS:
+        raise Bosl2ValueError(
+            f"export(): {suffix} is a mesh format and this is a 2-D outline, which has no "
+            f"thickness to mesh. Extrude it first -- `.linear_extrude(height=...)` -- and export "
+            f"that, or write {', '.join(sorted(FORMATS_2D))}."
+        )
+    if suffix in _DELEGATED:
+        raise Bosl2ValueError(
+            f"export(): {_DELEGATED[suffix]} is not a format pybosl2 writes -- nothing in the "
+            f"dependency set can read one back, so a file written here could not be checked. "
+            f"Write {', '.join(sorted(FORMATS_2D))}, which can, or drive the PythonSCAD app."
+        )
+    raise Bosl2ValueError(
+        f"export(): cannot tell the 2-D format from {str(path)!r} -- use one of "
+        f"{', '.join(sorted(FORMATS_2D))}, or pass file_format= explicitly."
     )
 
 
@@ -302,4 +385,120 @@ def write_mesh(mesh: "VNF", path: "Path", *, file_format: str | None = None, che
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     _WRITERS[name](mesh, path)
+    return path
+
+
+# -- Two dimensions: a drawing rather than a mesh (SPEC S-53, S-54) ----------------------------
+
+
+def _number(value: float) -> str:
+    """Format one coordinate: ten significant digits, no exponent noise, no negative zero."""
+    if value == 0:
+        return "0"
+    return f"{value:.10g}"
+
+
+def _check_rings(rings: "Sequence[Sequence[Sequence[float]]]") -> list[list[tuple[float, float]]]:
+    """Return *rings* as plain float pairs, refusing anything that is not a drawable outline.
+
+    Args:
+        rings: one list of ``[x, y]`` points per closed outline.
+
+    Returns:
+        The same rings as ``(x, y)`` tuples.
+
+    Raises:
+        Bosl2ValueError: If there are no rings, a ring has fewer than three points, a point is
+            not two finite numbers, or the whole drawing is flat.
+
+    """
+    cleaned: list[list[tuple[float, float]]] = []
+    for index, ring in enumerate(rings):
+        if len(ring) < 3:
+            raise Bosl2ValueError(
+                f"export(): outline {index} has {len(ring)} point(s); a ring needs at least three to enclose an area."
+            )
+        points: list[tuple[float, float]] = []
+        for point in ring:
+            if len(point) != 2 or not all(np.isfinite(float(c)) for c in point):
+                raise Bosl2ValueError(
+                    f"export(): outline {index} has the point {list(point)!r}; a 2-D drawing is "
+                    f"written from finite [x, y] pairs. A 3-D path has no drawing -- project it "
+                    f"first, or export a mesh."
+                )
+            points.append((float(point[0]), float(point[1])))
+        cleaned.append(points)
+    if not cleaned:
+        raise Bosl2ValueError("export(): there are no outlines to write.")
+    xs = [x for ring in cleaned for x, _y in ring]
+    ys = [y for ring in cleaned for _x, y in ring]
+    if max(xs) - min(xs) <= 0 or max(ys) - min(ys) <= 0:
+        raise Bosl2ValueError(
+            f"export(): the outline is flat -- it measures "
+            f"{max(xs) - min(xs):g} x {max(ys) - min(ys):g}, so there is no area to draw."
+        )
+    return cleaned
+
+
+def _write_svg(rings: list[list[tuple[float, float]]], path: "Path") -> None:
+    """Write *rings* as one even-odd ``<path>``: 1 user unit = 1 mm, Y flipped to SVG's axis."""
+    xs = [x for ring in rings for x, _y in ring]
+    ys = [y for ring in rings for _x, y in ring]
+    min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+    width, height = max_x - min_x, max_y - min_y
+    # EVERY RING IN ONE ELEMENT, because `fill-rule` decides nesting WITHIN an element only: two
+    # separate <path>s that nest are two shapes painted over each other, not a plate and its hole.
+    # That is the same rule `pybosl2.svg` reads back by (`svg_element_groups`), from the other end.
+    drawing = " ".join("M " + " L ".join(f"{_number(x)},{_number(-y)}" for x, y in ring) + " Z" for ring in rings)
+    path.write_text(
+        '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n'
+        '<svg xmlns="http://www.w3.org/2000/svg" version="1.1"\n'
+        f'     width="{_number(width)}mm" height="{_number(height)}mm"\n'
+        f'     viewBox="{_number(min_x)} {_number(-max_y)} {_number(width)} {_number(height)}">\n'
+        f'  <path d="{drawing}" fill-rule="evenodd" fill="#000000" stroke="none"/>\n'
+        "</svg>\n"
+    )
+
+
+_WRITERS_2D = {"svg": _write_svg}
+
+
+def write_outlines(
+    rings: "Sequence[Sequence[Sequence[float]]]",
+    path: "Path",
+    *,
+    file_format: str | None = None,
+) -> "Path":
+    """Write closed 2-D outlines to a drawing file (SPEC S-53, S-54).
+
+    The 2-D half of the way out. What is written is what
+    :meth:`~pybosl2.path2d.Path2D.polygon` would build: every ring is closed implicitly, and
+    nesting is resolved by the even-odd rule, so an outline inside another is a hole. The file is
+    in millimetres -- ``width``/``height`` carry the unit and one user unit is one mm, which is
+    what a laser cutter or CAM tool reads a drawing's size from.
+
+    Args:
+        rings: one list of ``[x, y]`` points per closed outline.
+        path: the destination; its suffix picks the format unless *file_format* says otherwise.
+        file_format: explicit format name, overriding the suffix (``"svg"``).
+
+    Returns:
+        The path written, so the call can be chained or logged.
+
+    Raises:
+        Bosl2ValueError: If the format is unknown or is a mesh format, or the outlines are not
+            drawable (empty, fewer than three points, non-finite, or flat).
+
+    Examples:
+        >>> import tempfile, pathlib
+        >>> out = pathlib.Path(tempfile.mkdtemp()) / "square.svg"
+        >>> written = write_outlines([[[0, 0], [10, 0], [10, 5], [0, 5]]], out)
+        >>> "viewBox" in written.read_text()
+        True
+
+    """
+    name = format_for_2d(path, file_format)
+    drawable = _check_rings(rings)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _WRITERS_2D[name](drawable, path)
     return path

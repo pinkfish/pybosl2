@@ -7781,6 +7781,11 @@ a way forward.
   `vnf` is right to be absent on a 2-D profile; `bounds` and `export` are an S-51 gap on the 2-D
   side, and closing it means deciding what a 2-D part's `export` writes, which is a decision and
   not a delegation.
+
+  *Closed by [T147](#t147--the-way-out-for-something-flat-), and the sentence above was the whole
+  obstacle: the decision could not be made while SPEC S-54 listed SVG as "a CAD kernel's own
+  format", because the only export the spec then allowed a flat part was a refusal. A flat part
+  writes a drawing. `vnf` stayed absent, for the reason given here.*
 * **DOC-3 still stays `reviewed`, for a narrower reason than before.** The measured-metrics half is
   now checked for all 93 rows in CI. What no test in CI can check is the clause about the
   *binary* — nothing asserts that the committed STLs came from the real app — and a test covering
@@ -8128,8 +8133,149 @@ require its citation, where one that governs a shape cannot.
   would be a behaviour change for every existing call and belongs in its own task if anywhere.
 * **An unknown font still substitutes silently** (B-10), now in six places rather than five.
 * **The three 2-D parts** `SpurGear2d`, `Rack2d` and `TorxMask2d` still do not mix in `Buildable`
-  (T144's leftover): no `export`, `bounds` or `vnf`.
+  (T144's leftover): no `export`, `bounds` or `vnf`. *Closed by
+  [T147](#t147--the-way-out-for-something-flat-): they mix in `Buildable2D`, which is that surface
+  minus `vnf` over a 2-D drawing writer.*
 * **SPEC §12.2's layering row had already gone stale** in a way this task had to correct to touch
   it: its last cell listed the remaining capability edges as `path2d`/`path3d -> miscellaneous` and
   `regions -> shapes3d`, having never been updated when T133 added `skin -> sdf`. It names all
   three minus the one that closed here.
+
+## T147 — The way out for something flat ✅
+
+**Requirement:** SPEC S-51 (builders delegate — `show`, `export`, `bounds`, `vnf` from one mixin,
+not per class), S-53 (there is a way out of the library), S-54 (export is pure where it can be),
+S-2b (one box type, one meaning), PLAN O-1c (a mixin is inherited or it is deleted).
+
+**The gap was two tasks old and it was never a delegation problem.** T144 found that three of the
+51 parts — `SpurGear2d`, `Rack2d`, `TorxMask2d` — mix in nothing: each spells out its own `show`
+and has no `export` or `bounds`. It recorded the reason it was leaving them: *"closing it means
+deciding what a 2-D part's `export` writes, which is a decision and not a delegation."* T146
+carried the same bullet forward unchanged.
+
+The decision is that a flat part writes a **drawing**, and the reason it had stalled is that the
+spec forbade the only sensible answer. S-54 listed `SVG out` as "a CAD kernel's own format" beside
+3MF and AMF, so the only export a flat part could have had was a refusal — while
+`pybosl2/svg.py` had been *reading* SVG into real outlines since T15, on a hard dependency. An
+SVG of closed rings is text. It is no more a kernel's format than the ASCII STL this library
+already writes, and a misclassification in the spec had become a missing feature in the library.
+
+| Piece | Where it went | Size |
+|---|---|---|
+| the ring writer, and what a drawable outline is | `export._write_svg`, `export._check_rings` | 2 functions |
+| suffix → 2-D writer, and both cross-dimension refusals | `export.format_for_2d`, `export.format_for` | 1 new, 1 amended |
+| the public entry point | `export.write_outlines` | 1 function |
+| an outline is a way out | `Path2D.export`, `Region.export` | 3 lines each |
+| the flat delegating surface | `parts._buildable.Buildable2D` | `show`, `export`, `bounds` |
+| the three parts | `SpurGear2d`, `Rack2d`, `TorxMask2d` | 3 hand-written `show`s deleted |
+
+`vnf` is still absent, and that is the answer rather than the omission: an outline has no mesh
+until a caller gives it a height, so a `vnf()` here would have to invent a thickness. The
+friendly form of that answer is the refusal — `part.export("gear.stl")` names `linear_extrude` —
+and the mirror of it is a solid asked for a drawing, which names `projection()` rather than
+picking a view direction. Neither half guesses; that is S-9's shape of answer applied to a
+dimension mismatch.
+
+**`SpurGear2d` keeps one override and it is the hook, not a copy.** Its bore is a second ring, and
+a gear cut without its bore is the wrong part, so the mixin delegates all three calls to
+`region()` — which `SpurGear2d` already had. The hole is therefore in `show`, in `export` and in
+`bounds`, or in none of them, and the file carries both rings in **one** `<path>` element with
+`fill-rule="evenodd"`, because nesting means "hole" only *within* an element. Two black rings as
+two elements are a solid disc in any renderer.
+
+### What the drawing says, measured
+
+Every file the suite writes is read back through `pybosl2.svg` — a separate implementation of a
+separate format, on the `svgelements` dependency — and compared against the outline that was
+modelled:
+
+| Measure | Result |
+|---|---|
+| points back, all three parts | **the same count, the same order, the same winding** |
+| worst deviation, point for point, after undoing the reader's px scaling | **5e-9 mm** |
+| what that residual is | the writer's `%.10g` coordinates, nothing else |
+| the declared size against the part's own box | equal to 1e-6 mm (`width="72.94887535mm"`) |
+| the reader's scale | **3.7795296 px/mm**, which is 96/25.4 to svgelements' digits |
+| a bore, round-tripped | one polygon, **one interior** |
+| the same part exported inside `use_backend("sdf")` | **byte-identical** to the csg file |
+
+That last row is what makes this a pure-data writer in S-54's sense: ring points are data, so
+nothing about writing them involves a backend or a runtime.
+
+### The reader could not read what the writer wrote
+
+The first drawing exported came back as an **empty region** from this library's own reader, and
+the bug behind it is older and wider than the exporter. `_viewbox_geometry` built the clip
+rectangle from the `viewBox` attribute's numbers, read out of the file text — while the rings
+arrive from `svgelements` in **viewport** coordinates, the viewBox→viewport transform already
+applied. Those are the same numbers only when the box starts at the origin *and* the root declares
+no physical size, which is how this repository's one SVG fixture happens to be written.
+
+| File | Area kept, before | After |
+|---|---|---|
+| `viewBox="0 0 20 10"`, no unit | 200 of 200 | unchanged |
+| `viewBox="5 -12 20 10"`, no unit | **0 of 200** | 200 |
+| `width="20mm"`, `viewBox="0 0 20 10"` | **200 of 2857 px², 7%** | 2857 |
+| `width="20mm"`, box away from the origin | **0** | 2857 |
+| a size and no `viewBox` | 200, unclipped | unchanged, deliberately |
+
+Rows two and three are not corner cases: row three is every file Inkscape, Illustrator and
+OpenSCAD write, and row two is any drawing whose box is not at the origin — which is every drawing
+this exporter writes, because a part is centred on the origin. What clips is the **viewport**,
+whatever the viewBox maps into it, so that is what the function returns now: `(0, 0, width,
+height)` in resolved px, Y-flipped to match the rings. The three existing unit tests for the
+function pass unchanged, including both degenerate-viewBox rows — `svgelements` resolves
+`viewBox="0 0 0 100"` to a width of 0.0 and `"0 0 100 -1"` to a height of -1.0, so the
+"not positive" guard still answers them.
+
+### The controls
+
+Four, each run and each firing:
+
+| Control | What failed |
+|---|---|
+| clip to the raw viewBox numbers again | 3 of the 5 reader rows, plus the write-then-read test |
+| one `<path>` per ring instead of one element | the even-odd structure test |
+| `%.6g` coordinates instead of `%.10g` | all three pointwise rows, and the millimetre test |
+| take `Buildable2D` off one part | 4 tests, including that part's whole surface |
+
+### Found on the way: a part-discovery walk held together by a name
+
+`tests/part_fixtures.py` excluded the mixin from its inventory by the literal name `"Buildable"`,
+so `Buildable2D` was collected **as a part** the moment it existed, and three tests tried to build
+its abstract `shape`. The rule the name was standing in for is the module: a part is never in a
+private module. The walk skips `_`-prefixed modules now, which is one condition instead of a list
+that would need a line per mixin.
+
+### Found and not fixed
+
+* **2-D *geometry* still has no `export`**, and S-53's "on any shape" is not true of a `Flat`.
+  This is a wall rather than an omission, which is why the note went in the spec: a drawing is
+  written from ring points, and a 2-D shape is the one form that cannot produce any — on the CSG
+  side its rings are inside the native handle, and on the SDF side it is a field with no rings at
+  all, the same wall `projection` meets (B-5). What is missing is a way back out of geometry, not
+  a writer.
+* **The reader returns px where it promises user units**, for any file that declares a physical
+  size: an Inkscape drawing of a 210mm page comes back 794 units wide, 3.7795× too large, and the
+  docstring's "the SVG's own USER UNITS" was true only for a unitless file. Corrected to say what
+  is true, with the factor measured, and *not* fixed: undoing the root transform touches every
+  ring producer in the module, and the stroke widths and `fs` sampling live in the transformed
+  space too, so moving the coordinates without moving those would trade one inconsistency for
+  another. It wants its own task, and a real Inkscape file as a fixture.
+* **Clipping still does not apply to a file with a size and no `viewBox`**, though a renderer's
+  viewport clips there too (`overflow: hidden`). Kept, because `clip_to_viewbox` promises exactly
+  what it is named and widening it would change what existing drawings import.
+* **DXF is refused, and closing it is a dependency decision.** The writer is easy; the reason not
+  to write one is that nothing in the dependency set can read it back, so the suite could not
+  check it the way it checks every SVG. `ezdxf` as a test-only dependency would close that, and
+  that is a call about dependencies rather than about geometry.
+* **Three example artifacts are tracked in the repository by accident.** `bar.stl`,
+  `bracket.stl` and `m6x20.stl` sit in the root, committed at some point by whoever ran the
+  `export()` docstring examples — an example that exports leaves a file in the working directory,
+  and nothing ignored them. T147's two (`gear.svg`, `plate.svg`) are in `.gitignore` now, with the
+  three above named there as the reason. Untracking the existing three is a change to what the
+  repository contains and belongs to whoever wants it gone.
+* **`SpurGear2d.region()`'s docstring says a region "is CSG-only, as every region is"**, which is
+  about using one as *geometry*; the object is backend-neutral data, and T147 just gave it a
+  backend-free way out to a file. Left alone rather than reworded in a gear's docstring, but the
+  sentence is now narrower than it reads.

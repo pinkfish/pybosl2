@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -46,7 +46,7 @@ from pybosl2.constants import INCH
 from pybosl2.enums import VNFStyle
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.math import lerp as _math_lerp
-from pybosl2.parts._buildable import Buildable
+from pybosl2.parts._buildable import Buildable, Buildable2D
 from pybosl2.path2d import Path2D
 from pybosl2.path3d import Path3D
 from pybosl2.shapes3d import cylinder
@@ -991,7 +991,7 @@ class GearToothProfile:
         return self._path
 
 
-class SpurGear2d:
+class SpurGear2d(Buildable2D):
     """A 2-D involute spur gear outline.
 
     Examples:
@@ -1126,20 +1126,6 @@ class SpurGear2d:
         if self._shaft_diam <= 0:
             return Region([self.shape])
         return Region.with_holes(self.shape, Path2D.circle2d(radius=self._shaft_diam / 2))
-
-    def show(self) -> Any:
-        """Display the gear outline in the viewer, and return it.
-
-        A path has no geometry to render on its own, so what is displayed is the region's
-        geometry -- the outline with its bore, which is what the gear looks like in 2-D. Rendering
-        is therefore CSG-only even though :attr:`shape` is not; 2-D geometry always is.
-
-        Returns:
-            The path, so the call can be chained or assigned (SPEC S-51).
-
-        """
-        self.region().geometry().show()
-        return self.shape
 
 
 class SpurGear(Buildable):
@@ -1562,7 +1548,7 @@ class RingGear(Buildable):
         return self._solid
 
 
-class Rack2d:
+class Rack2d(Buildable2D):
     """A 2-D involute rack outline — a straight bar of teeth.
 
     Examples:
@@ -1637,16 +1623,6 @@ class Rack2d:
         A path, not 2-D geometry: `Path2D.linear_extrude()` dispatches through the backend, so a
         rack built from this outline is not tied to CSG (see :class:`SpurGear2d`).
         """
-        return self._shape
-
-    def show(self) -> Any:
-        """Display the rack in the viewer, and return it.
-
-        Returns:
-            The shape, so the call can be chained or assigned.
-
-        """
-        self._shape.polygon().show()
         return self._shape
 
 

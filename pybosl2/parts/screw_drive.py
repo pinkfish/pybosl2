@@ -36,7 +36,7 @@ from pybosl2._native import native
 from pybosl2.constants import BOTTOM, CENTER, INCH
 from pybosl2.distributors import DistributableMatrix
 from pybosl2.exceptions import Bosl2ValueError
-from pybosl2.parts._buildable import Buildable
+from pybosl2.parts._buildable import Buildable, Buildable2D
 from pybosl2.path2d import Path2D
 from pybosl2.solid import cyl, prismoid, regular_prism
 
@@ -587,7 +587,7 @@ class HexDriveMask(Buildable):
 hex_mask = HexDriveMask  #: Alias for :class:`HexDriveMask`.
 
 
-class TorxMask2d:
+class TorxMask2d(Buildable2D):
     """2-D profile of a Torx driver for a given size (BOSL2 torx_mask2d()).
 
     This is a 2-D shape; to generate an STL, extrude it with
@@ -649,16 +649,6 @@ class TorxMask2d:
         if self._shape is None:
             self._shape = self._build()
         return self._shape
-
-    def show(self) -> Any:
-        """Display the 2-D Torx profile in the viewer, and return it.
-
-        Returns:
-            The shape, so the call can be chained or assigned.
-
-        """
-        self.shape.polygon().show()
-        return self.shape
 
 
 class TorxMask(Buildable):

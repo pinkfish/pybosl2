@@ -16,6 +16,16 @@ upgrading a model that uses one.
 
 ### Output changes
 
+- **`Region.from_svg()` clipped away most or all of any drawing with a real page size.** The
+  viewBox clip was built from the attribute's own numbers while the outlines arrive in viewport
+  coordinates, so the two only agreed for a file whose box starts at the origin and declares no
+  physical size. A file with `width="20mm"` kept **7%** of its drawing -- the lower-left corner,
+  scaled by 96/25.4 and clipped as though it were not -- and a file whose viewBox starts anywhere
+  but the origin came back **empty**. Between them that is most of what Inkscape, Illustrator and
+  OpenSCAD write. The clip is the resolved viewport now, so those files import whole; a drawing
+  that was already inside its own viewport is unaffected, and `clip_to_viewbox=False` is
+  unchanged. Found by exporting an SVG from this library and reading it back.
+
 - **`squircle()` was missing a third of its area, and could not be exported.** The path ran
   through the centre of the squircle on all four axes instead of reaching its extremes, so the
   shape was a four-petalled pinwheel rather than a rounded square, and the mesh it extruded to was
@@ -83,6 +93,24 @@ upgrading a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **A flat part, a `Path2D` and a `Region` can all be saved now.** `SpurGear2d(mod=5, teeth=30,
+  shaft_diam=10).export("gear.svg")` writes the gear's outline *and its bore* as a 2-D drawing,
+  and `path.export(...)` / `region.export(...)` are the same call on the geometry types. The file
+  is in millimetres -- `width="72.94887535mm"` with a matching `viewBox`, so a laser cutter or CAM
+  tool reads it at the size it was modelled -- and it is written by pybosl2 itself from the ring
+  points, so it needs no CAD runtime and no backend: the same part exported inside
+  `use_backend("sdf")` is byte-identical. Every ring goes into one `<path>` with
+  `fill-rule="evenodd"`, which is what keeps a hole a hole. Read back through
+  `Region.from_svg()`, the drawing is the outline that was modelled point for point, to 5e-9 mm.
+
+- **The three flat parts have a delegating surface at all.** `SpurGear2d`, `Rack2d` and
+  `TorxMask2d` had no `export` and no `bounds`, and each spelled out its own `show`; they take all
+  three from `Buildable2D` now, so `part.bounds()` answers a `Bounds2D` without reaching inside
+  (SPEC S-51, S-2b). `vnf()` stays absent, deliberately: an outline has no mesh until you give it
+  a height, and `part.export("gear.stl")` says so by name -- it refuses and points at
+  `linear_extrude`. The mirror holds too: a solid asked for an `.svg` refuses and points at
+  `projection()`, rather than guessing which 2-D view was meant.
 
 - **`path_text()` builds on the SDF backend, and is a facade constructor.** The same call now
   places text along a path on either backend -- `path_text(arc, "BOSL2", size=10, thickness=2,
@@ -348,6 +376,11 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which is true only of a unitless
+  file.** A file that declares `width="210mm"` comes back scaled by 96/25.4 with the viewBox
+  origin moved to the corner, measured; the docstring now says that, with the factor, instead of
+  promising something the reader does not do. The scaling itself is unchanged and is its own task.
 
 - **`path_text()`'s "no textmetrics" refusal sent the caller to a parameter that refuses them.**
   With neither `lettersize=` nor `textmetrics=True` it raised *"this build has no textmetrics, so
