@@ -3117,6 +3117,29 @@ candidates = [
 status = "enforced"
 
 [[requirement]]
+id = "SPEC-R-8"
+aliases = ["R-8"]
+layer = "contract"
+section = "8.3 Ambient defaults"
+title = "`res` is a length in disguise."
+keyword = "MUST"
+statement = '''
+The SDF backend's `res` is samples per millimetre, and the engine turns it into a length: `frep()` passes it to libfive as `min_feature = 1/res`, the size at which its octree stops subdividing, so `1/res` is the finest feature that will survive meshing and **higher is finer**. Three things follow and all three are requirements. Documentation of `res` MUST say which way round it is, because the engine's own `frep(..., res=0.1)` example reads like a pitch. `res` MUST be a positive, finite number — it is not an opt-out the way `fn=0` is (R-5), and `res=0` is `1/0`. And a shape whose extent is under two of those cells MUST be refused, naming the `res` that would carry it (E-8): such a shape is not meshed coarsely, it is lost, and the caller sees an empty result indistinguishable from a mistake of their own.
+'''
+enforced_by = [
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_cell_size_is_the_reciprocal_of_the_resolution",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_resolution_that_is_not_positive_is_refused_where_it_is_given",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_resolution_that_is_not_a_number_is_refused_by_type",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_boundary_is_two_cells_and_it_is_not_a_fudge",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_resolution_is_not_a_pitch_and_the_refusal_says_which_way_round_it_is",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_default_resolution_is_accepted_everywhere_it_matters",
+]
+status = "enforced"
+note = '''
+The meaning was traced to the engine rather than assumed, because the two plausible readings differ by a factor of `res**2` and the library's own docstrings could not settle it: PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's C API does `settings.min_feature = 1/res`. libfive's *header comment* for that function says res "should be approximately half the model's smallest feature size", which describes `min_feature` and not `res` — it is stale against the implementation three lines below it, and following it would have inverted the rule. The library's docstrings ("higher = finer") were right.
+'''
+
+[[requirement]]
 id = "SPEC-D-9"
 aliases = ["D-9"]
 layer = "contract"
@@ -3305,6 +3328,37 @@ candidates = [
     "tests/test_shape_contract.py",
 ]
 status = "enforced"
+
+[[requirement]]
+id = "SPEC-E-8"
+aliases = ["E-8"]
+layer = "contract"
+section = "9. Error contract"
+title = "A wrong answer we can see coming is an error."
+keyword = "MUST"
+statement = '''
+Where the library can determine, from what it has already been given, that an operation will not produce the geometry the call describes — nothing at all, or output with part of the shape missing — it MUST raise at the moment that becomes knowable, naming the cause and the parameter that fixes it, rather than handing back the degraded result. This is E-5 one step earlier: E-5 governs a call that cannot *mean* what it says, and this governs one that cannot *deliver* it. The asymmetry is the point — a caller looking at an empty viewport, an empty STL or a part with a feature missing cannot tell that from a modelling mistake of their own, while the library frequently can, and a check it declines to make is a question the caller is left to answer by bisecting their own model. Where no check is possible the limit MUST be recorded rather than implied, because "it did not complain" is how a silent failure gets read as a passing result.
+'''
+enforced_by = [
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_shape_finer_than_the_grid_is_refused_with_the_resolution_that_fits",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_same_shape_meshes_once_the_resolution_can_carry_it",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_field_that_meshes_to_nothing_says_so",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_refusal_arrives_through_the_facade_as_well",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_cutter_below_the_grid_is_refused_naming_the_cutter",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_union_term_below_the_grid_is_refused_naming_the_term",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_an_ordinary_hole_is_not_refused",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_scaling_the_composition_up_lifts_the_refusal",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_transform_that_cannot_resize_a_feature_keeps_the_refusal",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_part_nested_three_booleans_deep_still_reaches_the_mesh",
+]
+status = "enforced"
+note = '''
+Added in T149 from a user report, and the first thing it governs is the SDF backend's `res` (R-8), where nothing had been checked at all: `res=0` built a shape and handed libfive `min_feature = 1/0`, `res=-4` built one, and a solid finer than the sampling grid was meshed to nothing and exported as an empty file. The guard that does the most work is the one a caller cannot replace with a measurement: a cutter or a union term below the grid leaves the shape around it intact, so the result measures exactly what was asked for while the hole or the lug is missing. The booleans record the smallest operand they were handed and meshing refuses on it. A further check was designed and rejected for being unsound rather than unnecessary — inferring the wall a difference leaves from `cutter.mn - base.mn`, which rests on bounding boxes, and an AABB is conservative for a rotated cutter: a diagonal rod through a plate would report a 0.05mm wall where the real wall is 5mm.
+
+The rule is deliberately about what is *knowable* rather than about everything that can go wrong — the two limits found while writing the first implementation are recorded in `pybosl2/sdf/_resolution.py` rather than pretended away: a thin feature inside a large solid is below the grid while the solid's own extent is not, and a mesh smaller than its analytic box is not evidence of loss, because a conservative box is legal here (`pie_slice` keeps the full disc's bounds by design, PAR-5).
+
+The clause about recording what cannot be checked is the other half of the same idea. B-10's silent font substitution is the oldest example in this spec: there is no portable way to enumerate a host's fonts, so the departure is documented in every `font:` docstring and pinned by a test instead of being left for a caller to notice that their letters came out 7.3% narrow.
+'''
 
 [[requirement]]
 id = "SPEC-DOC-1"

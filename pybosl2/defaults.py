@@ -74,7 +74,10 @@ class Resolution:
     fa: float | None = None
     #: Minimum fragment size in millimetres.
     fs: float | None = None
-    #: Sampling resolution for the SDF backend.
+    #: Sampling resolution for the SDF backend, in samples per millimetre: `1/res` is the finest
+    #: feature that survives meshing, so **higher is finer** and the default 10 resolves 0.1mm.
+    #: It is a positive number, and unlike `fn` there is no `res=0` opt-out -- that is `1/0`
+    #: (SPEC R-8).
     res: int | None = None
 
 
