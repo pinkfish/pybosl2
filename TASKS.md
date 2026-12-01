@@ -7947,6 +7947,22 @@ wording with a comment saying what it replaced.
 to nine — `path_text` takes `font=` on both backends and on the façade, and all three of those
 files already held a `text3d`, so a map of one name per file had room for only one of each pair.
 
+### A threshold that was a statement about a machine's fonts
+
+The compose test's "did this measure anything" guard asserted that more than 20 grid points landed
+inside a glyph. It read 15 in CI, where the installed fonts are not the ones here — so the guard
+was a claim about which font the host substituted, dressed up as one about geometry, in the file
+whose own first test is that the letter widths come from the host (B-10). The two claims that
+matter had passed on all three Python versions; only the guard failed.
+
+Corrected in two ways rather than by moving the number. The sample is denser and better placed —
+capitals, with the path set at the bottom of the sampled band, so there are no descenders to miss
+and the cap height is much the same whatever is substituted (3,297 points, 102 inside letters and
+2,458 in plain plate, against 1,027 and 15 before). And the guard no longer counts: it asserts
+both sets are non-empty and that the plain-plate set is the larger, which holds for any font,
+because three glyphs cannot hollow out an 80×24 plate. `tests/test_a_letter_builds_on_the_field.py`
+had settled on `any()` for the same test in T145; the count was this task's own addition.
+
 ### Found and not fixed
 
 * **Two more spellings of `frame_map` remain, and they are not the same rule.**

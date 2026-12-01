@@ -423,10 +423,12 @@ def test_the_letters_compose_with_the_surrounding_field() -> None:
     difference that removed nothing at all would have exactly the same box as one that worked.
     """
     plate = lambda: solid.cuboid([80, 24, 8], anchor=(0, 0, 0))  # noqa: E731
+    # Capitals, and the path set at the bottom of the sampled band, so the ink fills it: no
+    # descenders to miss and a cap height that is much the same whatever the host substitutes.
     label = lambda: solid.path_text(  # noqa: E731
-        [[-36.0, 0.0, 0.0], [0.0, 0.0, 0.0], [36.0, 0.0, 0.0]],
-        "abc",
-        size=12,
+        [[-36.0, 0.0, -3.0], [0.0, 0.0, -3.0], [36.0, 0.0, -3.0]],
+        "ABC",
+        size=11,
         lettersize=22.0,
         thickness=20,
         top=[0, 0, 1],
@@ -437,7 +439,7 @@ def test_the_letters_compose_with_the_surrounding_field() -> None:
         assert type(engraved()).__name__ == "SdfSolid"
 
     grid = np.asarray(
-        [[float(x), 0.0, float(z)] for x in np.linspace(-39.0, 39.0, 79) for z in np.linspace(-3.0, 3.0, 13)]
+        [[float(x), 0.0, float(z)] for x in np.linspace(-39.0, 39.0, 157) for z in np.linspace(-2.5, 2.5, 21)]
     )
     letters = distances(label, grid)
     inside_plate = distances(plate, grid) < -0.5
@@ -446,8 +448,16 @@ def test_the_letters_compose_with_the_surrounding_field() -> None:
     # Half a millimetre clear of the glyph boundary on each side, because the band between the two
     # is material the difference partly removes and neither claim below is about it.
     removed, kept = inside_plate & (letters < -0.5), inside_plate & (letters > 0.5)
-    assert removed.sum() > 20, f"only {removed.sum()} sample points landed inside a letter"
-    assert kept.sum() > 100, f"only {kept.sum()} sample points landed in plain plate"
+
+    # Both sets non-empty, because a difference that removed nothing -- or everything -- would
+    # satisfy one of the two claims below on its own. Deliberately `any()` and a ratio rather than
+    # a sample count: how many points land inside a glyph depends on which font the host
+    # substituted, and an earlier version of this asserted `> 20` and read 15 in CI, where the
+    # installed fonts are not the ones here. That is a statement about a machine's fonts dressed
+    # up as one about geometry (B-10), and this file's own first test is that the widths are the
+    # host's. The ratio holds for any font: three glyphs cannot hollow out an 80x24 plate.
+    assert removed.any(), "no sample point landed inside a letter -- the test measures nothing"
+    assert kept.sum() > removed.sum(), f"{removed.sum()} points inside letters against {kept.sum()} in plain plate"
     assert (cut[removed] > 0).all(), f"the engraving left material inside a glyph: {cut[removed].min()}"
     assert (cut[kept] < 0).all(), f"the engraving removed material away from any glyph: {cut[kept].max()}"
 
