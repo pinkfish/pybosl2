@@ -5,7 +5,7 @@
 # SPDX-License-Identifier: BSD-2-Clause
 # DocCategory: internal
 
-"""The delegating half of the part contract: :class:`Buildable`.
+"""The delegating half of the part contract: :class:`Buildable` and :class:`Buildable2D`.
 
 Every part resolves its inputs into a frozen spec, exposes its derived dimensions as properties,
 and builds geometry lazily under a ``shape`` property (SPEC C-14). What a caller then *does* with
@@ -13,6 +13,13 @@ that shape -- display it, save it, measure it -- is identical for all 53 of them
 once rather than being written out per class (PLAN O-1c: a mixin is inherited or it is deleted).
 
 A part only has to provide ``shape``; the rest follows.
+
+**Three parts are flat**, and they take :class:`Buildable2D` instead: `SpurGear2d`, `Rack2d` and
+`TorxMask2d` build an outline, not a solid. They had no delegating surface at all until T147 --
+each spelled out its own ``show`` and had no ``export`` or ``bounds``, which is the per-class
+drift the mixin above exists to prevent, left in place because what a flat part's ``export``
+should write was undecided. It writes a 2-D drawing (SPEC S-53, S-54): a mesh needs a thickness
+that an outline does not have, so asking one for an STL refuses and names ``linear_extrude``.
 """
 
 from __future__ import annotations
@@ -24,7 +31,9 @@ if TYPE_CHECKING:
     from pathlib import Path as FilePath
 
     from pybosl2._backend import Solid
-    from pybosl2.bounds import Bounds3D
+    from pybosl2.bounds import Bounds2D, Bounds3D
+    from pybosl2.path2d import Path2D
+    from pybosl2.regions import Region
     from pybosl2.vnf import VNF
 
 
@@ -134,3 +143,103 @@ class Buildable:
 
         """
         return self.shape.vnf()
+
+
+class Buildable2D:
+    """Display, measure and save whatever a part's flat ``shape`` property builds.
+
+    The outline counterpart of :class:`Buildable`, for the three parts whose ``shape`` is a
+    :class:`~pybosl2.path2d.Path2D` rather than a solid. Three of the four delegating calls carry
+    over with their meaning intact (SPEC S-51); the fourth, ``vnf``, is deliberately absent,
+    because an outline has no mesh until a caller gives it a height. Extruding it and asking the
+    result -- ``part.shape.polygon().linear_extrude(height=10).vnf()`` -- is that decision, and
+    making it here would be a mesh invented out of a thickness nobody chose.
+
+    A part supplies ``shape``, and may override :meth:`region` when its drawing is more than that
+    one ring: `SpurGear2d` does, because its bore is a second ring and a gear cut without its
+    bore is the wrong part.
+    """
+
+    @property
+    def shape(self) -> "Path2D":  # pragma: no cover - every part overrides this
+        """The built outline. Each part supplies its own (SPEC C-14)."""
+        raise NotImplementedError
+
+    def region(self) -> "Region":
+        """Return this part as a drawing: every ring it has, the outline alone unless a part says more.
+
+        Returns:
+            The :class:`~pybosl2.regions.Region` that :meth:`show`, :meth:`export` and
+            :meth:`bounds` all work from, so a part with a hole in it keeps the hole in all three.
+
+        """
+        from pybosl2.regions import Region
+
+        return Region([self.shape])
+
+    def show(self) -> "Path2D":
+        """Hand this part's drawing to the renderer, and return its outline.
+
+        An outline has nothing to render on its own, so what is displayed is the 2-D geometry of
+        :meth:`region` -- which is CSG-only, as 2-D geometry is, even though the outline itself is
+        not.
+
+        Returns:
+            The outline, so the call can be chained or assigned (SPEC S-49).
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2.parts import TorxMask2d
+
+                TorxMask2d(size=30).show()
+
+        """
+        self.region().geometry().show()
+        return self.shape
+
+    def export(self, path: "str | os.PathLike[str]", *, file_format: str | None = None) -> "FilePath":
+        """Write this part to a 2-D drawing file (SPEC S-53, S-51).
+
+        Args:
+            path: destination file; its suffix picks the format (``.svg``).
+            file_format: explicit format name, overriding the suffix.
+
+        Returns:
+            The path written.
+
+        Raises:
+            Bosl2ValueError: If the format is unknown, or is a mesh format -- an outline has no
+                thickness, and the message names ``linear_extrude`` rather than inventing one.
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2.parts import SpurGear2d
+
+                gear = SpurGear2d(mod=5, teeth=30, shaft_diam=10)
+                gear.export("gear.svg")
+                gear.show()
+
+        """
+        return self.region().export(path, file_format=file_format)
+
+    def bounds(self) -> "Bounds2D":
+        """Measure this part's drawing without reaching inside it (SPEC S-2b, S-51).
+
+        Returns:
+            The :class:`~pybosl2.bounds.Bounds2D` box of the outline. A flat part has no
+            ``Bounds3D``: there is no third extent to report, and reporting one as zero would be
+            an answer to a question nobody asked.
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2.parts import Rack2d
+
+                rack = Rack2d(mod=2, teeth=20, height=10)
+                print(rack.bounds().width)
+                rack.show()
+
+        """
+        return self.region().bounds()

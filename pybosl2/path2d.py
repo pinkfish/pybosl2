@@ -25,7 +25,9 @@ from typing import TYPE_CHECKING, Any, cast
 import numpy as np
 
 if TYPE_CHECKING:
+    import os
     from collections.abc import Sequence
+    from pathlib import Path as FilePath
 
     from numpy.typing import NDArray
 
@@ -1443,6 +1445,44 @@ class Path2D(Path, Distributable, Extrudable, Sweepable, Roundable):
         from pybosl2.beziers import create_bezier  # local: keep the import graph acyclic
 
         return create_bezier(self, closed=closed, tangents=tangents, uniform=uniform, size=size, relsize=relsize)
+
+    def export(self, path: "str | os.PathLike[str]", *, file_format: str | None = None) -> "FilePath":
+        """Write this outline to a 2-D drawing file (SPEC S-53, S-54).
+
+        The way out of the library for something flat. A path is a closed outline as far as a
+        drawing is concerned -- what is written is what :meth:`polygon` would build, closed
+        implicitly whatever ``closed=`` says -- and the file is in millimetres, so a laser cutter
+        or CAM tool reads it at the size it was modelled.
+
+        A mesh suffix is refused rather than guessed at: an outline has no thickness, so
+        ``.linear_extrude(height=...)`` first and export that (SPEC S-9 -- the message names it).
+
+        Args:
+            path: destination file; its suffix picks the format (``.svg``).
+            file_format: explicit format name, overriding the suffix.
+
+        Returns:
+            The path written, so the call can be chained or logged.
+
+        Raises:
+            Bosl2ValueError: If the format is unknown or a mesh format, or the outline is not
+                drawable (fewer than three points, or flat).
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2.parts.gears import SpurGear2d
+
+                gear = SpurGear2d(mod=5, teeth=30)
+                gear.shape.export("gear.svg")
+                gear.shape.polygon().linear_extrude(height=3).show()
+
+        """
+        from pathlib import Path as _FilePath
+
+        from pybosl2.export import write_outlines
+
+        return write_outlines([self.to_list], _FilePath(path), file_format=file_format)
 
     # -- 2-D geometry (csg backend only) ---------------------------------------------------
 

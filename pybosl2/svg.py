@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import math
-import pathlib
 import re
 from typing import TYPE_CHECKING, Any
 
@@ -114,9 +113,14 @@ def svg_outlines(
             every imported drawing comes out mirrored.
 
     Returns:
-        One list of ``[x, y]`` points per ring, in the SVG's own USER UNITS. The renderer's
-        importer instead converts px to mm at 72 dpi (a factor of 25.4/72); nothing here
-        guesses at a physical size, so resize the result to whatever the part needs.
+        One list of ``[x, y]`` points per ring, in the document's VIEWPORT units -- px. Those are
+        the SVG's own user units exactly when the root declares no physical size and its viewBox
+        starts at the origin, which is how a traced drawing usually arrives. When the root says
+        ``width="210mm"``, ``svgelements`` applies the viewBox -> viewport transform first, so the
+        rings come back 96/25.4 = 3.7795x larger than the millimetres the file names, with the
+        viewBox origin moved to the corner (measured in T147). Nothing here guesses at a physical
+        size: scale the result to whatever the part needs. The renderer's own importer makes a
+        different guess again -- px to mm at 72 dpi, a factor of 25.4/72.
 
     Raises:
         ImportError: If ``svgelements`` is not installed.
@@ -387,22 +391,56 @@ def _clip_rings(rings: "list[list[list[float]]]", mask: Any) -> Any:
     return geom.intersection(mask)
 
 
-def _viewbox_geometry(file: str, sign: float) -> Any:
-    """Return the viewBox rectangle as shapely, in the same Y direction as the rings."""
+def _viewbox_geometry(file: str, sign: float, svg_root: Any = None) -> Any:
+    """Return the clip rectangle in the RINGS' own coordinates, in their Y direction.
+
+    The viewBox numbers are not that rectangle, and reading them off the file was wrong in two
+    ways at once. ``svgelements`` resolves the viewBox -> viewport transform before it hands back
+    any point, so the rings arrive in VIEWPORT coordinates while the attribute is in the file's own
+    user units. The two agree only when the viewBox starts at the origin *and* the root declares no
+    physical size -- which is how every fixture in this repository happens to be written, and why
+    this read as though it worked.
+
+    Measured on a 20x10 drawing (T147): ``viewBox="5 -12 20 10"`` clipped the whole drawing away,
+    200 units of area to 0, because the box sat where no ring did; and ``width="20mm"`` with
+    ``viewBox="0 0 20 10"`` kept 200 of 2857 square px, 7% of the drawing in its lower-left corner,
+    because the rings had been scaled by 96/25.4 and the box had not. The second is every file
+    Inkscape, Illustrator or OpenSCAD writes, and the first is any drawing whose box is not at the
+    origin -- including the ones :func:`pybosl2.export.write_outlines` now writes.
+
+    What clips is the VIEWPORT, whatever the viewBox maps into it, so that is what this returns:
+    ``(0, 0, width, height)`` in resolved px, Y-flipped to match the rings. Clipping still applies
+    only when a viewBox is declared, which is what the public ``clip_to_viewbox`` promises; a file
+    with a size and no viewBox is left alone as before.
+
+    Args:
+        file: the SVG, parsed here if *svg_root* was not supplied.
+        sign: ``-1`` when the rings have had their Y negated, ``1`` otherwise.
+        svg_root: the already-parsed document, so the caller does not pay for a second parse.
+
+    Returns:
+        A shapely box, or None when there is nothing to clip to.
+
+    """
     from shapely.geometry import box as _box
 
+    if svg_root is None:
+        try:
+            from svgelements import SVG
+
+            svg_root = SVG.parse(file)
+        except (OSError, ValueError):
+            return None
+    if "viewBox" not in (getattr(svg_root, "values", None) or {}):
+        return None
     try:
-        text = pathlib.Path(file).read_text(errors="replace")
-    except OSError:
+        width, height = float(svg_root.width), float(svg_root.height)
+    except (TypeError, ValueError):  # pragma: no cover - a size svgelements cannot resolve
         return None
-    match = re.search(r'viewBox\s*=\s*"\s*([-\d.eE]+)[ ,]+([-\d.eE]+)[ ,]+([-\d.eE]+)[ ,]+([-\d.eE]+)', text)
-    if match is None:
-        return None
-    min_x, min_y, width, height = (float(v) for v in match.groups())
     if width <= 0 or height <= 0:
         return None
-    y0, y1 = sign * min_y, sign * (min_y + height)
-    return _box(min_x, min(y0, y1), min_x + width, max(y0, y1))
+    y0, y1 = 0.0, sign * height
+    return _box(0.0, min(y0, y1), width, max(y0, y1))
 
 
 def _walk_shapes(
@@ -541,7 +579,7 @@ def svg_element_groups(
     # not drawn (CSS `overflow: hidden` on the root). Drawings rely on that -- Scotland's
     # saltire in flag-icons is one stroke run corner to corner, whose square ends stick out
     # past the flag on every side. Honour it unless the caller asks not to.
-    viewport = _viewbox_geometry(file, sign) if clip_to_viewbox else None
+    viewport = _viewbox_geometry(file, sign, svg_root) if clip_to_viewbox else None
 
     groups: list[tuple[str | None, list[Path2D]]] = []
     for element, clip in _walk_shapes(svg_root, svg_root, sign, fn, fs):

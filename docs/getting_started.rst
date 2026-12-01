@@ -133,6 +133,22 @@ The suffix picks the format — ``.stl``, ``.obj``, ``.off``, ``.ply``. Before w
 checks that the mesh is closed and wound the right way out, so a part that would fail in your
 slicer fails here instead, with a message saying what is wrong.
 
+**Something flat goes out as a drawing.** A :class:`~pybosl2.path2d.Path2D`, a
+:class:`~pybosl2.regions.Region` or one of the 2-D parts writes ``.svg``, in millimetres, so a
+profile goes straight to a laser cutter or a CAM tool — holes and all:
+
+.. pythonscad-example::
+
+   from pybosl2.parts import SpurGear2d
+
+   gear = SpurGear2d(mod=5, teeth=30, shaft_diam=10)
+   gear.export("gear.svg")
+   gear.region().geometry().linear_extrude(height=3).show()
+
+The two halves do not substitute for each other, and neither guesses: an outline asked for
+``.stl`` has no thickness, so it refuses and names ``linear_extrude``, and a solid asked for
+``.svg`` has no outline until you choose a view, so it refuses and names ``projection()``.
+
 Where to go next
 ----------------
 
