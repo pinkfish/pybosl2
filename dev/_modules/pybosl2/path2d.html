@@ -2176,7 +2176,9 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">FilePath</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">numpy.typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">NDArray</span>
 
@@ -3727,6 +3729,47 @@
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.beziers</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_bezier</span>  <span class="c1"># local: keep the import graph acyclic</span>
 
         <span class="k">return</span> <span class="n">create_bezier</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="n">closed</span><span class="p">,</span> <span class="n">tangents</span><span class="o">=</span><span class="n">tangents</span><span class="p">,</span> <span class="n">uniform</span><span class="o">=</span><span class="n">uniform</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">relsize</span><span class="o">=</span><span class="n">relsize</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Path2D.export">
+<a class="viewcode-back" href="../../paths/paths.html#pybosl2.shapes2d.Path2D.export">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="s2">"str | os.PathLike[str]"</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">file_format</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"FilePath"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write this outline to a 2-D drawing file (SPEC S-53, S-54).</span>
+
+<span class="sd">        The way out of the library for something flat. A path is a closed outline as far as a</span>
+<span class="sd">        drawing is concerned -- what is written is what :meth:`polygon` would build, closed</span>
+<span class="sd">        implicitly whatever ``closed=`` says -- and the file is in millimetres, so a laser cutter</span>
+<span class="sd">        or CAM tool reads it at the size it was modelled.</span>
+
+<span class="sd">        A mesh suffix is refused rather than guessed at: an outline has no thickness, so</span>
+<span class="sd">        ``.linear_extrude(height=...)`` first and export that (SPEC S-9 -- the message names it).</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            path: destination file; its suffix picks the format (``.svg``).</span>
+<span class="sd">            file_format: explicit format name, overriding the suffix.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The path written, so the call can be chained or logged.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Bosl2ValueError: If the format is unknown or a mesh format, or the outline is not</span>
+<span class="sd">                drawable (fewer than three points, or flat).</span>
+
+<span class="sd">        Examples:</span>
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2.parts.gears import SpurGear2d</span>
+
+<span class="sd">                gear = SpurGear2d(mod=5, teeth=30)</span>
+<span class="sd">                gear.shape.export("gear.svg")</span>
+<span class="sd">                gear.shape.polygon().linear_extrude(height=3).show()</span>
+
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">_FilePath</span>
+
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.export</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_outlines</span>
+
+        <span class="k">return</span> <span class="n">write_outlines</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">to_list</span><span class="p">],</span> <span class="n">_FilePath</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">file_format</span><span class="o">=</span><span class="n">file_format</span><span class="p">)</span></div>
 
 
     <span class="c1"># -- 2-D geometry (csg backend only) ---------------------------------------------------</span>

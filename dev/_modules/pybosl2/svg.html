@@ -2168,7 +2168,6 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">pathlib</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
 
@@ -2267,9 +2266,14 @@
 <span class="sd">            every imported drawing comes out mirrored.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        One list of ``[x, y]`` points per ring, in the SVG's own USER UNITS. The renderer's</span>
-<span class="sd">        importer instead converts px to mm at 72 dpi (a factor of 25.4/72); nothing here</span>
-<span class="sd">        guesses at a physical size, so resize the result to whatever the part needs.</span>
+<span class="sd">        One list of ``[x, y]`` points per ring, in the document's VIEWPORT units -- px. Those are</span>
+<span class="sd">        the SVG's own user units exactly when the root declares no physical size and its viewBox</span>
+<span class="sd">        starts at the origin, which is how a traced drawing usually arrives. When the root says</span>
+<span class="sd">        ``width="210mm"``, ``svgelements`` applies the viewBox -&gt; viewport transform first, so the</span>
+<span class="sd">        rings come back 96/25.4 = 3.7795x larger than the millimetres the file names, with the</span>
+<span class="sd">        viewBox origin moved to the corner (measured in T147). Nothing here guesses at a physical</span>
+<span class="sd">        size: scale the result to whatever the part needs. The renderer's own importer makes a</span>
+<span class="sd">        different guess again -- px to mm at 72 dpi, a factor of 25.4/72.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ImportError: If ``svgelements`` is not installed.</span>
@@ -2544,22 +2548,56 @@
     <span class="k">return</span> <span class="n">geom</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">mask</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sign</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Return the viewBox rectangle as shapely, in the same Y direction as the rings."""</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sign</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the clip rectangle in the RINGS' own coordinates, in their Y direction.</span>
+
+<span class="sd">    The viewBox numbers are not that rectangle, and reading them off the file was wrong in two</span>
+<span class="sd">    ways at once. ``svgelements`` resolves the viewBox -&gt; viewport transform before it hands back</span>
+<span class="sd">    any point, so the rings arrive in VIEWPORT coordinates while the attribute is in the file's own</span>
+<span class="sd">    user units. The two agree only when the viewBox starts at the origin *and* the root declares no</span>
+<span class="sd">    physical size -- which is how every fixture in this repository happens to be written, and why</span>
+<span class="sd">    this read as though it worked.</span>
+
+<span class="sd">    Measured on a 20x10 drawing (T147): ``viewBox="5 -12 20 10"`` clipped the whole drawing away,</span>
+<span class="sd">    200 units of area to 0, because the box sat where no ring did; and ``width="20mm"`` with</span>
+<span class="sd">    ``viewBox="0 0 20 10"`` kept 200 of 2857 square px, 7% of the drawing in its lower-left corner,</span>
+<span class="sd">    because the rings had been scaled by 96/25.4 and the box had not. The second is every file</span>
+<span class="sd">    Inkscape, Illustrator or OpenSCAD writes, and the first is any drawing whose box is not at the</span>
+<span class="sd">    origin -- including the ones :func:`pybosl2.export.write_outlines` now writes.</span>
+
+<span class="sd">    What clips is the VIEWPORT, whatever the viewBox maps into it, so that is what this returns:</span>
+<span class="sd">    ``(0, 0, width, height)`` in resolved px, Y-flipped to match the rings. Clipping still applies</span>
+<span class="sd">    only when a viewBox is declared, which is what the public ``clip_to_viewbox`` promises; a file</span>
+<span class="sd">    with a size and no viewBox is left alone as before.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        file: the SVG, parsed here if *svg_root* was not supplied.</span>
+<span class="sd">        sign: ``-1`` when the rings have had their Y negated, ``1`` otherwise.</span>
+<span class="sd">        svg_root: the already-parsed document, so the caller does not pay for a second parse.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        A shapely box, or None when there is nothing to clip to.</span>
+
+<span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">shapely.geometry</span><span class="w"> </span><span class="kn">import</span> <span class="n">box</span> <span class="k">as</span> <span class="n">_box</span>
 
+    <span class="k">if</span> <span class="n">svg_root</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">svgelements</span><span class="w"> </span><span class="kn">import</span> <span class="n">SVG</span>
+
+            <span class="n">svg_root</span> <span class="o">=</span> <span class="n">SVG</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+        <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
+            <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="s2">"viewBox"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="nb">getattr</span><span class="p">(</span><span class="n">svg_root</span><span class="p">,</span> <span class="s2">"values"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{}):</span>
+        <span class="k">return</span> <span class="kc">None</span>
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">text</span> <span class="o">=</span> <span class="n">pathlib</span><span class="o">.</span><span class="n">Path</span><span class="p">(</span><span class="n">file</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span><span class="p">)</span>
-    <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+        <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">svg_root</span><span class="o">.</span><span class="n">width</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">svg_root</span><span class="o">.</span><span class="n">height</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>  <span class="c1"># pragma: no cover - a size svgelements cannot resolve</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">match</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">search</span><span class="p">(</span><span class="sa">r</span><span class="s1">'viewBox\s*=\s*"\s*([-\d.eE]+)[ ,]+([-\d.eE]+)[ ,]+([-\d.eE]+)[ ,]+([-\d.eE]+)'</span><span class="p">,</span> <span class="n">text</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">match</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">min_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">match</span><span class="o">.</span><span class="n">groups</span><span class="p">())</span>
     <span class="k">if</span> <span class="n">width</span> <span class="o">&lt;=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">height</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
-    <span class="n">y0</span><span class="p">,</span> <span class="n">y1</span> <span class="o">=</span> <span class="n">sign</span> <span class="o">*</span> <span class="n">min_y</span><span class="p">,</span> <span class="n">sign</span> <span class="o">*</span> <span class="p">(</span><span class="n">min_y</span> <span class="o">+</span> <span class="n">height</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">_box</span><span class="p">(</span><span class="n">min_x</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">y0</span><span class="p">,</span> <span class="n">y1</span><span class="p">),</span> <span class="n">min_x</span> <span class="o">+</span> <span class="n">width</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">y0</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
+    <span class="n">y0</span><span class="p">,</span> <span class="n">y1</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">sign</span> <span class="o">*</span> <span class="n">height</span>
+    <span class="k">return</span> <span class="n">_box</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">y0</span><span class="p">,</span> <span class="n">y1</span><span class="p">),</span> <span class="n">width</span><span class="p">,</span> <span class="nb">max</span><span class="p">(</span><span class="n">y0</span><span class="p">,</span> <span class="n">y1</span><span class="p">))</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_walk_shapes</span><span class="p">(</span>
@@ -2700,7 +2738,7 @@
     <span class="c1"># not drawn (CSS `overflow: hidden` on the root). Drawings rely on that -- Scotland's</span>
     <span class="c1"># saltire in flag-icons is one stroke run corner to corner, whose square ends stick out</span>
     <span class="c1"># past the flag on every side. Honour it unless the caller asks not to.</span>
-    <span class="n">viewport</span> <span class="o">=</span> <span class="n">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">sign</span><span class="p">)</span> <span class="k">if</span> <span class="n">clip_to_viewbox</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="n">viewport</span> <span class="o">=</span> <span class="n">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">)</span> <span class="k">if</span> <span class="n">clip_to_viewbox</span> <span class="k">else</span> <span class="kc">None</span>
 
     <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path2D</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">element</span><span class="p">,</span> <span class="n">clip</span> <span class="ow">in</span> <span class="n">_walk_shapes</span><span class="p">(</span><span class="n">svg_root</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fs</span><span class="p">):</span>

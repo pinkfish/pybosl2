@@ -2452,6 +2452,20 @@ you never do the arithmetic.</p>
 <p>The suffix picks the format — <code class="docutils literal notranslate"><span class="pre">.stl</span></code>, <code class="docutils literal notranslate"><span class="pre">.obj</span></code>, <code class="docutils literal notranslate"><span class="pre">.off</span></code>, <code class="docutils literal notranslate"><span class="pre">.ply</span></code>. Before writing, pybosl2
 checks that the mesh is closed and wound the right way out, so a part that would fail in your
 slicer fails here instead, with a message saying what is wrong.</p>
+<p><strong>Something flat goes out as a drawing.</strong> A <code class="xref py py-class docutils literal notranslate"><span class="pre">Path2D</span></code>, a
+<a class="reference internal" href="paths/regions.html#pybosl2.regions.Region" title="pybosl2.regions.Region (Python class) — Bases: object"><code class="xref py py-class docutils literal notranslate"><span class="pre">Region</span></code></a> or one of the 2-D parts writes <code class="docutils literal notranslate"><span class="pre">.svg</span></code>, in millimetres, so a
+profile goes straight to a laser cutter or a CAM tool — holes and all:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpurGear2d</span>
+
+<span class="n">gear</span> <span class="o">=</span> <span class="n">SpurGear2d</span><span class="p">(</span><span class="n">mod</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">teeth</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">shaft_diam</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="s2">"gear.svg"</span><span class="p">)</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">region</span><span class="p">()</span><span class="o">.</span><span class="n">geometry</span><span class="p">()</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</code></pre></div>
+</div>
+<div class="stl-viewer" data-stl-uri="_stl/68e4215197ea7ec0.stl" data-stl-color="#6f9ac9" style="width:100%;height:360px"><div class="stl-viewer-status">Loading 3-D preview&hellip;</div></div><p><a class="reference external" href="_stl/68e4215197ea7ec0.stl">⬇ Download STL mesh</a></p>
+<p>The two halves do not substitute for each other, and neither guesses: an outline asked for
+<code class="docutils literal notranslate"><span class="pre">.stl</span></code> has no thickness, so it refuses and names <code class="docutils literal notranslate"><span class="pre">linear_extrude</span></code>, and a solid asked for
+<code class="docutils literal notranslate"><span class="pre">.svg</span></code> has no outline until you choose a view, so it refuses and names <code class="docutils literal notranslate"><span class="pre">projection()</span></code>.</p>
 <h2 id="where-to-go-next">Where to go next<a class="headerlink" href="#where-to-go-next" title="Link to this heading">¶</a></h2>
 <p><strong>Curves and paths.</strong> A <code class="xref py py-class docutils literal notranslate"><span class="pre">Path2D</span></code> or
 <code class="xref py py-class docutils literal notranslate"><span class="pre">Path3D</span></code> is an ordered point list that owns its own measurement, sampling

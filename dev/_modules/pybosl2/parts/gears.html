@@ -2185,7 +2185,7 @@
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
@@ -2197,7 +2197,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">VNFStyle</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.math</span><span class="w"> </span><span class="kn">import</span> <span class="n">lerp</span> <span class="k">as</span> <span class="n">_math_lerp</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts._buildable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Buildable</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts._buildable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Buildable</span><span class="p">,</span> <span class="n">Buildable2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path3D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">cylinder</span>
@@ -3174,7 +3174,7 @@
 
 <div class="viewcode-block" id="SpurGear2d">
 <a class="viewcode-back" href="../../../parts/gears.html#pybosl2.parts.gears.SpurGear2d">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">SpurGear2d</span><span class="p">:</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">SpurGear2d</span><span class="p">(</span><span class="n">Buildable2D</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A 2-D involute spur gear outline.</span>
 
 <span class="sd">    Examples:</span>
@@ -3311,23 +3311,6 @@
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shaft_diam</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">Region</span><span class="p">([</span><span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">])</span>
         <span class="k">return</span> <span class="n">Region</span><span class="o">.</span><span class="n">with_holes</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">Path2D</span><span class="o">.</span><span class="n">circle2d</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">_shaft_diam</span> <span class="o">/</span> <span class="mi">2</span><span class="p">))</span></div>
-
-
-<div class="viewcode-block" id="SpurGear2d.show">
-<a class="viewcode-back" href="../../../parts/gears.html#pybosl2.parts.gears.SpurGear2d.show">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Display the gear outline in the viewer, and return it.</span>
-
-<span class="sd">        A path has no geometry to render on its own, so what is displayed is the region's</span>
-<span class="sd">        geometry -- the outline with its bore, which is what the gear looks like in 2-D. Rendering</span>
-<span class="sd">        is therefore CSG-only even though :attr:`shape` is not; 2-D geometry always is.</span>
-
-<span class="sd">        Returns:</span>
-<span class="sd">            The path, so the call can be chained or assigned (SPEC S-51).</span>
-
-<span class="sd">        """</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">region</span><span class="p">()</span><span class="o">.</span><span class="n">geometry</span><span class="p">()</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">shape</span></div>
 </div>
 
 
@@ -3763,7 +3746,7 @@
 
 <div class="viewcode-block" id="Rack2d">
 <a class="viewcode-back" href="../../../parts/gears.html#pybosl2.parts.gears.Rack2d">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">Rack2d</span><span class="p">:</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">Rack2d</span><span class="p">(</span><span class="n">Buildable2D</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""A 2-D involute rack outline — a straight bar of teeth.</span>
 
 <span class="sd">    Examples:</span>
@@ -3838,20 +3821,7 @@
 <span class="sd">        A path, not 2-D geometry: `Path2D.linear_extrude()` dispatches through the backend, so a</span>
 <span class="sd">        rack built from this outline is not tied to CSG (see :class:`SpurGear2d`).</span>
 <span class="sd">        """</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shape</span>
-
-<div class="viewcode-block" id="Rack2d.show">
-<a class="viewcode-back" href="../../../parts/gears.html#pybosl2.parts.gears.Rack2d.show">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">show</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Display the rack in the viewer, and return it.</span>
-
-<span class="sd">        Returns:</span>
-<span class="sd">            The shape, so the call can be chained or assigned.</span>
-
-<span class="sd">        """</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_shape</span><span class="o">.</span><span class="n">polygon</span><span class="p">()</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_shape</span></div>
-</div>
 
 
 

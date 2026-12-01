@@ -3610,6 +3610,46 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#parameters" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Parameters</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#returns" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Returns</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#raises" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Raises</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-type" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Return type</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#returns" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -9295,6 +9335,46 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#parameters" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Parameters</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#returns" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Returns</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#raises" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Raises</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#return-type" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Return type</span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#returns" class="md-nav__link">
     
     <span class="md-ellipsis">
@@ -13136,6 +13216,47 @@ operations (union, intersection, difference) on polygons.</p>
 </code></pre></div>
 </div>
 <div class="stl-viewer" data-stl-uri="../_stl/0d4f11928f1f6505.stl" data-stl-color="#6f9ac9" style="width:100%;height:360px"><div class="stl-viewer-status">Loading 3-D preview&hellip;</div></div><p><a class="reference external" href="../_stl/0d4f11928f1f6505.stl">⬇ Download STL mesh</a></p>
+</dd></dl>
+
+<dl class="py method objdesc">
+<dt class="sig sig-object highlight py">
+<span class="sig-name descname"><span class="pre">export</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#pybosl2.path2d.Path2D.export.path" title="pybosl2.path2d.Path2D.export.path (Python parameter) — destination file; its suffix picks the format (.svg)."><span class="n"><span class="pre">path</span></span></a></em>, </span><span class="sig-param-decl"><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, </span><span class="sig-param-decl"><em class="sig-param"><a class="n reference internal" href="#pybosl2.path2d.Path2D.export.file_format" title="pybosl2.path2d.Path2D.export.file_format (Python parameter) — explicit format name, overriding the suffix."><span class="n"><span class="pre">file_format</span></span></a><span class="o"><span class="pre">=</span></span><code class="code python default_value docutils literal highlight highlight-python"><span class="kc">None</span></code></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/pybosl2/path2d.html#Path2D.export"><span class="viewcode-link"><span class="pre">[source]</span></span></a></dt>
+<dd><p>Write this outline to a 2-D drawing file (SPEC S-53, S-54).</p>
+<p>The way out of the library for something flat. A path is a closed outline as far as a
+drawing is concerned – what is written is what <code class="xref py py-meth docutils literal notranslate"><span class="pre">polygon()</span></code> would build, closed
+implicitly whatever <code class="docutils literal notranslate"><span class="pre">closed=</span></code> says – and the file is in millimetres, so a laser cutter
+or CAM tool reads it at the size it was modelled.</p>
+<p>A mesh suffix is refused rather than guessed at: an outline has no thickness, so
+<code class="docutils literal notranslate"><span class="pre">.linear_extrude(height=...)</span></code> first and export that (SPEC S-9 – the message names it).</p>
+<dl class="field-list simple">
+<dt class="field-odd" id="parameters">Parameters<span class="colon">:</span><a class="headerlink" href="#parameters" title="Permalink to this headline">¶</a></dt>
+<dd class="field-odd"><dl class="simple api-field highlight">
+<dt id="pybosl2.path2d.Path2D.export.path"><span class="sig-name descname">path</span><span class="p"> : </span><span class="desctype"><span class="desctype">str | os.PathLike[str]</span></span><a class="headerlink" href="#pybosl2.path2d.Path2D.export.path" title="Permalink to this definition">¶</a></dt><dd><p>destination file; its suffix picks the format (<code class="docutils literal notranslate"><span class="pre">.svg</span></code>).</p>
+</dd>
+<dt id="pybosl2.path2d.Path2D.export.file_format"><span class="sig-name descname">file_format</span><span class="p"> : </span><span class="desctype"><span class="desctype">str | None</span></span><a class="headerlink" href="#pybosl2.path2d.Path2D.export.file_format" title="Permalink to this definition">¶</a></dt><dd><p>explicit format name, overriding the suffix.</p>
+</dd>
+</dl>
+</dd>
+<dt class="field-even" id="returns">Returns<span class="colon">:</span><a class="headerlink" href="#returns" title="Permalink to this headline">¶</a></dt>
+<dd class="field-even"><p>The path written, so the call can be chained or logged.</p>
+</dd>
+<dt class="field-odd" id="raises">Raises<span class="colon">:</span><a class="headerlink" href="#raises" title="Permalink to this headline">¶</a></dt>
+<dd class="field-odd"><p><strong>Bosl2ValueError</strong> – If the format is unknown or a mesh format, or the outline is not
+    drawable (fewer than three points, or flat).</p>
+</dd>
+<dt class="field-even" id="return-type">Return type<span class="colon">:</span><a class="headerlink" href="#return-type" title="Permalink to this headline">¶</a></dt>
+<dd class="field-even"><p>FilePath</p>
+</dd>
+</dl>
+<p class="example rubric">Examples</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts.gears</span><span class="w"> </span><span class="kn">import</span> <span class="n">SpurGear2d</span>
+
+<span class="n">gear</span> <span class="o">=</span> <span class="n">SpurGear2d</span><span class="p">(</span><span class="n">mod</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">teeth</span><span class="o">=</span><span class="mi">30</span><span class="p">)</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">shape</span><span class="o">.</span><span class="n">export</span><span class="p">(</span><span class="s2">"gear.svg"</span><span class="p">)</span>
+<span class="n">gear</span><span class="o">.</span><span class="n">shape</span><span class="o">.</span><span class="n">polygon</span><span class="p">()</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+</code></pre></div>
+</div>
+<div class="stl-viewer" data-stl-uri="../_stl/6901adc095a861ec.stl" data-stl-color="#6f9ac9" style="width:100%;height:360px"><div class="stl-viewer-status">Loading 3-D preview&hellip;</div></div><p><a class="reference external" href="../_stl/6901adc095a861ec.stl">⬇ Download STL mesh</a></p>
 </dd></dl>
 
 <dl class="py method objdesc">

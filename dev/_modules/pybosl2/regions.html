@@ -2178,7 +2178,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>  <span class="c1"># for the annotations only -- importing shapes2d here would be circular</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Iterator</span><span class="p">,</span> <span class="n">Sequence</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">FilePath</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TypeAlias</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Solid</span>
@@ -2587,6 +2589,49 @@
             <span class="n">strokes</span><span class="o">=</span><span class="n">strokes</span><span class="p">,</span>
             <span class="n">clip_to_viewbox</span><span class="o">=</span><span class="n">clip_to_viewbox</span><span class="p">,</span>
         <span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Region.export">
+<a class="viewcode-back" href="../../paths/regions.html#pybosl2.regions.Region.export">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">export</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="s2">"str | os.PathLike[str]"</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">file_format</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"FilePath"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Write this region to a 2-D drawing file (SPEC S-53, S-54).</span>
+
+<span class="sd">        The other end of :meth:`from_svg`: a region read from a drawing, offset and rounded, goes</span>
+<span class="sd">        back out as a drawing. Holes survive, because the file is written as one even-odd</span>
+<span class="sd">        ``&lt;path&gt;`` -- the same rule this class reads nesting back by, and the rule a ring inside a</span>
+<span class="sd">        ring means in both directions.</span>
+
+<span class="sd">        The file is in millimetres, so a laser cutter or CAM tool reads it at the size it was</span>
+<span class="sd">        modelled.</span>
+
+<span class="sd">        Args:</span>
+<span class="sd">            path: destination file; its suffix picks the format (``.svg``).</span>
+<span class="sd">            file_format: explicit format name, overriding the suffix.</span>
+
+<span class="sd">        Returns:</span>
+<span class="sd">            The path written, so the call can be chained or logged.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Bosl2ValueError: If the format is unknown or a mesh format, or the region is empty or</span>
+<span class="sd">                flat.</span>
+
+<span class="sd">        Examples:</span>
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Path2D, Region</span>
+
+<span class="sd">                plate = Path2D([[0, 0], [60, 0], [60, 40], [0, 40]], closed=True)</span>
+<span class="sd">                window = Path2D([[20, 15], [40, 15], [40, 25], [20, 25]], closed=True)</span>
+<span class="sd">                drawing = Region.even_odd([plate, window])</span>
+<span class="sd">                drawing.export("plate.svg")</span>
+<span class="sd">                drawing.geometry().linear_extrude(height=2).show()</span>
+
+<span class="sd">        """</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span> <span class="k">as</span> <span class="n">_FilePath</span>
+
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.export</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_outlines</span>
+
+        <span class="k">return</span> <span class="n">write_outlines</span><span class="p">([</span><span class="n">p</span><span class="o">.</span><span class="n">to_list</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">paths</span><span class="p">],</span> <span class="n">_FilePath</span><span class="p">(</span><span class="n">path</span><span class="p">),</span> <span class="n">file_format</span><span class="o">=</span><span class="n">file_format</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Region.even_odd">

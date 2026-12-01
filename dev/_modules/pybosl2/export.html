@@ -2156,19 +2156,32 @@
 <span class="c1"># SPDX-License-Identifier: BSD-2-Clause</span>
 <span class="c1"># DocCategory: Foundational</span>
 <span class="c1"># LibFile: pybosl2/export.py</span>
-<span class="c1"># FileSummary: Mesh writers -- STL, OBJ, OFF, PLY -- straight from a VNF, with no CAD runtime.</span>
+<span class="c1"># FileSummary: File writers -- STL, OBJ, OFF, PLY from a VNF, SVG from a 2-D outline -- with no CAD runtime.</span>
 <span class="c1"># FileGroup: BOSL2</span>
 
-<span class="sd">"""Write a mesh to a file (SPEC S-53, S-54, S-55).</span>
+<span class="sd">"""Write geometry to a file (SPEC S-53, S-54, S-55).</span>
 
 <span class="sd">The way out of the library. :meth:`pybosl2.vnf.VNF.export` and</span>
-<span class="sd">:meth:`~pybosl2._backend.Solid.export` are the calls a user makes; this module holds the format</span>
-<span class="sd">writers behind them.</span>
+<span class="sd">:meth:`~pybosl2._backend.Solid.export` are the calls a user makes for a solid,</span>
+<span class="sd">:meth:`pybosl2.path2d.Path2D.export` and :meth:`pybosl2.regions.Region.export` for an outline;</span>
+<span class="sd">this module holds the format writers behind all four.</span>
+
+<span class="sd">**Three dimensions go out as a mesh, two as a drawing**, and the two halves are not</span>
+<span class="sd">interchangeable: a 2-D outline has no thickness to mesh, so asking it for an STL refuses and names</span>
+<span class="sd">``linear_extrude``, and a mesh has no outline to draw, so asking a solid for an SVG refuses and</span>
+<span class="sd">names ``projection()``. Each refusal names the call that bridges the gap rather than guessing at a</span>
+<span class="sd">height or a view direction.</span>
+
+<span class="sd">SVG is the one 2-D format written here, and the reason is that it can be *checked*:</span>
+<span class="sd">:func:`pybosl2.svg.region_from_svg` reads an SVG back into real outlines through ``svgelements``,</span>
+<span class="sd">which is a hard dependency, so every file this writes is read back and compared in the suite. DXF</span>
+<span class="sd">has no reader in the dependency set, and a format nobody can read back is how a broken file ships</span>
+<span class="sd">-- which is the failure S-54's "MUST raise naming what is missing" clause exists to prevent, so it</span>
+<span class="sd">is refused by name like 3MF and AMF rather than hand-written on faith.</span>
 
 <span class="sd">Every format here is **pure data**, so it is written by pybosl2 itself with no native runtime</span>
-<span class="sd">involved (S-54, A-2): a mesh built with nothing but numpy can be saved with nothing but numpy.</span>
-<span class="sd">Formats that are a CAD kernel's own (3MF, AMF) are the kernel's job and are refused by name rather</span>
-<span class="sd">than half-written.</span>
+<span class="sd">involved (S-54, A-2): a mesh built with nothing but numpy can be saved with nothing but numpy, and</span>
+<span class="sd">a drawing with nothing at all. Formats that are a CAD kernel's own (3MF, AMF) are the kernel's job.</span>
 
 <span class="sd">Winding follows the rest of the library: faces counter-clockwise seen from outside, so</span>
 <span class="sd">:meth:`~pybosl2.vnf.VNF.volume` is positive for a solid. Normals are computed per face on the way</span>
@@ -2185,11 +2198,12 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.vnf</span><span class="w"> </span><span class="kn">import</span> <span class="n">VNF</span>
 
-<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"FORMATS"</span><span class="p">,</span> <span class="s2">"format_for"</span><span class="p">,</span> <span class="s2">"write_mesh"</span><span class="p">]</span>
+<span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"FORMATS"</span><span class="p">,</span> <span class="s2">"FORMATS_2D"</span><span class="p">,</span> <span class="s2">"format_for"</span><span class="p">,</span> <span class="s2">"format_for_2d"</span><span class="p">,</span> <span class="s2">"write_mesh"</span><span class="p">,</span> <span class="s2">"write_outlines"</span><span class="p">]</span>
 
 <span class="c1">#: The mesh formats pybosl2 writes itself, mapped from the file suffixes that select them.</span>
 <span class="c1">#: ``"stl"`` is binary; ``"stla"`` is the ASCII form, chosen with an explicit ``format=``.</span>
@@ -2200,13 +2214,19 @@
     <span class="s2">".ply"</span><span class="p">:</span> <span class="s2">"ply"</span><span class="p">,</span>
 <span class="p">}</span>
 
-<span class="c1">#: Formats a CAD kernel owns. Named here so the refusal can say what is missing rather than</span>
-<span class="c1">#: writing a file a slicer will reject (SPEC S-54).</span>
+<span class="c1">#: The 2-D drawing formats pybosl2 writes itself, mapped from the file suffixes that select them.</span>
+<span class="c1">#: One entry, deliberately -- see the module docstring on why DXF is not a second.</span>
+<span class="n">FORMATS_2D</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span><span class="s2">".svg"</span><span class="p">:</span> <span class="s2">"svg"</span><span class="p">}</span>
+
+<span class="c1">#: Formats a CAD kernel owns, or that nothing here can check. Named so the refusal can say what is</span>
+<span class="c1">#: missing rather than writing a file a slicer will reject (SPEC S-54). ``.svg`` was in this list</span>
+<span class="c1">#: until T147: it is plain text describing closed rings, which is no more a kernel's own format</span>
+<span class="c1">#: than an ASCII STL is, and the library already *read* it (:mod:`pybosl2.svg`) while claiming it</span>
+<span class="c1">#: could not write it.</span>
 <span class="n">_DELEGATED</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
     <span class="s2">".3mf"</span><span class="p">:</span> <span class="s2">"3MF"</span><span class="p">,</span>
     <span class="s2">".amf"</span><span class="p">:</span> <span class="s2">"AMF"</span><span class="p">,</span>
     <span class="s2">".dxf"</span><span class="p">:</span> <span class="s2">"DXF"</span><span class="p">,</span>
-    <span class="s2">".svg"</span><span class="p">:</span> <span class="s2">"SVG"</span><span class="p">,</span>
 <span class="p">}</span>
 
 
@@ -2243,10 +2263,18 @@
             <span class="p">)</span>
         <span class="k">return</span> <span class="n">name</span>
 
-    <span class="n">suffix</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
-    <span class="n">suffix</span> <span class="o">=</span> <span class="n">suffix</span><span class="p">[</span><span class="n">suffix</span><span class="o">.</span><span class="n">rfind</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="p">:]</span> <span class="k">if</span> <span class="s2">"."</span> <span class="ow">in</span> <span class="n">suffix</span> <span class="k">else</span> <span class="s2">""</span>
+    <span class="n">suffix</span> <span class="o">=</span> <span class="n">_suffix</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">FORMATS</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">FORMATS</span><span class="p">[</span><span class="n">suffix</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">FORMATS_2D</span><span class="p">:</span>
+        <span class="c1"># Not "unknown" and not a kernel's: this library writes SVG, from an outline. A solid has</span>
+        <span class="c1"># no outline until something decides a view direction, which is `projection()`'s job and</span>
+        <span class="c1"># not an exporter's to guess (SPEC B-5 refuses it on a field backend by the same logic).</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"export(): </span><span class="si">{</span><span class="n">suffix</span><span class="si">}</span><span class="s2"> is a 2-D drawing format and this is a mesh. Write the outline "</span>
+            <span class="sa">f</span><span class="s2">"instead -- `path.export(...)` or `region.export(...)` -- or take a 2-D view of this "</span>
+            <span class="sa">f</span><span class="s2">"solid first with `projection()`, which needs the csg backend."</span>
+        <span class="p">)</span>
     <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">_DELEGATED</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
             <span class="sa">f</span><span class="s2">"export(): </span><span class="si">{</span><span class="n">_DELEGATED</span><span class="p">[</span><span class="n">suffix</span><span class="p">]</span><span class="si">}</span><span class="s2"> is a CAD kernel's own format, not one pybosl2 writes. "</span>
@@ -2255,6 +2283,64 @@
     <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
         <span class="sa">f</span><span class="s2">"export(): cannot tell the format from </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> -- use one of "</span>
         <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">FORMATS</span><span class="p">))</span><span class="si">}</span><span class="s2">, or pass format= explicitly."</span>
+    <span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_suffix</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="s2">"Path | str"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return *path*'s lower-cased suffix, or ``""`` if it has none."""</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">text</span><span class="p">[</span><span class="n">text</span><span class="o">.</span><span class="n">rfind</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span> <span class="p">:]</span> <span class="k">if</span> <span class="s2">"."</span> <span class="ow">in</span> <span class="n">text</span> <span class="k">else</span> <span class="s2">""</span>
+
+
+<div class="viewcode-block" id="format_for_2d">
+<a class="viewcode-back" href="../../foundational/export.html#pybosl2.export.format_for_2d">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">format_for_2d</span><span class="p">(</span><span class="n">path</span><span class="p">:</span> <span class="s2">"Path | str"</span><span class="p">,</span> <span class="n">explicit</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the 2-D writer name for *path*, or the *explicit* override (SPEC S-53).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        path: the destination file; its suffix selects the format.</span>
+<span class="sd">        explicit: a format name that overrides the suffix (``"svg"``).</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The writer name.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If the format is unknown, is a mesh format (an outline has no thickness</span>
+<span class="sd">            to mesh), or belongs to a CAD kernel this library does not carry.</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        &gt;&gt;&gt; format_for_2d("gear.svg")</span>
+<span class="sd">        'svg'</span>
+<span class="sd">        &gt;&gt;&gt; format_for_2d("gear.out", explicit="svg")</span>
+<span class="sd">        'svg'</span>
+
+<span class="sd">    """</span>
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">FORMATS_2D</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>
+    <span class="k">if</span> <span class="n">explicit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">name</span> <span class="o">=</span> <span class="n">explicit</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">lstrip</span><span class="p">(</span><span class="s2">"."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">FORMATS_2D</span><span class="o">.</span><span class="n">values</span><span class="p">()):</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"export(): unknown 2-D format </span><span class="si">{</span><span class="n">explicit</span><span class="si">!r}</span><span class="s2">; pybosl2 writes </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">names</span><span class="p">)</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">name</span>
+
+    <span class="n">suffix</span> <span class="o">=</span> <span class="n">_suffix</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">FORMATS_2D</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">FORMATS_2D</span><span class="p">[</span><span class="n">suffix</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">FORMATS</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"export(): </span><span class="si">{</span><span class="n">suffix</span><span class="si">}</span><span class="s2"> is a mesh format and this is a 2-D outline, which has no "</span>
+            <span class="sa">f</span><span class="s2">"thickness to mesh. Extrude it first -- `.linear_extrude(height=...)` -- and export "</span>
+            <span class="sa">f</span><span class="s2">"that, or write </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">FORMATS_2D</span><span class="p">))</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">suffix</span> <span class="ow">in</span> <span class="n">_DELEGATED</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"export(): </span><span class="si">{</span><span class="n">_DELEGATED</span><span class="p">[</span><span class="n">suffix</span><span class="p">]</span><span class="si">}</span><span class="s2"> is not a format pybosl2 writes -- nothing in the "</span>
+            <span class="sa">f</span><span class="s2">"dependency set can read one back, so a file written here could not be checked. "</span>
+            <span class="sa">f</span><span class="s2">"Write </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">FORMATS_2D</span><span class="p">))</span><span class="si">}</span><span class="s2">, which can, or drive the PythonSCAD app."</span>
+        <span class="p">)</span>
+    <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+        <span class="sa">f</span><span class="s2">"export(): cannot tell the 2-D format from </span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> -- use one of "</span>
+        <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">FORMATS_2D</span><span class="p">))</span><span class="si">}</span><span class="s2">, or pass file_format= explicitly."</span>
     <span class="p">)</span></div>
 
 
@@ -2458,6 +2544,125 @@
         <span class="p">)</span>
     <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">_WRITERS</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">mesh</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">path</span></div>
+
+
+
+<span class="c1"># -- Two dimensions: a drawing rather than a mesh (SPEC S-53, S-54) ----------------------------</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_number</span><span class="p">(</span><span class="n">value</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Format one coordinate: ten significant digits, no exponent noise, no negative zero."""</span>
+    <span class="k">if</span> <span class="n">value</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="s2">"0"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">value</span><span class="si">:</span><span class="s2">.10g</span><span class="si">}</span><span class="s2">"</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_rings</span><span class="p">(</span><span class="n">rings</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[Sequence[float]]]"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]]:</span>
+<span class="w">    </span><span class="sd">"""Return *rings* as plain float pairs, refusing anything that is not a drawable outline.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        rings: one list of ``[x, y]`` points per closed outline.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The same rings as ``(x, y)`` tuples.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If there are no rings, a ring has fewer than three points, a point is</span>
+<span class="sd">            not two finite numbers, or the whole drawing is flat.</span>
+
+<span class="sd">    """</span>
+    <span class="n">cleaned</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">index</span><span class="p">,</span> <span class="n">ring</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">rings</span><span class="p">):</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ring</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"export(): outline </span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2"> has </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">ring</span><span class="p">)</span><span class="si">}</span><span class="s2"> point(s); a ring needs at least three to enclose an area."</span>
+            <span class="p">)</span>
+        <span class="n">points</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">:</span>
+            <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">point</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">2</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">all</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">c</span><span class="p">))</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">point</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"export(): outline </span><span class="si">{</span><span class="n">index</span><span class="si">}</span><span class="s2"> has the point </span><span class="si">{</span><span class="nb">list</span><span class="p">(</span><span class="n">point</span><span class="p">)</span><span class="si">!r}</span><span class="s2">; a 2-D drawing is "</span>
+                    <span class="sa">f</span><span class="s2">"written from finite [x, y] pairs. A 3-D path has no drawing -- project it "</span>
+                    <span class="sa">f</span><span class="s2">"first, or export a mesh."</span>
+                <span class="p">)</span>
+            <span class="n">points</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">])))</span>
+        <span class="n">cleaned</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">points</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">cleaned</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"export(): there are no outlines to write."</span><span class="p">)</span>
+    <span class="n">xs</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">cleaned</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">_y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">]</span>
+    <span class="n">ys</span> <span class="o">=</span> <span class="p">[</span><span class="n">y</span> <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">cleaned</span> <span class="k">for</span> <span class="n">_x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">max</span><span class="p">(</span><span class="n">xs</span><span class="p">)</span> <span class="o">-</span> <span class="nb">min</span><span class="p">(</span><span class="n">xs</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="nb">max</span><span class="p">(</span><span class="n">ys</span><span class="p">)</span> <span class="o">-</span> <span class="nb">min</span><span class="p">(</span><span class="n">ys</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"export(): the outline is flat -- it measures "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">xs</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">xs</span><span class="p">)</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2"> x </span><span class="si">{</span><span class="nb">max</span><span class="p">(</span><span class="n">ys</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nb">min</span><span class="p">(</span><span class="n">ys</span><span class="p">)</span><span class="si">:</span><span class="s2">g</span><span class="si">}</span><span class="s2">, so there is no area to draw."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">cleaned</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_write_svg</span><span class="p">(</span><span class="n">rings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]]],</span> <span class="n">path</span><span class="p">:</span> <span class="s2">"Path"</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write *rings* as one even-odd ``&lt;path&gt;``: 1 user unit = 1 mm, Y flipped to SVG's axis."""</span>
+    <span class="n">xs</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">rings</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">_y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">]</span>
+    <span class="n">ys</span> <span class="o">=</span> <span class="p">[</span><span class="n">y</span> <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">rings</span> <span class="k">for</span> <span class="n">_x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">]</span>
+    <span class="n">min_x</span><span class="p">,</span> <span class="n">max_x</span><span class="p">,</span> <span class="n">min_y</span><span class="p">,</span> <span class="n">max_y</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">xs</span><span class="p">),</span> <span class="nb">min</span><span class="p">(</span><span class="n">ys</span><span class="p">),</span> <span class="nb">max</span><span class="p">(</span><span class="n">ys</span><span class="p">)</span>
+    <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="n">max_x</span> <span class="o">-</span> <span class="n">min_x</span><span class="p">,</span> <span class="n">max_y</span> <span class="o">-</span> <span class="n">min_y</span>
+    <span class="c1"># EVERY RING IN ONE ELEMENT, because `fill-rule` decides nesting WITHIN an element only: two</span>
+    <span class="c1"># separate &lt;path&gt;s that nest are two shapes painted over each other, not a plate and its hole.</span>
+    <span class="c1"># That is the same rule `pybosl2.svg` reads back by (`svg_element_groups`), from the other end.</span>
+    <span class="n">drawing</span> <span class="o">=</span> <span class="s2">" "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="s2">"M "</span> <span class="o">+</span> <span class="s2">" L "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="si">}</span><span class="s2">,</span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="o">-</span><span class="n">y</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">)</span> <span class="o">+</span> <span class="s2">" Z"</span> <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">rings</span><span class="p">)</span>
+    <span class="n">path</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span>
+        <span class="s1">'&lt;?xml version="1.0" encoding="UTF-8" standalone="no"?&gt;</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="s1">'&lt;svg xmlns="http://www.w3.org/2000/svg" version="1.1"</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="sa">f</span><span class="s1">'     width="</span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">width</span><span class="p">)</span><span class="si">}</span><span class="s1">mm" height="</span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">height</span><span class="p">)</span><span class="si">}</span><span class="s1">mm"</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="sa">f</span><span class="s1">'     viewBox="</span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">min_x</span><span class="p">)</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="o">-</span><span class="n">max_y</span><span class="p">)</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">width</span><span class="p">)</span><span class="si">}</span><span class="s1"> </span><span class="si">{</span><span class="n">_number</span><span class="p">(</span><span class="n">height</span><span class="p">)</span><span class="si">}</span><span class="s1">"&gt;</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="sa">f</span><span class="s1">'  &lt;path d="</span><span class="si">{</span><span class="n">drawing</span><span class="si">}</span><span class="s1">" fill-rule="evenodd" fill="#000000" stroke="none"/&gt;</span><span class="se">\n</span><span class="s1">'</span>
+        <span class="s2">"&lt;/svg&gt;</span><span class="se">\n</span><span class="s2">"</span>
+    <span class="p">)</span>
+
+
+<span class="n">_WRITERS_2D</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"svg"</span><span class="p">:</span> <span class="n">_write_svg</span><span class="p">}</span>
+
+
+<div class="viewcode-block" id="write_outlines">
+<a class="viewcode-back" href="../../foundational/export.html#pybosl2.export.write_outlines">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">write_outlines</span><span class="p">(</span>
+    <span class="n">rings</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[Sequence[float]]]"</span><span class="p">,</span>
+    <span class="n">path</span><span class="p">:</span> <span class="s2">"Path"</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">file_format</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Write closed 2-D outlines to a drawing file (SPEC S-53, S-54).</span>
+
+<span class="sd">    The 2-D half of the way out. What is written is what</span>
+<span class="sd">    :meth:`~pybosl2.path2d.Path2D.polygon` would build: every ring is closed implicitly, and</span>
+<span class="sd">    nesting is resolved by the even-odd rule, so an outline inside another is a hole. The file is</span>
+<span class="sd">    in millimetres -- ``width``/``height`` carry the unit and one user unit is one mm, which is</span>
+<span class="sd">    what a laser cutter or CAM tool reads a drawing's size from.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        rings: one list of ``[x, y]`` points per closed outline.</span>
+<span class="sd">        path: the destination; its suffix picks the format unless *file_format* says otherwise.</span>
+<span class="sd">        file_format: explicit format name, overriding the suffix (``"svg"``).</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The path written, so the call can be chained or logged.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If the format is unknown or is a mesh format, or the outlines are not</span>
+<span class="sd">            drawable (empty, fewer than three points, non-finite, or flat).</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        &gt;&gt;&gt; import tempfile, pathlib</span>
+<span class="sd">        &gt;&gt;&gt; out = pathlib.Path(tempfile.mkdtemp()) / "square.svg"</span>
+<span class="sd">        &gt;&gt;&gt; written = write_outlines([[[0, 0], [10, 0], [10, 5], [0, 5]]], out)</span>
+<span class="sd">        &gt;&gt;&gt; "viewBox" in written.read_text()</span>
+<span class="sd">        True</span>
+
+<span class="sd">    """</span>
+    <span class="n">name</span> <span class="o">=</span> <span class="n">format_for_2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">file_format</span><span class="p">)</span>
+    <span class="n">drawable</span> <span class="o">=</span> <span class="n">_check_rings</span><span class="p">(</span><span class="n">rings</span><span class="p">)</span>
+    <span class="n">path</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">_WRITERS_2D</span><span class="p">[</span><span class="n">name</span><span class="p">](</span><span class="n">drawable</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">path</span></div>
 
 </code></pre></div>
