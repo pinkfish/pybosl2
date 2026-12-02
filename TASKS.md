@@ -8131,6 +8131,14 @@ require its citation, where one that governs a shape cannot.
   inherit it from the CSG constructor, so they agree exactly — the figures above would not change
   if it were wrong, and they do not say it is right. BOSL2 anchors text the same way; correcting it
   would be a behaviour change for every existing call and belongs in its own task if anywhere.
+
+  *Wrong twice over, corrected in [T152](#t152--the-text-centres-where-it-says-). It does not
+  "anchor as though it were 10": the box's X and Y are never applied —
+  `_anchor_offset_box3(..., [0, 0, av[2]])` zeroes them — and neither backend attaches a nominal
+  size at all, so `bounds()` has always reported the real ink, 19.722 × 10.764 × 3.0 on both. And
+  "BOSL2 anchors text the same way" was a guess: `text.scad` translates the anchor into the font
+  engine's `halign`/`valign`, which is what this port already did. What was actually missing is
+  BOSL2's `atype=`/`center=`, without which text could not be centred vertically at all.*
 * **An unknown font still substitutes silently** (B-10), now in six places rather than five.
 * **The three 2-D parts** `SpurGear2d`, `Rack2d` and `TorxMask2d` still do not mix in `Buildable`
   (T144's leftover): no `export`, `bounds` or `vnf`. *Closed by
@@ -8563,3 +8571,89 @@ this is for.
   call returning the thinnest part a probe found — would be sound as information rather than as a
   refusal. It is not written because nothing has asked for it, and E-8's clause about recording the
   limit is what stands in for it.
+
+## T152 — The text centres where it says ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), B2-2 (enums replace magic strings),
+PAR-4 (one rule, not two spellings of it), E-4 (argument validation names the parameter).
+
+**Reported as "the text is not centered correctly", and it was** — `text3d("AB", size=10,
+anchor=CENTER)` leaves the letters **5.354mm above the origin** on 10mm text, and no argument
+would move them. Two findings, in the order they came:
+
+### What was actually missing
+
+Reading `text.scad` rather than reasoning about it:
+
+```scad
+    atype = default(atype, center?"ycenter":"baseline");
+    anchor = default(anchor, center?CENTER:LEFT);
+    va = anchor.y<0? "bottom" : anchor.y>0? "top" : atype=="baseline"? "baseline" : "center";
+```
+
+So the 5.354mm is BOSL2's behaviour: with `atype="baseline"` a zero Y anchor means *sit on the
+baseline*. BOSL2 then gives two ways to ask for the other thing — `atype="ycenter"` and
+`center=true` — and **this port had neither**, so centred text was unaskable. The fix is the
+option, not a change of default:
+
+| Call | ink centre |
+|---|---|
+| `text3d("AB", size=10, height=3)` | [10.042, 5.354, 1.5] *(unchanged)* |
+| `anchor=CENTER` | [-0.285, 5.354, 0.0] *(unchanged — BOSL2's answer)* |
+| **`center=True`** | **[-0.285, 0.001, 0.0]** |
+| `atype=YCENTER` alone | y centred, x still at the origin — the useful half for a line of text |
+
+The 0.285mm in x is not an error: `halign="center"` centres the **advance** box, which is what
+OpenSCAD and BOSL2 both mean by centred, and the ink of "AB" is not symmetric within its advances.
+Centring the ink instead would make a line of text shift when its letters changed.
+
+*Every figure in that table is **this machine's font**. CI resolves the same name to a different
+font and inks "AB" at 17.768 x 9.555 rather than 19.722 x 10.764, so the first draft of the tests
+failed on three literals — in a file whose own subject is a measurement, and after T146 had
+recorded exactly this trap. The tests assert relationships now: baseline text sits entirely above
+the origin (its centre is half its own ink height, in all five fonts measured), centred text has
+its ink centred, and the x residual is bounded as a fraction of the ink width (1.0% to 1.9% across
+four fonts) rather than in millimetres. One parametrized test builds the same claims through a
+deliberately substituted font, so the method is guarded and not just the behaviour.*
+
+*Two claims in T146's record were wrong, and both are corrected where they were written. The
+nominal `[size, size, height]` box does not "anchor as though it were 10" — its X and Y are
+zeroed before use, and neither backend attaches a nominal size, so `bounds()` has always been the
+real ink. And "BOSL2 anchors text the same way" was never checked; it does not.*
+
+### And the alignment is an enum now
+
+`halign`/`valign` were `str | None` in **seven** public signatures with their accepted spellings
+written out in prose, so `halign="centre"` aligned left in silence. Four enums, all `StrEnum`, so
+every existing string call keeps working:
+
+| Enum | Values | Was |
+|---|---|---|
+| `HAlign` | left, center, right | `str | None` ×7 |
+| `VAlign` | top, center, baseline, bottom | `str | None` ×7 |
+| `TextAnchorType` | baseline, ycenter | *(new)* |
+| `RectAnchorType` | box, perim | `rect(atype: str = "box")` |
+
+B2-2's "enums replace magic strings" had an **empty `enforced_by`** — a reviewer rule with no
+check — and now has its first checkable clause: a scan refusing a closed-set option annotated as a
+bare string, with its control (one annotation reverted to `str | None` fails it). It is listed as a
+*candidate* rather than an `enforced_by`, because this registry reads naming a test as claiming the
+whole requirement is enforced, and one clause of six is not that.
+
+### Found on the way: a figure quoted without its condition
+
+`square.py` explained `rect(atype=)` with *"a rounded 20x10 rect anchored LEFT centres at y=0 under
+box and y=2 under perim"*. Measured, the perim centre is **`5 - rounding`** — 4.0, 3.0 and 2.0 for
+roundings of 1, 2 and 3 — so the sentence was true only for the rounding of 3 it never named. Both
+the comment and the new enum's docstring carry the rule now.
+
+### Found and not fixed
+
+* **`em=` is still missing** (BOSL2: `size = first_defined([size, u_mul(em,0.72), 10])`, with
+  "Cannot give both size and em"). Same parity gap as `atype` was, and a separate one: it is about
+  what a size *means*, not where the text sits.
+* **The façade's `rect` does not take `atype` at all**, so the box/perim choice is reachable only
+  on `pybosl2.shapes2d.rect`. The enum is in place for whenever that door opens.
+* **Ink-exact centring is not offered.** Centring is typographic — by advance — which is BOSL2's
+  behaviour and almost always what a caller wants. Shifting by the measured ink box instead would
+  need `textmetrics` and would make a line of text move when its letters changed.

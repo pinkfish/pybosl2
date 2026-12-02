@@ -36,7 +36,7 @@ from pybosl2._native import native
 from pybosl2.bounds import Bounds3D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
-from pybosl2.enums import EdgeMode
+from pybosl2.enums import EdgeMode, HAlign, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2NotImplementedError, Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.groups import resolve_center_anchor
 from pybosl2.path2d import Path2D
@@ -5765,14 +5765,16 @@ def text3d(
     height: float = 1,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
     script: str = "latin",
     *,
-    anchor: "Anchor | Sequence[float]" = (-1, 0, -1),
+    atype: "TextAnchorType | str | None" = None,
+    center: bool = False,
+    anchor: "Anchor | Sequence[float] | None" = None,
     spin: float = 0,
     orient: "Anchor | Sequence[float]" = TOP,
     fn: int | None = None,
@@ -5807,8 +5809,15 @@ def text3d(
         direction: Text direction: ``"ltr"``, ``"rtl"``, ``"ttb"``, ``"btt"``.
         language: Language the text is in (default ``"en"``).
         script: Script the text is in (default ``"latin"``).
+        atype: What a y-centred anchor means (BOSL2 ``atype=``) --
+            :attr:`~pybosl2.enums.TextAnchorType.BASELINE` sits the letters on the origin,
+            :attr:`~pybosl2.enums.TextAnchorType.YCENTER` makes them straddle it. Omitted, it
+            follows *center*.
+        center: Centre the text on the origin -- ``anchor=CENTER`` and ``atype=YCENTER`` together,
+            which is BOSL2's ``center=true`` (T152).
         anchor: Anchor point in the anchor language (default the baseline-left corner,
-            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not
+            ``(-1, 0, -1)``, or the centre when *center* is set). Its X and Y components choose
+            *halign*/*valign* when those are not
             given, which is where the typographic half of the placement lives.
         spin: Z-axis rotation in degrees, applied after anchoring.
         orient: Direction to rotate the top towards (default UP).
@@ -5841,7 +5850,13 @@ def text3d(
     from pybosl2._helpers import text_placement
     from pybosl2.sdf.shapes2d import text2d
 
-    vector, horizontal, vertical = text_placement(anchor, halign, valign)
+    # BOSL2's own two defaults, derived here exactly as the CSG constructor derives them -- the
+    # rule is shared through `text_placement`, the two `default()`s are two lines (SPEC PAR-4).
+    if atype is None:
+        atype = TextAnchorType.YCENTER if center else TextAnchorType.BASELINE
+    if anchor is None:
+        anchor = CENTER if center else (-1, 0, -1)
+    vector, horizontal, vertical = text_placement(anchor, halign, valign, atype)
     flat = text2d(
         text,
         size=size,

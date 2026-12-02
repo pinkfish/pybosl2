@@ -214,6 +214,10 @@ _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "PartitionCutType": ("pybosl2.enums", "PartitionCutType"),
     "VNFStyle": ("pybosl2.enums", "VNFStyle"),
     "EdgeMode": ("pybosl2.enums", "EdgeMode"),
+    "HAlign": ("pybosl2.enums", "HAlign"),
+    "RectAnchorType": ("pybosl2.enums", "RectAnchorType"),
+    "VAlign": ("pybosl2.enums", "VAlign"),
+    "TextAnchorType": ("pybosl2.enums", "TextAnchorType"),
     "Measure": ("pybosl2.enums", "Measure"),
     "StaggerMode": ("pybosl2.enums", "StaggerMode"),
     # offset-sweep end treatments (S-21): a rim treatment is one value, so the values are exported

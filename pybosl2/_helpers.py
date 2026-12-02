@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 
 import numpy as np
 
+from pybosl2.enums import HAlign, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.vectors import is_vector
 
@@ -1170,11 +1171,80 @@ def sign(value: float) -> int:
     return (value > 0) - (value < 0)
 
 
+def norm_halign(halign: "HAlign | str") -> HAlign:
+    """Return *halign* as a :class:`~pybosl2.enums.HAlign`, refusing an unknown spelling.
+
+    Args:
+        halign: the alignment, as the enum or one of its string spellings.
+
+    Returns:
+        The enum member.
+
+    Raises:
+        Bosl2ValueError: If *halign* is not one of them.
+
+    """
+    try:
+        return HAlign(str(halign).lower())
+    except ValueError:
+        raise Bosl2ValueError(
+            f"halign={halign!r} is not a horizontal alignment; use one of "
+            f"{[m.value for m in HAlign]} or the HAlign enum."
+        ) from None
+
+
+def norm_valign(valign: "VAlign | str") -> VAlign:
+    """Return *valign* as a :class:`~pybosl2.enums.VAlign`, refusing an unknown spelling.
+
+    Args:
+        valign: the alignment, as the enum or one of its string spellings.
+
+    Returns:
+        The enum member.
+
+    Raises:
+        Bosl2ValueError: If *valign* is not one of them.
+
+    """
+    try:
+        return VAlign(str(valign).lower())
+    except ValueError:
+        raise Bosl2ValueError(
+            f"valign={valign!r} is not a vertical alignment; use one of "
+            f"{[m.value for m in VAlign]} or the VAlign enum. ``baseline`` is the typographic "
+            f"origin; ``center`` centres the em box."
+        ) from None
+
+
+def norm_text_anchor_type(atype: "TextAnchorType | str") -> TextAnchorType:
+    """Return *atype* as a :class:`~pybosl2.enums.TextAnchorType`, refusing anything else.
+
+    Args:
+        atype: what a y-centred anchor means, as the enum or its string spelling.
+
+    Returns:
+        The enum member.
+
+    Raises:
+        Bosl2ValueError: If *atype* is neither.
+
+    """
+    try:
+        return TextAnchorType(str(atype).lower())
+    except ValueError:
+        raise Bosl2ValueError(
+            f"atype={atype!r} is not a text anchor type; use {[m.value for m in TextAnchorType]} "
+            f"or the TextAnchorType enum. ``baseline`` makes a zero Y anchor sit on the baseline, "
+            f"``ycenter`` makes it centre the text."
+        ) from None
+
+
 def text_placement(
     anchor: "Anchor | Sequence[float] | str",
-    halign: str | None,
-    valign: str | None,
-) -> tuple[list[float], str, str]:
+    halign: "HAlign | str | None",
+    valign: "VAlign | str | None",
+    atype: "TextAnchorType | str" = TextAnchorType.BASELINE,
+) -> tuple[list[float], HAlign, VAlign]:
     """Return the anchor vector and the typographic alignment for 3-D text, on either backend.
 
     `text3d` is built twice, once per backend (SPEC PAR-1, B-10), and the half of its placement
@@ -1196,6 +1266,9 @@ def text_placement(
             string form.
         halign: The caller's horizontal alignment, or None to derive it from *anchor*.
         valign: The caller's vertical alignment, or None to derive it from *anchor*.
+        atype: What a y-centred anchor means -- :attr:`~pybosl2.enums.TextAnchorType.BASELINE`
+            (BOSL2's default: the letters sit on the origin) or
+            :attr:`~pybosl2.enums.TextAnchorType.YCENTER` (they straddle it).
 
     Returns:
         ``(anchor vector, halign, valign)``.
@@ -1211,8 +1284,21 @@ def text_placement(
         vector = [float(v) for v in anchor.vector]
     else:
         vector = [float(v) for v in anchor]
-    horizontal = halign if halign is not None else ("left" if vector[0] < 0 else "right" if vector[0] > 0 else "center")
-    vertical = valign if valign is not None else ("bottom" if vector[1] < 0 else "top" if vector[1] > 0 else "baseline")
+    horizontal = (
+        norm_halign(halign)
+        if halign is not None
+        else (HAlign.LEFT if vector[0] < 0 else HAlign.RIGHT if vector[0] > 0 else HAlign.CENTER)
+    )
+    # A zero Y anchor is the one case `atype` decides, and it is why `anchor=CENTER` alone does not
+    # centre text: BOSL2 defaults `atype` to "baseline", so the letters sit on the origin rather
+    # than straddle it. `TextAnchorType.YCENTER` -- what `text3d(center=True)` selects -- makes it
+    # mean the em box's middle (T152, SPEC B2-1).
+    middle = VAlign.BASELINE if norm_text_anchor_type(atype) is TextAnchorType.BASELINE else VAlign.CENTER
+    vertical = (
+        norm_valign(valign)
+        if valign is not None
+        else (VAlign.BOTTOM if vector[1] < 0 else VAlign.TOP if vector[1] > 0 else middle)
+    )
     return vector, horizontal, vertical
 
 

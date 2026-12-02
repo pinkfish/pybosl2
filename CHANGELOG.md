@@ -134,6 +134,20 @@ upgrading a model that uses one.
 
 ### New features
 
+- **Text can be centred.** `text3d("AB", size=10, anchor=CENTER)` left the letters 5.354mm above
+  the origin and nothing would move them -- BOSL2's own behaviour (its `atype` defaults to
+  `"baseline"`, so a zero Y anchor means *sit on the baseline*), but BOSL2's two ways to ask for
+  the other thing were missing here. `text3d(..., center=True)` now centres the text, and
+  `atype=TextAnchorType.YCENTER` is the half of it that centres vertically while leaving the line
+  starting at the origin. Every existing call keeps the placement it had. The residual 0.285mm in
+  x is `halign="center"` centring the *advance* box, which is what OpenSCAD and BOSL2 both mean by
+  centred.
+
+- **The text alignment is an enum.** `halign` and `valign` were plain strings in seven public
+  signatures, so `halign="centre"` aligned left in silence; `rect(atype=)` was a string too. There
+  are now `HAlign`, `VAlign`, `TextAnchorType` and `RectAnchorType`, exported from `pybosl2`. They
+  are `StrEnum`s, so `halign="center"` still works -- but a misspelling is refused by name.
+
 - **A flat part, a `Path2D` and a `Region` can all be saved now.** `SpurGear2d(mod=5, teeth=30,
   shaft_diam=10).export("gear.svg")` writes the gear's outline *and its bore* as a 2-D drawing,
   and `path.export(...)` / `region.export(...)` are the same call on the geometry types. The file

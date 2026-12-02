@@ -121,6 +121,65 @@ class EdgeMode(StrEnum):
     CHAMFER = "chamfer"
 
 
+class HAlign(StrEnum):
+    """Horizontal alignment of text against its origin (OpenSCAD ``halign``).
+
+    A ``StrEnum``, so ``halign="center"`` still works and ``halign=HAlign.CENTER`` is what the
+    signature asks for: enums replace magic strings (SPEC B2-2), and a misspelling is refused by
+    name instead of silently aligning left.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+
+class VAlign(StrEnum):
+    """Vertical alignment of text against its origin (OpenSCAD ``valign``).
+
+    ``BASELINE`` is the typographic origin -- the line the letters sit on, with descenders below
+    it -- and is what text defaults to. ``CENTER`` centres the em box, which is what a caller
+    asking for centred text means.
+    """
+
+    TOP = "top"
+    CENTER = "center"
+    BASELINE = "baseline"
+    BOTTOM = "bottom"
+
+
+class TextAnchorType(StrEnum):
+    """What a y-centred anchor means for 3-D text (BOSL2 ``text3d(atype=)``).
+
+    BOSL2's own switch, and the reason `anchor=CENTER` alone does not centre text vertically:
+    with ``BASELINE`` (the default, matching BOSL2) a zero Y anchor means *sit on the baseline*,
+    so the letters stand above the origin. ``YCENTER`` makes it mean what it looks like.
+    `text3d(center=True)` selects it, as BOSL2's `center=true` does.
+
+    Distinct from the attachment ``AnchorType`` (hull/box/intersect), which answers a different
+    question under the same BOSL2 parameter name.
+    """
+
+    BASELINE = "baseline"
+    YCENTER = "ycenter"
+
+
+class RectAnchorType(StrEnum):
+    """What a rounded or chamfered rectangle anchors to (BOSL2 ``rect(atype=)``).
+
+    ``BOX`` is the bounding box, ``PERIM`` the rounded perimeter itself, and the two genuinely
+    differ: a 20x10 rect anchored LEFT centres at y=0 under ``BOX``, and under ``PERIM`` at
+    ``5 - rounding`` -- 4.0, 3.0 and 2.0 for roundings of 1, 2 and 3, measured -- because the
+    anchor lands where the rounded edge is tangent rather than on the box face (T116).
+
+    A third meaning of BOSL2's ``atype`` parameter name, alongside :class:`TextAnchorType` and the
+    attachment type, which is why each of the three is its own enum.
+    """
+
+    BOX = "box"
+    PERIM = "perim"
+
+
 class SamplingType(StrEnum):
     """Resampling strategy for :func:`skin` and related functions."""
 

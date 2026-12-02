@@ -19,7 +19,7 @@ from pybosl2._backend import Shape, current_backend
 from pybosl2._edges_lang import resolve_anchor
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_res as _resolve_res
-from pybosl2.enums import EdgeTreatmentKind
+from pybosl2.enums import EdgeTreatmentKind, HAlign, VAlign
 from pybosl2.exceptions import UnsupportedByBackendError
 from pybosl2.groups import EdgeTreatment, Placement, resolve_edge_treatment, resolve_placement_2d
 
@@ -507,8 +507,8 @@ def text(
     *,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
