@@ -59,13 +59,10 @@ FLAT_PARTS: dict[str, Callable[[], Any]] = {
     "TorxMask2d": lambda: TorxMask2d(size=30),
 }
 
-#: ``svgelements`` resolves one millimetre to this many px. It is 96/25.4 = 3.779527559 rounded to
-#: seven digits, and the difference is why a round trip through it lands at 5e-7 relative rather
-#: than exactly -- see `test_the_drawing_is_in_millimetres`, which measures the constant instead of
-#: trusting this comment.
-PX_PER_MM = 3.7795296
-
-#: What the writer's ``%.10g`` coordinates cost, measured over all three parts: 5e-9 mm.
+#: What the writer's ``%.10g`` coordinates cost, measured over all three parts: 5e-9 mm. It is the
+#: whole difference between what goes out and what comes back: the reader answered in viewport px
+#: when this file was written, so the comparisons below undid a scale and a translation taken from
+#: the drawing's own viewBox, and T148 removed the need along with the convention.
 FORMATTING_LOSS = 1e-7
 
 
@@ -77,17 +74,8 @@ def _viewbox(text: str) -> list[float]:
 
 
 def _read_back(file: pathlib.Path) -> list[np.ndarray]:
-    """The rings of a drawing this library wrote, mapped back to the millimetres it was given.
-
-    The reader hands back VIEWPORT coordinates: the viewBox origin moved to the corner and one
-    millimetre scaled to `PX_PER_MM` px. Both halves are undone here rather than hidden in a
-    tolerance, so what the comparison asserts is the geometry and not the convention.
-    """
-    viewbox = _viewbox(file.read_text())
-    return [
-        np.column_stack([ring[:, 0] / PX_PER_MM + viewbox[0], ring[:, 1] / PX_PER_MM - viewbox[1]])
-        for ring in (np.asarray(r) for r in svg_outlines(str(file)))
-    ]
+    """The rings of a drawing this library wrote, in the millimetres it was given."""
+    return [np.asarray(ring) for ring in svg_outlines(str(file))]
 
 
 # -- the delegating surface ---------------------------------------------------------------------
@@ -172,9 +160,9 @@ def test_the_drawing_is_in_millimetres(tmp_path: pathlib.Path) -> None:
     """A laser cutter reads a drawing's size from its root, so the root carries the unit.
 
     ``width="72.9mm"`` with a viewBox of the same number of user units is what makes one user unit
-    one millimetre -- the convention OpenSCAD's own SVG export uses. The reader's px scaling is
-    measured here rather than assumed, because `PX_PER_MM` is a comment and this is the control
-    on it.
+    one millimetre -- the convention OpenSCAD's own SVG export uses. Reading the file back measures
+    the other half of it: the drawing comes back the size it was modelled, which it did not until
+    T148 taught the reader to undo the root's transform.
     """
     part = SpurGear2d(mod=5, teeth=12)
     text = pathlib.Path(part.export(tmp_path / "gear.svg")).read_text()
@@ -182,9 +170,7 @@ def test_the_drawing_is_in_millimetres(tmp_path: pathlib.Path) -> None:
     assert declared == pytest.approx(part.bounds().width, abs=1e-6), "the file names the wrong size"
     assert _viewbox(text)[2] == pytest.approx(declared, abs=1e-9), "1 user unit is not 1 mm"
     raw = np.asarray(max(svg_outlines(str(tmp_path / "gear.svg")), key=len))
-    scale = (raw[:, 0].max() - raw[:, 0].min()) / declared
-    assert scale == pytest.approx(PX_PER_MM, rel=1e-7), f"svgelements reads {scale} px per mm"
-    assert scale == pytest.approx(96 / 25.4, rel=1e-5), "px per mm is 96 dpi, to svgelements' digits"
+    assert raw[:, 0].max() - raw[:, 0].min() == pytest.approx(declared, abs=1e-6), "read back at another scale"
 
 
 def test_a_hole_is_one_element_and_the_even_odd_rule(tmp_path: pathlib.Path) -> None:
@@ -309,17 +295,17 @@ _AWAY = "M 5,-2 L 25,-2 L 25,-12 L 5,-12 Z"
 
 
 @pytest.mark.parametrize(
-    ("name", "attributes", "drawing", "kept"),
+    ("name", "attributes", "drawing"),
     [
-        ("at the origin, no unit", 'width="20" height="10" viewBox="0 0 20 10"', _AT_ORIGIN, 200.0),
-        ("box away from the origin", 'width="20" height="10" viewBox="5 -12 20 10"', _AWAY, 200.0),
-        ("millimetres", 'width="20mm" height="10mm" viewBox="0 0 20 10"', _AT_ORIGIN, 200.0 * PX_PER_MM**2),
-        ("millimetres, box away", 'width="20mm" height="10mm" viewBox="5 -12 20 10"', _AWAY, 200.0 * PX_PER_MM**2),
-        ("a size and no box", 'width="20mm" height="10mm"', _AWAY, 200.0),
+        ("at the origin, no unit", 'width="20" height="10" viewBox="0 0 20 10"', _AT_ORIGIN),
+        ("box away from the origin", 'width="20" height="10" viewBox="5 -12 20 10"', _AWAY),
+        ("millimetres", 'width="20mm" height="10mm" viewBox="0 0 20 10"', _AT_ORIGIN),
+        ("millimetres, box away", 'width="20mm" height="10mm" viewBox="5 -12 20 10"', _AWAY),
+        ("a size and no box", 'width="20mm" height="10mm"', _AWAY),
     ],
 )
 def test_the_viewport_is_what_clips_not_the_viewbox_numbers(
-    name: str, attributes: str, drawing: str, kept: float, tmp_path: pathlib.Path
+    name: str, attributes: str, drawing: str, tmp_path: pathlib.Path
 ) -> None:
     """The reader clipped to the viewBox numbers while the rings arrive in viewport coordinates.
 
@@ -332,13 +318,18 @@ def test_the_viewport_is_what_clips_not_the_viewbox_numbers(
 
     The last row is the one piece of the old behaviour that is deliberately kept: a file with a
     size and no viewBox is not clipped at all, which is what `clip_to_viewbox` promises.
+
+    Every row keeps its whole 200 square units of drawing, in the units the file is written in.
+    The two millimetre rows read **2857** square px here until T148, which is the same drawing
+    seen through the root transform -- 200 x 3.7795296 squared -- and the figure this table
+    carried before the reader undid it.
     """
     file = tmp_path / "viewbox.svg"
     file.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" {attributes}><path d="{drawing}" fill="#000"/></svg>')
     clipped = Region.from_svg(str(file), clip_to_viewbox=True)
     unclipped = Region.from_svg(str(file), clip_to_viewbox=False)
     assert len(clipped) == 1, f"{name}: the drawing was clipped away"
-    assert clipped.to_shapely().area == pytest.approx(kept, rel=1e-6), name
+    assert clipped.to_shapely().area == pytest.approx(200.0, rel=1e-6), name
     assert clipped.to_shapely().area == pytest.approx(unclipped.to_shapely().area, rel=1e-9), (
         f"{name}: clipping a drawing that is inside its own viewport must be a no-op"
     )

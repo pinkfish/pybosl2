@@ -16,6 +16,39 @@ upgrading a model that uses one.
 
 ### Output changes
 
+- **The SDF backend refuses a resolution that cannot carry the shape, instead of meshing it to
+  nothing.** `res` is samples per millimetre — `frep()` hands it to libfive as
+  `min_feature = 1/res`, so **higher is finer** and the default `res=10` resolves features down to
+  0.1mm. A shape thinner than two of those cells was not meshed coarsely, it was *lost*: a 0.05mm
+  cube at the default came back empty, and an empty viewport or an empty STL is indistinguishable
+  from a modelling mistake. It now raises, naming the measurements, the cell size and the
+  resolution that would work (`res=40`, for that cube). `res` is also validated where it is
+  accepted: `res=0` built a shape and handed libfive `1/0`, and `res=-4`, `res=nan` and `res="10"`
+  all built shapes too. And a field that meshes to nothing — `plate - plate`, or features below
+  the grid — says so at the readback rather than exporting an empty file. If you were passing
+  `res` as a *pitch* (`res=0.1` reading as 0.1mm, which PythonSCAD's own `frep` example invites),
+  the refusal now says which way round it is. Nothing changes for a shape the resolution already
+  carried, and the CSG backend is untouched (SPEC E-8, R-8).
+
+- **And a hole or a lug below the grid is refused too, which measuring the result cannot reveal.**
+  A 0.04mm cutter taken out of a 50mm plate leaves a 50mm plate: the extent check passes, the mesh
+  is not empty, and the hole is simply missing. The booleans now record the smallest operand they
+  were handed, and meshing refuses on it -- naming the cutter or the union term, its size, and the
+  `res` that would carry it. It survives `rotate`/`translate`/`mirror`, composes through nested
+  booleans, and **scales**: `(plate - tiny).scale(100)` is a 4mm hole and meshes, because `res` is
+  fixed at construction and the final shape is what gets sampled.
+
+- **An imported SVG now measures what its file says.** `svgelements` applies the viewBox →
+  viewport transform before handing back a point, so a drawing that declares a physical size came
+  back scaled: an Inkscape A4 page of `width="210mm" viewBox="0 0 210 297"` read **718 × 1047** for
+  190 × 277 of drawing, a 2-unit stroke 16 long measured **7.56 × 60.47**, and the same circle at
+  `fs=2` sampled **97** points against **29** in an identical file with no declared size — so the
+  resolution arguments meant different things in different files. All three are fixed together,
+  because they are the same transform. A file whose root declares no size and whose viewBox starts
+  at the origin has an identity transform and is **unchanged**, which covers every drawing this
+  library was already reading correctly. If you were correcting for the old scaling by hand, drop
+  the correction.
+
 - **`Region.from_svg()` clipped away most or all of any drawing with a real page size.** The
   viewBox clip was built from the attribute's own numbers while the outlines arrive in viewport
   coordinates, so the two only agreed for a file whose box starts at the origin and declares no
@@ -377,10 +410,10 @@ upgrading a model that uses one.
 
 ### Documentation
 
-- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which is true only of a unitless
-  file.** A file that declares `width="210mm"` comes back scaled by 96/25.4 with the viewBox
-  origin moved to the corner, measured; the docstring now says that, with the factor, instead of
-  promising something the reader does not do. The scaling itself is unchanged and is its own task.
+- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which was true only of a unitless
+  file.** A file declaring `width="210mm"` came back scaled by 96/25.4 with the viewBox origin
+  moved to the corner. Rather than document the discrepancy, the reader now undoes it (see "Output
+  changes"), so the sentence that had been aspirational since T15 is what the code does.
 
 - **`path_text()`'s "no textmetrics" refusal sent the caller to a parameter that refuses them.**
   With neither `lettersize=` nor `textmetrics=True` it raised *"this build has no textmetrics, so

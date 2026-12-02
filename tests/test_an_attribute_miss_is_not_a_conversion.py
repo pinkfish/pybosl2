@@ -270,8 +270,14 @@ def test_the_probes_can_fail(monkeypatch: pytest.MonkeyPatch) -> None:
     from pybosl2.sdf.shapes2d import SdfShape2D
 
     def the_old_fallback(self: Any, name: str) -> Any:
-        # verbatim, from before T137
-        return getattr(self.extrude(0.01).mesh(), name)
+        # The line from before T137, with one number changed and the reason worth recording: it
+        # extruded 0.01mm, and T149's resolution guard now refuses that outright -- 0.01mm is
+        # below two cells of the default grid, so the old fallback cannot mesh anything at all
+        # any more and none of the three symptoms below can be reached through it. The defect is
+        # blocked twice over now. What this control restores is the *pattern* -- answer a miss by
+        # meshing an extrusion -- at a thickness the grid can carry, because that is what the
+        # probes above were written to catch.
+        return getattr(self.extrude(1.0).mesh(), name)
 
     monkeypatch.setattr(SdfShape2D, "__getattr__", the_old_fallback)
 
