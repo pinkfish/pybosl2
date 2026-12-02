@@ -44,7 +44,12 @@ from pybosl2.path3d import Path3D
 from pybosl2.paths import require_path
 from pybosl2.sdf._constants import BOTTOM, CENTER, FRONT, LEFT, TOP
 from pybosl2.sdf._libfive import LVTree, lv
-from pybosl2.sdf._resolution import refuse_bad_res, refuse_lost_part, refuse_resolution_too_coarse
+from pybosl2.sdf._resolution import (
+    find_material,
+    refuse_bad_res,
+    refuse_lost_part,
+    refuse_resolution_too_coarse,
+)
 from pybosl2.sdf.edges import (
     _anchor_offset_box3,
     _anchor_offset_cyl,
@@ -964,11 +969,27 @@ class SdfSolid(Colorable, Anchorable, Distributable):
             handle = self.mesh()
             verts, faces = handle.mesh()
             if not verts and not faces:
+                # The message used to name both causes and ask the caller to tell them apart by
+                # re-meshing. The field can answer it: finding material proves the field is not
+                # empty, so the mesh being empty is the resolution (SPEC E-8). Probing proves
+                # presence only -- see `find_material` -- which is all this branch needs, and the
+                # cost is paid on a path that has already failed (T151).
+                inside = find_material(self._sdf_fn, self.mn, self.mx)
+                cell = 1.0 / float(self.res)
+                if inside is not None:
+                    at = ", ".join(f"{c:g}" for c in inside)
+                    raise Bosl2ValueError(
+                        f"this solid meshed to nothing at res={self.res:g}, and the field is not "
+                        f"empty -- there is material at ({at}). So the resolution is the problem: "
+                        f"it resolves no feature finer than {cell:g}mm, and nothing in this solid "
+                        f"is that thick. Pass a finer res= (SPEC E-8)."
+                    )
                 raise Bosl2ValueError(
-                    f"this solid meshed to nothing at res={self.res:g}, which resolves no feature "
-                    f"finer than {1.0 / float(self.res):g}mm. Either the field is empty -- an "
-                    f"intersection or difference that removed everything -- or its features are "
-                    f"below that size; pass a finer res= to tell the two apart (SPEC E-8)."
+                    f"this solid meshed to nothing at res={self.res:g}, and a probe of its own "
+                    f"field found no material in its bounds, so the field is empty or very nearly "
+                    f"so -- an intersection or a difference that removed everything is the usual "
+                    f"cause. If it should not be empty, its features are finer than the "
+                    f"{cell:g}mm this resolution keeps; pass a finer res= (SPEC E-8)."
                 )
             # polyhedron() winds its faces the opposite way round from the mesh() output; handing
             # them over as-is builds the solid inside out (see VNF.polyhedron()).

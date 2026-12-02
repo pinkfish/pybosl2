@@ -41,7 +41,14 @@ import pytest
 
 from pybosl2 import cuboid, use_backend
 from pybosl2.exceptions import Bosl2ValueError
-from pybosl2.sdf._resolution import MIN_CELLS_ACROSS, min_feature, refuse_bad_res, res_for
+from pybosl2.sdf._libfive import lv
+from pybosl2.sdf._resolution import (
+    MIN_CELLS_ACROSS,
+    find_material,
+    min_feature,
+    refuse_bad_res,
+    res_for,
+)
 from pybosl2.sdf.shapes2d import circle2d as sdf_circle2d
 from pybosl2.sdf.shapes3d import SdfSolid
 from pybosl2.sdf.shapes3d import cuboid as sdf_cuboid
@@ -306,3 +313,64 @@ def test_a_part_nested_three_booleans_deep_still_reaches_the_mesh() -> None:
     assert stack._finest_part == (0.04, "a cutter in this difference")
     with pytest.raises(Bosl2ValueError, match=r"0.04mm across"):
         stack.mesh()
+
+
+# -- and which of the two failures it was (T151) ------------------------------------------------
+
+
+def test_an_empty_mesh_from_a_field_with_material_in_it_blames_the_resolution() -> None:
+    """The readback guard used to name both causes and ask the caller to re-mesh to tell them apart.
+
+    The field answers it. A slab 2.4mm thick inside a 20mm box at `res=5` passes every guard
+    before this one -- its box is 20mm across, nothing was composed from a smaller part -- and
+    still meshes to nothing, because the sampler's cells straddle it. Probing finds material, which
+    **proves** the field is not empty, so the resolution is the problem and the message says so
+    instead of offering two possibilities.
+    """
+    slab = SdfSolid(
+        lambda _x, _y, z: lv.max(z - 1.2, -1.2 - z),
+        [-10.0, -10.0, -10.0],
+        [10.0, 10.0, 10.0],
+        res=5,
+    )
+    with pytest.raises(Bosl2ValueError) as refusal:
+        slab._baked()
+    message = str(refusal.value)
+    assert "the field is not empty" in message
+    assert "there is material at" in message
+    assert "0.2mm" in message, "the cell size at res=5"
+
+
+def test_an_empty_mesh_from_an_empty_field_says_that_instead() -> None:
+    """The other branch, and the one that must not over-claim.
+
+    A probe proves presence, never absence, so finding nothing cannot mean "empty" -- it means
+    these samples missed. The message says the field is empty "or very nearly so", names the usual
+    cause, and still offers the resolution as the alternative. Hedging exactly where the evidence
+    runs out is the point.
+    """
+    plate = sdf_cuboid([20, 20, 4])
+    with pytest.raises(Bosl2ValueError) as refusal:
+        (plate - sdf_cuboid([20, 20, 4]))._baked()
+    message = str(refusal.value)
+    assert "found no material" in message
+    assert "empty or very nearly so" in message
+    assert "removed everything" in message
+
+
+def test_the_probe_proves_presence_and_says_nothing_else() -> None:
+    """`find_material` returns a point that is material, or None that means "these samples missed".
+
+    Asserted directly, because the whole design rests on the asymmetry: the point it returns is
+    evaluated and negative, and a None is not evidence of an empty field. The second case here is
+    a solid the probe genuinely misses -- a 0.02mm slab in a 20mm box -- which is the thing a
+    refusal must never be built on.
+    """
+    ball = sdf_sphere(radius=8)
+    inside = find_material(ball._sdf_fn, ball.mn, ball.mx)
+    assert inside is not None
+    tree = ball._sdf_fn(lv.x(), lv.y(), lv.z())
+    assert float(tree(*inside)) < 0.0, f"the probe returned {inside}, which is not inside the field"
+
+    sliver = SdfSolid(lambda _x, _y, z: lv.max(z - 0.01, -0.01 - z), [-10.0] * 3, [10.0] * 3, res=5)
+    assert find_material(sliver._sdf_fn, sliver.mn, sliver.mx) is None, "the probe cannot see a 0.02mm slab"

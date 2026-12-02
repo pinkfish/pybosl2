@@ -30,6 +30,13 @@ upgrading a model that uses one.
   the refusal now says which way round it is. Nothing changes for a shape the resolution already
   carried, and the CSG backend is untouched (SPEC E-8, R-8).
 
+- **An empty mesh now says which failure it was.** The refusal used to offer two possibilities --
+  an empty field, or features finer than the grid -- and ask you to re-mesh to tell them apart. It
+  probes the field instead: finding material proves the field is not empty, so the message names
+  the resolution as the cause and gives the point where the material is. Where the probe finds
+  nothing it says the field is empty "or very nearly so", because sampling proves presence and
+  never absence.
+
 - **And a hole or a lug below the grid is refused too, which measuring the result cannot reveal.**
   A 0.04mm cutter taken out of a 50mm plate leaves a 50mm plate: the extent check passes, the mesh
   is not empty, and the hole is simply missing. The booleans now record the smallest operand they
