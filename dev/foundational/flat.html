@@ -3867,7 +3867,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 <dt id="pybosl2.flat.circle.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.circle.fs" title="Permalink to this definition">¶</a></dt><dd><p>Arc smoothness overrides (CSG backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value applies.</p>
 </dd>
 <dt id="pybosl2.flat.circle.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.circle.res" title="Permalink to this definition">¶</a></dt><dd><p>SDF backend’s resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value
-applies.</p>
+applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -3913,7 +3914,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 </dd>
 <dt id="pybosl2.flat.ellipse.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.ellipse.fs" title="Permalink to this definition">¶</a></dt><dd><p>Arc smoothness override (CSG backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value applies.</p>
 </dd>
-<dt id="pybosl2.flat.ellipse.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.ellipse.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.</p>
+<dt id="pybosl2.flat.ellipse.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.ellipse.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -3981,7 +3983,8 @@ applies.</p>
 <dt id="pybosl2.flat.regular_ngon.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.regular_ngon.fs" title="Permalink to this definition">¶</a></dt><dd><p>Minimum fragment size for the rounded corners. Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value
 applies.</p>
 </dd>
-<dt id="pybosl2.flat.regular_ngon.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.regular_ngon.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.</p>
+<dt id="pybosl2.flat.regular_ngon.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.regular_ngon.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4032,7 +4035,8 @@ applies.</p>
 <dt id="pybosl2.flat.star.placement"><span class="sig-name descname">placement</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="groups.html#pybosl2.groups.Placement" title="pybosl2.groups.Placement (Python class) — Bases: object">Placement</a> | None</span></span><a class="headerlink" href="#pybosl2.flat.star.placement" title="Permalink to this definition">¶</a></dt><dd><p>Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
 orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</p>
 </dd>
-<dt id="pybosl2.flat.star.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.star.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.</p>
+<dt id="pybosl2.flat.star.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.star.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4076,7 +4080,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 <dt id="pybosl2.flat.trapezoid.placement"><span class="sig-name descname">placement</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="groups.html#pybosl2.groups.Placement" title="pybosl2.groups.Placement (Python class) — Bases: object">Placement</a> | None</span></span><a class="headerlink" href="#pybosl2.flat.trapezoid.placement" title="Permalink to this definition">¶</a></dt><dd><p>Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
 orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</p>
 </dd>
-<dt id="pybosl2.flat.trapezoid.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.trapezoid.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.</p>
+<dt id="pybosl2.flat.trapezoid.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.trapezoid.res" title="Permalink to this definition">¶</a></dt><dd><p>Sampling resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4116,7 +4121,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</p>
 </dd>
 <dt id="pybosl2.flat.polygon.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.polygon.res" title="Permalink to this definition">¶</a></dt><dd><p>SDF backend’s resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value
-applies.</p>
+applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4169,7 +4175,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 <dt id="pybosl2.flat.rect.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.rect.fs" title="Permalink to this definition">¶</a></dt><dd><p>Arc smoothness overrides (CSG backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value applies.</p>
 </dd>
 <dt id="pybosl2.flat.rect.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.rect.res" title="Permalink to this definition">¶</a></dt><dd><p>SDF backend’s resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value
-applies.</p>
+applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4223,7 +4230,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 <dt id="pybosl2.flat.square.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.square.fs" title="Permalink to this definition">¶</a></dt><dd><p>Arc smoothness overrides (CSG backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value applies.</p>
 </dd>
 <dt id="pybosl2.flat.square.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.square.res" title="Permalink to this definition">¶</a></dt><dd><p>SDF backend’s resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value
-applies.</p>
+applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>
@@ -4259,9 +4267,9 @@ glyph outlines come from PythonSCAD’s <cite>text()</cite> either way, which is
 agree here to the last digit (SPEC B-10). An unknown name does not raise: the
 engine substitutes, silently and differently per machine.</p>
 </dd>
-<dt id="pybosl2.flat.text.halign"><span class="sig-name descname">halign</span><span class="p"> : </span><span class="desctype"><span class="desctype">str | None</span></span><a class="headerlink" href="#pybosl2.flat.text.halign" title="Permalink to this definition">¶</a></dt><dd><p>Horizontal alignment.</p>
+<dt id="pybosl2.flat.text.halign"><span class="sig-name descname">halign</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="../parts/enums.html#pybosl2.enums.HAlign" title="pybosl2.enums.HAlign (Python class) — Bases: StrEnum">HAlign</a> | str | None</span></span><a class="headerlink" href="#pybosl2.flat.text.halign" title="Permalink to this definition">¶</a></dt><dd><p>Horizontal alignment.</p>
 </dd>
-<dt id="pybosl2.flat.text.valign"><span class="sig-name descname">valign</span><span class="p"> : </span><span class="desctype"><span class="desctype">str | None</span></span><a class="headerlink" href="#pybosl2.flat.text.valign" title="Permalink to this definition">¶</a></dt><dd><p>Vertical alignment: “top”, “center”, “baseline” or “bottom” (default “baseline”).</p>
+<dt id="pybosl2.flat.text.valign"><span class="sig-name descname">valign</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="../parts/enums.html#pybosl2.enums.VAlign" title="pybosl2.enums.VAlign (Python class) — Bases: StrEnum">VAlign</a> | str | None</span></span><a class="headerlink" href="#pybosl2.flat.text.valign" title="Permalink to this definition">¶</a></dt><dd><p>Vertical alignment: “top”, “center”, “baseline” or “bottom” (default “baseline”).</p>
 </dd>
 <dt id="pybosl2.flat.text.spacing"><span class="sig-name descname">spacing</span><span class="p"> : </span><span class="desctype"><span class="desctype">float</span></span><a class="headerlink" href="#pybosl2.flat.text.spacing" title="Permalink to this definition">¶</a></dt><dd><p>Character spacing factor.</p>
 </dd>
@@ -4288,7 +4296,8 @@ orient raises here: the plane has no third axis to turn a face towards (SPEC E-5
 <dt id="pybosl2.flat.text.fs"><span class="sig-name descname">fs</span><span class="p"> : </span><span class="desctype"><span class="desctype">float | None</span></span><a class="headerlink" href="#pybosl2.flat.text.fs" title="Permalink to this definition">¶</a></dt><dd><p>Arc smoothness overrides. Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(fs=...)</span></code> value applies.</p>
 </dd>
 <dt id="pybosl2.flat.text.res"><span class="sig-name descname">res</span><span class="p"> : </span><span class="desctype"><span class="desctype">int | None</span></span><a class="headerlink" href="#pybosl2.flat.text.res" title="Permalink to this definition">¶</a></dt><dd><p>SDF backend’s resolution (SDF backend only). Omitted, the ambient <code class="docutils literal notranslate"><span class="pre">use_defaults(res=...)</span></code> value
-applies.</p>
+applies.
+Higher is finer – <code class="docutils literal notranslate"><span class="pre">1/res</span></code> mm is the finest feature that survives meshing (SPEC R-8).</p>
 </dd>
 </dl>
 </dd>

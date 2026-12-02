@@ -2302,6 +2302,77 @@
 
 
 
+<div class="viewcode-block" id="HAlign">
+<a class="viewcode-back" href="../../parts/enums.html#pybosl2.enums.HAlign">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">HAlign</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Horizontal alignment of text against its origin (OpenSCAD ``halign``).</span>
+
+<span class="sd">    A ``StrEnum``, so ``halign="center"`` still works and ``halign=HAlign.CENTER`` is what the</span>
+<span class="sd">    signature asks for: enums replace magic strings (SPEC B2-2), and a misspelling is refused by</span>
+<span class="sd">    name instead of silently aligning left.</span>
+<span class="sd">    """</span>
+
+    <span class="n">LEFT</span> <span class="o">=</span> <span class="s2">"left"</span>
+    <span class="n">CENTER</span> <span class="o">=</span> <span class="s2">"center"</span>
+    <span class="n">RIGHT</span> <span class="o">=</span> <span class="s2">"right"</span></div>
+
+
+
+<div class="viewcode-block" id="VAlign">
+<a class="viewcode-back" href="../../parts/enums.html#pybosl2.enums.VAlign">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">VAlign</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Vertical alignment of text against its origin (OpenSCAD ``valign``).</span>
+
+<span class="sd">    ``BASELINE`` is the typographic origin -- the line the letters sit on, with descenders below</span>
+<span class="sd">    it -- and is what text defaults to. ``CENTER`` centres the em box, which is what a caller</span>
+<span class="sd">    asking for centred text means.</span>
+<span class="sd">    """</span>
+
+    <span class="n">TOP</span> <span class="o">=</span> <span class="s2">"top"</span>
+    <span class="n">CENTER</span> <span class="o">=</span> <span class="s2">"center"</span>
+    <span class="n">BASELINE</span> <span class="o">=</span> <span class="s2">"baseline"</span>
+    <span class="n">BOTTOM</span> <span class="o">=</span> <span class="s2">"bottom"</span></div>
+
+
+
+<div class="viewcode-block" id="TextAnchorType">
+<a class="viewcode-back" href="../../parts/enums.html#pybosl2.enums.TextAnchorType">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">TextAnchorType</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What a y-centred anchor means for 3-D text (BOSL2 ``text3d(atype=)``).</span>
+
+<span class="sd">    BOSL2's own switch, and the reason `anchor=CENTER` alone does not centre text vertically:</span>
+<span class="sd">    with ``BASELINE`` (the default, matching BOSL2) a zero Y anchor means *sit on the baseline*,</span>
+<span class="sd">    so the letters stand above the origin. ``YCENTER`` makes it mean what it looks like.</span>
+<span class="sd">    `text3d(center=True)` selects it, as BOSL2's `center=true` does.</span>
+
+<span class="sd">    Distinct from the attachment ``AnchorType`` (hull/box/intersect), which answers a different</span>
+<span class="sd">    question under the same BOSL2 parameter name.</span>
+<span class="sd">    """</span>
+
+    <span class="n">BASELINE</span> <span class="o">=</span> <span class="s2">"baseline"</span>
+    <span class="n">YCENTER</span> <span class="o">=</span> <span class="s2">"ycenter"</span></div>
+
+
+
+<div class="viewcode-block" id="RectAnchorType">
+<a class="viewcode-back" href="../../parts/enums.html#pybosl2.enums.RectAnchorType">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">RectAnchorType</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""What a rounded or chamfered rectangle anchors to (BOSL2 ``rect(atype=)``).</span>
+
+<span class="sd">    ``BOX`` is the bounding box, ``PERIM`` the rounded perimeter itself, and the two genuinely</span>
+<span class="sd">    differ: a 20x10 rect anchored LEFT centres at y=0 under ``BOX``, and under ``PERIM`` at</span>
+<span class="sd">    ``5 - rounding`` -- 4.0, 3.0 and 2.0 for roundings of 1, 2 and 3, measured -- because the</span>
+<span class="sd">    anchor lands where the rounded edge is tangent rather than on the box face (T116).</span>
+
+<span class="sd">    A third meaning of BOSL2's ``atype`` parameter name, alongside :class:`TextAnchorType` and the</span>
+<span class="sd">    attachment type, which is why each of the three is its own enum.</span>
+<span class="sd">    """</span>
+
+    <span class="n">BOX</span> <span class="o">=</span> <span class="s2">"box"</span>
+    <span class="n">PERIM</span> <span class="o">=</span> <span class="s2">"perim"</span></div>
+
+
+
 <div class="viewcode-block" id="SamplingType">
 <a class="viewcode-back" href="../../parts/enums.html#pybosl2.enums.SamplingType">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">SamplingType</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>

@@ -2170,7 +2170,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_anchor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.defaults</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_res</span> <span class="k">as</span> <span class="n">_resolve_res</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatmentKind</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatmentKind</span><span class="p">,</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">VAlign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedByBackendError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatment</span><span class="p">,</span> <span class="n">Placement</span><span class="p">,</span> <span class="n">resolve_edge_treatment</span><span class="p">,</span> <span class="n">resolve_placement_2d</span>
 
@@ -2378,6 +2378,7 @@
 <span class="sd">        fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
 <span class="sd">            applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing a circle.</span>
@@ -2460,6 +2461,7 @@
 <span class="sd">        fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
 <span class="sd">            applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing a square.</span>
@@ -2573,6 +2575,7 @@
 <span class="sd">        fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
 <span class="sd">            applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing a rectangle.</span>
@@ -2647,6 +2650,7 @@
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
 <span class="sd">            applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing a polygon.</span>
@@ -2692,8 +2696,8 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
-    <span class="n">halign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">valign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="n">direction</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"ltr"</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
@@ -2735,6 +2739,7 @@
 <span class="sd">        fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value</span>
 <span class="sd">            applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D flat shape representing text.</span>
@@ -2827,6 +2832,7 @@
 <span class="sd">        fa: Arc smoothness override (CSG backend only). Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
 <span class="sd">        fs: Arc smoothness override (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D shape on whichever backend is active.</span>
@@ -2891,6 +2897,7 @@
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D shape on whichever backend is active.</span>
@@ -2978,6 +2985,7 @@
 <span class="sd">        anchor: the anchor to bring to the origin.</span>
 <span class="sd">        spin: rotation about the origin, after the anchor.</span>
 <span class="sd">        res: sampling resolution.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The 2-D field shape.</span>
@@ -3068,6 +3076,7 @@
 <span class="sd">        fs: Minimum fragment size for the rounded corners. Omitted, the ambient ``use_defaults(fs=...)`` value</span>
 <span class="sd">            applies.</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D shape on whichever backend is active.</span>
@@ -3156,6 +3165,7 @@
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A 2-D shape on whichever backend is active.</span>

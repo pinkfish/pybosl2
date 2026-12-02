@@ -2191,7 +2191,7 @@
     <span class="n">use_backend</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">Anchor</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatmentKind</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatmentKind</span><span class="p">,</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">TextAnchorType</span><span class="p">,</span> <span class="n">VAlign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span><span class="p">,</span> <span class="n">CrossBackendError</span><span class="p">,</span> <span class="n">UnsupportedByBackendError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.groups</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">EdgeSelection</span><span class="p">,</span>
@@ -2448,6 +2448,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -2571,6 +2572,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -2734,6 +2736,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -2932,6 +2935,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3047,6 +3051,7 @@
 <span class="sd">            of those three raises, since the call cannot mean both (SPEC G-3).</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3123,6 +3128,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3216,6 +3222,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3324,6 +3331,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3456,6 +3464,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3597,6 +3606,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3703,6 +3713,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3781,6 +3792,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3888,6 +3900,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -3948,14 +3961,16 @@
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
-    <span class="n">halign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">valign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="n">direction</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"ltr"</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"TextAnchorType | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -3993,8 +4008,16 @@
 <span class="sd">        direction: Text direction: "ltr", "rtl", "ttb", "btt" (default "ltr").</span>
 <span class="sd">        language: Language the text is in (default "en").</span>
 <span class="sd">        script: Script the text is in (default "latin").</span>
+<span class="sd">        atype: What a y-centred anchor means (BOSL2 ``atype=``) --</span>
+<span class="sd">            :attr:`~pybosl2.enums.TextAnchorType.BASELINE` sits the letters on the origin,</span>
+<span class="sd">            :attr:`~pybosl2.enums.TextAnchorType.YCENTER` makes them straddle it. Omitted, it</span>
+<span class="sd">            follows *center*.</span>
+<span class="sd">        center: Centre the text on the origin -- ``anchor=CENTER`` and ``atype=YCENTER``</span>
+<span class="sd">            together, which is BOSL2's ``center=true``. A y-centred anchor on its own leaves the</span>
+<span class="sd">            letters sitting on the baseline, which is the thing this exists to ask for (T152).</span>
 <span class="sd">        anchor: Anchor point in the anchor language (default the baseline-left corner,</span>
-<span class="sd">            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not</span>
+<span class="sd">            ``(-1, 0, -1)``, or the centre when *center* is set). Its X and Y components choose</span>
+<span class="sd">            *halign*/*valign* when those are not</span>
 <span class="sd">            given, which is where the typographic half of the placement lives (SPEC C-10).</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor (default 0).</span>
 <span class="sd">        orient: Direction to rotate the top towards, after spin (default UP).</span>
@@ -4008,6 +4031,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4036,6 +4060,8 @@
                     <span class="s2">"direction"</span><span class="p">:</span> <span class="n">direction</span><span class="p">,</span>
                     <span class="s2">"language"</span><span class="p">:</span> <span class="n">language</span><span class="p">,</span>
                     <span class="s2">"script"</span><span class="p">:</span> <span class="n">script</span><span class="p">,</span>
+                    <span class="s2">"atype"</span><span class="p">:</span> <span class="n">atype</span><span class="p">,</span>
+                    <span class="s2">"center"</span><span class="p">:</span> <span class="n">center</span><span class="p">,</span>
                     <span class="s2">"anchor"</span><span class="p">:</span> <span class="n">anchor</span><span class="p">,</span>
                     <span class="s2">"spin"</span><span class="p">:</span> <span class="n">spin</span><span class="p">,</span>
                     <span class="s2">"orient"</span><span class="p">:</span> <span class="n">orient</span><span class="p">,</span>
@@ -4161,6 +4187,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The letters, built by whichever backend is active: a solid for a 3-D path, a 2-D shape for</span>
@@ -4261,6 +4288,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4389,6 +4417,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4486,6 +4515,7 @@
 <span class="sd">            of those three raises, since the call cannot mean both (SPEC G-3).</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4628,6 +4658,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4809,6 +4840,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>
@@ -4990,6 +5022,7 @@
 <span class="sd">            ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient</span>
 <span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The solid, built by whichever backend is active.</span>

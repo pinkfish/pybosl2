@@ -2178,6 +2178,7 @@
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path3D</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2Shape2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">TextAnchorType</span><span class="p">,</span> <span class="n">VAlign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">text</span> <span class="k">as</span> <span class="n">_text2d</span>
 
@@ -2277,14 +2278,16 @@
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
-    <span class="n">halign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">valign</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spacing</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="n">direction</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"ltr"</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span> <span class="o">=</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">),</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"TextAnchorType | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2306,8 +2309,18 @@
 <span class="sd">        direction: text direction: "ltr", "rtl", "ttb", "btt" (default "ltr")</span>
 <span class="sd">        language:  language the text is in (default "en")</span>
 <span class="sd">        script:    script the text is in (default "latin")</span>
+<span class="sd">        atype:     what a y-centred anchor means (BOSL2 ``atype=``):</span>
+<span class="sd">                   :attr:`~pybosl2.enums.TextAnchorType.BASELINE`, the default, makes it sit the</span>
+<span class="sd">                   letters on the origin, and</span>
+<span class="sd">                   :attr:`~pybosl2.enums.TextAnchorType.YCENTER` makes them straddle it. Omitted,</span>
+<span class="sd">                   it follows *center*, as BOSL2's does.</span>
+<span class="sd">        center:    centre the text on the origin: `anchor=CENTER` **and**</span>
+<span class="sd">                   ``atype=YCENTER`` together, which is BOSL2's ``center=true`` and the way to ask</span>
+<span class="sd">                   for text that is actually centred -- a y-centred anchor alone leaves the</span>
+<span class="sd">                   letters on the baseline (T152)</span>
 <span class="sd">        anchor:    anchor point in the anchor language (default the baseline-left corner,</span>
-<span class="sd">                   ``(-1, 0, -1)``), as every other constructor takes it (SPEC C-10, PLAN O-6b).</span>
+<span class="sd">                   ``(-1, 0, -1)``, or the centre when *center* is set), as every other</span>
+<span class="sd">                   constructor takes it (SPEC C-10, PLAN O-6b).</span>
 <span class="sd">                   *valign* is derived from its Y component when not given, which is where the</span>
 <span class="sd">                   old ``"baseline[...]"`` string carried the typographic half (T39)</span>
 <span class="sd">        spin:      Z-axis rotation in degrees (default 0)</span>
@@ -2330,7 +2343,13 @@
     <span class="c1"># than at the top because `_helpers` imports this package back (PLAN M-5).</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">text_placement</span>
 
-    <span class="n">av</span><span class="p">,</span> <span class="n">ha</span><span class="p">,</span> <span class="n">va</span> <span class="o">=</span> <span class="n">text_placement</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">halign</span><span class="p">,</span> <span class="n">valign</span><span class="p">)</span>
+    <span class="c1"># BOSL2's own two defaults, in its own order: `center` picks the anchor and what a y-centred</span>
+    <span class="c1"># anchor means, and either can still be given explicitly (SPEC B2-1).</span>
+    <span class="k">if</span> <span class="n">atype</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">atype</span> <span class="o">=</span> <span class="n">TextAnchorType</span><span class="o">.</span><span class="n">YCENTER</span> <span class="k">if</span> <span class="n">center</span> <span class="k">else</span> <span class="n">TextAnchorType</span><span class="o">.</span><span class="n">BASELINE</span>
+    <span class="k">if</span> <span class="n">anchor</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">anchor</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span> <span class="k">if</span> <span class="n">center</span> <span class="k">else</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">av</span><span class="p">,</span> <span class="n">ha</span><span class="p">,</span> <span class="n">va</span> <span class="o">=</span> <span class="n">text_placement</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">halign</span><span class="p">,</span> <span class="n">valign</span><span class="p">,</span> <span class="n">atype</span><span class="p">)</span>
     <span class="n">flat</span> <span class="o">=</span> <span class="n">_text2d</span><span class="p">(</span>
         <span class="n">text</span><span class="p">,</span>
         <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
