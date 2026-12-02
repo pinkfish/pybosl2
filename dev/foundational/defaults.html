@@ -589,6 +589,16 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pybosl2.defaults.Resolution.res-type" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Type</span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2499,6 +2509,16 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#pybosl2.defaults.Resolution.res-type" class="md-nav__link">
+    
+    <span class="md-ellipsis">
+      <span>Type</span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2824,7 +2844,15 @@ A field left at <code class="docutils literal notranslate"><span class="pre">Non
 <dl class="py attribute objdesc">
 <dt class="sig sig-object highlight py" id="pybosl2.defaults.Resolution.res">
 <span class="sig-name descname"><span class="pre">res</span></span><span class="p"> <span class="pre">:</span> </span><span class="desctype"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#pybosl2.defaults.Resolution.res" title="Link to this definition">¶</a></dt>
-<dd><p>Sampling resolution for the SDF backend.</p>
+<dd><p><cite>1/res</cite> is the finest
+feature that survives meshing, so <strong>higher is finer</strong> and the default 10 resolves 0.1mm.
+It is a positive number, and unlike <cite>fn</cite> there is no <cite>res=0</cite> opt-out – that is <cite>1/0</cite>
+(SPEC R-8).</p>
+<dl class="field-list simple">
+<dt class="field-odd" id="pybosl2.defaults.Resolution.res-type">Type<span class="colon">:</span><a class="headerlink" href="#pybosl2.defaults.Resolution.res-type" title="Permalink to this headline">¶</a></dt>
+<dd class="field-odd"><p>Sampling resolution for the SDF backend, in samples per millimetre</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>

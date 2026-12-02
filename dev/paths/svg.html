@@ -2780,14 +2780,14 @@ every imported drawing comes out mirrored.</p>
 </dl>
 </dd>
 <dt class="field-even" id="pybosl2.svg.svg_outlines-returns">Returns<span class="colon">:</span><a class="headerlink" href="#pybosl2.svg.svg_outlines-returns" title="Permalink to this headline">¶</a></dt>
-<dd class="field-even"><p>One list of <code class="docutils literal notranslate"><span class="pre">[x,</span> <span class="pre">y]</span></code> points per ring, in the document’s VIEWPORT units – px. Those are
-the SVG’s own user units exactly when the root declares no physical size and its viewBox
-starts at the origin, which is how a traced drawing usually arrives. When the root says
-<code class="docutils literal notranslate"><span class="pre">width=&quot;210mm&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">svgelements</span></code> applies the viewBox -&gt; viewport transform first, so the
-rings come back 96/25.4 = 3.7795x larger than the millimetres the file names, with the
-viewBox origin moved to the corner (measured in T147). Nothing here guesses at a physical
-size: scale the result to whatever the part needs. The renderer’s own importer makes a
-different guess again – px to mm at 72 dpi, a factor of 25.4/72.</p>
+<dd class="field-even"><p>One list of <code class="docutils literal notranslate"><span class="pre">[x,</span> <span class="pre">y]</span></code> points per ring, in the SVG’s own USER UNITS – the numbers written
+in the file, whatever physical size its root declares. An Inkscape page of
+<code class="docutils literal notranslate"><span class="pre">width=&quot;210mm&quot;</span> <span class="pre">viewBox=&quot;0</span> <span class="pre">0</span> <span class="pre">210</span> <span class="pre">297&quot;</span></code> reads 210 across, not the 794 px it is painted at;
+the root’s viewBox -&gt; viewport transform is undone on the way out (T148), so a millimetre
+drawing lands in millimetres and the resolution arguments mean the same thing in every
+file. Nothing here guesses at a physical size beyond that: a file that declares none is
+read as written. The renderer’s own importer makes a different guess again – px to mm at
+72 dpi, a factor of 25.4/72.</p>
 </dd>
 <dt class="field-odd" id="pybosl2.svg.svg_outlines-raises">Raises<span class="colon">:</span><a class="headerlink" href="#pybosl2.svg.svg_outlines-raises" title="Permalink to this headline">¶</a></dt>
 <dd class="field-odd"><p><strong>ImportError</strong> – If <code class="docutils literal notranslate"><span class="pre">svgelements</span></code> is not installed.</p>
@@ -2948,7 +2948,9 @@ if one is declared.</p>
 </dd>
 <dt class="field-even" id="pybosl2.svg.svg_element_groups-returns">Returns<span class="colon">:</span><a class="headerlink" href="#pybosl2.svg.svg_element_groups-returns" title="Permalink to this headline">¶</a></dt>
 <dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">[(colour,</span> <span class="pre">[Path2D,</span> <span class="pre">...]),</span> <span class="pre">...]</span></code> in document (paint) order – one entry per
-filled shape, plus one per stroked shape (a stroke paints over its own fill).</p>
+filled shape, plus one per stroked shape (a stroke paints over its own fill). In the
+document’s own user units, as <a class="reference internal" href="#pybosl2.svg.svg_outlines" title="pybosl2.svg.svg_outlines (Python function) — Return an SVG's outlines as plain [[x, y], ...] point rings."><code class="xref py py-func docutils literal notranslate"><span class="pre">svg_outlines()</span></code></a> describes – including a stroke’s
+width, which arrives scaled by the root transform and comes back through its inverse.</p>
 </dd>
 <dt class="field-odd" id="pybosl2.svg.svg_element_groups-raises">Raises<span class="colon">:</span><a class="headerlink" href="#pybosl2.svg.svg_element_groups-raises" title="Permalink to this headline">¶</a></dt>
 <dd class="field-odd"><p><strong>ImportError</strong> – If <code class="docutils literal notranslate"><span class="pre">svgelements</span></code> is not installed.</p>

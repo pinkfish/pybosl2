@@ -2189,7 +2189,10 @@
 <span class="n">DEFAULT_FA</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
 <span class="c1">#: Default minimum fragment size in the SVG's own user units (``fs``).  Curved segments</span>
 <span class="c1">#: get ``max(3, ceil(segment_length / fs))`` points, which keeps short curves light and</span>
-<span class="c1">#: long curves smooth.</span>
+<span class="c1">#: long curves smooth. User units, and it took T148 to make that true: the lengths being</span>
+<span class="c1">#: measured are in viewport px, so the threshold is scaled into that space rather than the</span>
+<span class="c1">#: lengths out of it -- before which the same circle at ``fs=2`` sampled 97 points in a</span>
+<span class="c1">#: millimetre-sized file and 29 in an identical unitless one.</span>
 <span class="n">DEFAULT_FS</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">2.0</span>
 
 
@@ -2266,14 +2269,14 @@
 <span class="sd">            every imported drawing comes out mirrored.</span>
 
 <span class="sd">    Returns:</span>
-<span class="sd">        One list of ``[x, y]`` points per ring, in the document's VIEWPORT units -- px. Those are</span>
-<span class="sd">        the SVG's own user units exactly when the root declares no physical size and its viewBox</span>
-<span class="sd">        starts at the origin, which is how a traced drawing usually arrives. When the root says</span>
-<span class="sd">        ``width="210mm"``, ``svgelements`` applies the viewBox -&gt; viewport transform first, so the</span>
-<span class="sd">        rings come back 96/25.4 = 3.7795x larger than the millimetres the file names, with the</span>
-<span class="sd">        viewBox origin moved to the corner (measured in T147). Nothing here guesses at a physical</span>
-<span class="sd">        size: scale the result to whatever the part needs. The renderer's own importer makes a</span>
-<span class="sd">        different guess again -- px to mm at 72 dpi, a factor of 25.4/72.</span>
+<span class="sd">        One list of ``[x, y]`` points per ring, in the SVG's own USER UNITS -- the numbers written</span>
+<span class="sd">        in the file, whatever physical size its root declares. An Inkscape page of</span>
+<span class="sd">        ``width="210mm" viewBox="0 0 210 297"`` reads 210 across, not the 794 px it is painted at;</span>
+<span class="sd">        the root's viewBox -&gt; viewport transform is undone on the way out (T148), so a millimetre</span>
+<span class="sd">        drawing lands in millimetres and the resolution arguments mean the same thing in every</span>
+<span class="sd">        file. Nothing here guesses at a physical size beyond that: a file that declares none is</span>
+<span class="sd">        read as written. The renderer's own importer makes a different guess again -- px to mm at</span>
+<span class="sd">        72 dpi, a factor of 25.4/72.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ImportError: If ``svgelements`` is not installed.</span>
@@ -2286,8 +2289,14 @@
 
     <span class="n">_</span> <span class="o">=</span> <span class="n">fa</span>  <span class="c1"># accepted for API parity; bezier curves use *fn*/*fs* only</span>
     <span class="n">sign</span> <span class="o">=</span> <span class="o">-</span><span class="mf">1.0</span> <span class="k">if</span> <span class="n">flip_y</span> <span class="k">else</span> <span class="mf">1.0</span>
+    <span class="n">svg_root</span> <span class="o">=</span> <span class="n">SVG</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+    <span class="n">user_space</span> <span class="o">=</span> <span class="n">_user_space</span><span class="p">(</span><span class="n">svg_root</span><span class="p">)</span>
+    <span class="c1"># `fs` is a length in the document's user units and the points arrive in viewport px, so the</span>
+    <span class="c1"># threshold the sampler compares against is scaled, not the lengths: a 210mm page's curves get</span>
+    <span class="c1"># the fragment count `fs` asks for, rather than 3.78x as many (T148).</span>
+    <span class="n">sample_fs</span> <span class="o">=</span> <span class="n">fs</span> <span class="k">if</span> <span class="n">user_space</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">fs</span> <span class="o">*</span> <span class="n">user_space</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
     <span class="n">rings</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">SVG</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">file</span><span class="p">)</span><span class="o">.</span><span class="n">elements</span><span class="p">():</span>
+    <span class="k">for</span> <span class="n">element</span> <span class="ow">in</span> <span class="n">svg_root</span><span class="o">.</span><span class="n">elements</span><span class="p">():</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">Shape</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="k">for</span> <span class="n">subpath</span> <span class="ow">in</span> <span class="n">Path</span><span class="p">(</span><span class="n">element</span><span class="p">)</span><span class="o">.</span><span class="n">as_subpaths</span><span class="p">():</span>
@@ -2300,7 +2309,7 @@
                     <span class="c1"># polygon()/FFI boundary rejects further downstream.</span>
                     <span class="n">ring</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">segment</span><span class="o">.</span><span class="n">end</span><span class="o">.</span><span class="n">x</span><span class="p">),</span> <span class="n">sign</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">segment</span><span class="o">.</span><span class="n">end</span><span class="o">.</span><span class="n">y</span><span class="p">)])</span>
                     <span class="k">continue</span>
-                <span class="n">count</span> <span class="o">=</span> <span class="n">_curve_point_count</span><span class="p">(</span><span class="n">segment</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
+                <span class="n">count</span> <span class="o">=</span> <span class="n">_curve_point_count</span><span class="p">(</span><span class="n">segment</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">sample_fs</span><span class="p">)</span>
                 <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">count</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
                     <span class="n">point</span> <span class="o">=</span> <span class="n">segment</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="n">i</span> <span class="o">/</span> <span class="n">count</span><span class="p">)</span>
                     <span class="n">ring</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">x</span><span class="p">),</span> <span class="n">sign</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">y</span><span class="p">)])</span>
@@ -2309,6 +2318,8 @@
                 <span class="n">ring</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>
             <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ring</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>
                 <span class="n">rings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">ring</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">user_space</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">rings</span> <span class="o">=</span> <span class="n">_to_user_space</span><span class="p">(</span><span class="n">rings</span><span class="p">,</span> <span class="n">user_space</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sign</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">rings</span></div>
 
 
@@ -2548,6 +2559,68 @@
     <span class="k">return</span> <span class="n">geom</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">mask</span><span class="p">)</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_user_space</span><span class="p">(</span><span class="n">svg_root</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"tuple[Any, float] | None"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the inverse of the root's viewBox -&gt; viewport transform, with its scale.</span>
+
+<span class="sd">    ``svgelements`` applies that transform before it hands back any point, so everything it</span>
+<span class="sd">    returns is in VIEWPORT units -- px. For a drawing that declares a physical size that is not</span>
+<span class="sd">    what the file means: Inkscape's A4 page is ``width="210mm" viewBox="0 0 210 297"``, whose</span>
+<span class="sd">    points arrive 96/25.4 = 3.7795x larger than the millimetres written in it. Undoing the</span>
+<span class="sd">    transform here is what makes the numbers this module returns the document's own user units,</span>
+<span class="sd">    which is what every caller downstream treats them as (T148).</span>
+
+<span class="sd">    The transform is taken from ``svgelements`` rather than derived, because it is the one that</span>
+<span class="sd">    was actually applied: the root's :class:`Viewbox` carries ``preserveAspectRatio``, so</span>
+<span class="sd">    ``preserveAspectRatio="none"`` comes back as a genuinely non-uniform ``scale(7.559, 3.780)``</span>
+<span class="sd">    and a uniform re-derivation would be wrong by the aspect ratio. Measured: the inverse recovers</span>
+<span class="sd">    a file's own path coordinates exactly, to the digit, in all five cases this module is tested</span>
+<span class="sd">    against.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        svg_root: the parsed document.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        ``(inverse_matrix, scale)``, or None when there is nothing to undo -- no viewBox, an</span>
+<span class="sd">        identity transform, or a size that cannot be resolved. *scale* is the forward transform's</span>
+<span class="sd">        length factor (the geometric mean of its two axes, which is what ``svgelements`` itself</span>
+<span class="sd">        scales a stroke width by), for turning a length in user units into one in px.</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">svgelements</span><span class="w"> </span><span class="kn">import</span> <span class="n">Matrix</span><span class="p">,</span> <span class="n">Viewbox</span>
+
+    <span class="n">viewbox</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">svg_root</span><span class="p">,</span> <span class="s2">"viewbox"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">viewbox</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">width</span><span class="p">,</span> <span class="n">height</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">svg_root</span><span class="o">.</span><span class="n">width</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">svg_root</span><span class="o">.</span><span class="n">height</span><span class="p">)</span>
+    <span class="k">except</span> <span class="p">(</span><span class="ne">TypeError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>  <span class="c1"># pragma: no cover - a size svgelements cannot resolve</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">width</span> <span class="o">&lt;=</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">height</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">forward</span> <span class="o">=</span> <span class="n">Matrix</span><span class="p">(</span><span class="n">viewbox</span><span class="o">.</span><span class="n">transform</span><span class="p">(</span><span class="n">Viewbox</span><span class="p">(</span><span class="sa">f</span><span class="s2">"0 0 </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">"</span><span class="p">)))</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="nb">abs</span><span class="p">(</span><span class="n">forward</span><span class="o">.</span><span class="n">a</span> <span class="o">*</span> <span class="n">forward</span><span class="o">.</span><span class="n">d</span> <span class="o">-</span> <span class="n">forward</span><span class="o">.</span><span class="n">b</span> <span class="o">*</span> <span class="n">forward</span><span class="o">.</span><span class="n">c</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">forward</span><span class="o">.</span><span class="n">is_identity</span><span class="p">()</span> <span class="ow">or</span> <span class="n">scale</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="o">~</span><span class="n">forward</span><span class="p">,</span> <span class="n">scale</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_user_space</span><span class="p">(</span><span class="n">rings</span><span class="p">:</span> <span class="s2">"list[list[list[float]]]"</span><span class="p">,</span> <span class="n">inverse</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">sign</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"list[list[list[float]]]"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Map *rings* back through *inverse*, keeping the Y direction the rings already carry.</span>
+
+<span class="sd">    The rings arrive with Y already negated when *sign* is -1, and the matrix works in SVG's own</span>
+<span class="sd">    Y-down space, so each point is flipped back, mapped, and flipped again. Multiplying by ``sign``</span>
+<span class="sd">    twice is what does that: it is +-1.</span>
+<span class="sd">    """</span>
+    <span class="n">mapped</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">ring</span> <span class="ow">in</span> <span class="n">rings</span><span class="p">:</span>
+        <span class="n">points</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">:</span>
+            <span class="n">point</span> <span class="o">=</span> <span class="n">inverse</span><span class="o">.</span><span class="n">point_in_matrix_space</span><span class="p">((</span><span class="n">x</span><span class="p">,</span> <span class="n">sign</span> <span class="o">*</span> <span class="n">y</span><span class="p">))</span>
+            <span class="n">points</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">x</span><span class="p">),</span> <span class="n">sign</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">y</span><span class="p">)])</span>
+        <span class="n">mapped</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">points</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">mapped</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">sign</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">:</span> <span class="n">Any</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Any</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return the clip rectangle in the RINGS' own coordinates, in their Y direction.</span>
 
@@ -2716,7 +2789,9 @@
 
 <span class="sd">    Returns:</span>
 <span class="sd">        ``[(colour, [Path2D, ...]), ...]`` in document (paint) order -- one entry per</span>
-<span class="sd">        filled shape, plus one per stroked shape (a stroke paints over its own fill).</span>
+<span class="sd">        filled shape, plus one per stroked shape (a stroke paints over its own fill). In the</span>
+<span class="sd">        document's own user units, as :func:`svg_outlines` describes -- including a stroke's</span>
+<span class="sd">        width, which arrives scaled by the root transform and comes back through its inverse.</span>
 
 <span class="sd">    Raises:</span>
 <span class="sd">        ImportError: If ``svgelements`` is not installed.</span>
@@ -2739,16 +2814,26 @@
     <span class="c1"># saltire in flag-icons is one stroke run corner to corner, whose square ends stick out</span>
     <span class="c1"># past the flag on every side. Honour it unless the caller asks not to.</span>
     <span class="n">viewport</span> <span class="o">=</span> <span class="n">_viewbox_geometry</span><span class="p">(</span><span class="n">file</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">)</span> <span class="k">if</span> <span class="n">clip_to_viewbox</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="c1"># EVERYTHING ABOVE AND BELOW WORKS IN VIEWPORT PX, AND THE RINGS LEAVE IN USER UNITS. The</span>
+    <span class="c1"># clip rectangle, the clip paths and the stroke buffering are all in the space svgelements</span>
+    <span class="c1"># hands its points back in, so they stay there; each ring is mapped once, on its way out</span>
+    <span class="c1"># (T148). A stroke's width arrives scaled by the same transform, so a buffered stroke maps</span>
+    <span class="c1"># back to the right width -- and under `preserveAspectRatio="none"` the circular buffer maps</span>
+    <span class="c1"># to the ellipse that non-uniform scaling really does make of it.</span>
+    <span class="n">user_space</span> <span class="o">=</span> <span class="n">_user_space</span><span class="p">(</span><span class="n">svg_root</span><span class="p">)</span>
+    <span class="n">sample_fs</span> <span class="o">=</span> <span class="n">fs</span> <span class="k">if</span> <span class="n">user_space</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">fs</span> <span class="o">*</span> <span class="n">user_space</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
 
     <span class="n">groups</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">list</span><span class="p">[</span><span class="n">Path2D</span><span class="p">]]]</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">element</span><span class="p">,</span> <span class="n">clip</span> <span class="ow">in</span> <span class="n">_walk_shapes</span><span class="p">(</span><span class="n">svg_root</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fs</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">element</span><span class="p">,</span> <span class="n">clip</span> <span class="ow">in</span> <span class="n">_walk_shapes</span><span class="p">(</span><span class="n">svg_root</span><span class="p">,</span> <span class="n">svg_root</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">sample_fs</span><span class="p">):</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">Shape</span><span class="p">):</span>
             <span class="k">continue</span>
         <span class="n">mask</span> <span class="o">=</span> <span class="n">clip</span> <span class="k">if</span> <span class="n">viewport</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="n">viewport</span> <span class="k">if</span> <span class="n">clip</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">clip</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">viewport</span><span class="p">))</span>
         <span class="n">fill_color</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">_shape_fill_hex</span><span class="p">(</span><span class="n">element</span><span class="p">)</span>
-        <span class="n">raw_rings</span> <span class="o">=</span> <span class="n">_shape_rings</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
+        <span class="n">raw_rings</span> <span class="o">=</span> <span class="n">_shape_rings</span><span class="p">(</span><span class="n">element</span><span class="p">,</span> <span class="n">sign</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">sample_fs</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">mask</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">raw_rings</span><span class="p">:</span>
             <span class="n">raw_rings</span> <span class="o">=</span> <span class="n">_shapely_to_rings</span><span class="p">(</span><span class="n">_clip_rings</span><span class="p">(</span><span class="n">raw_rings</span><span class="p">,</span> <span class="n">mask</span><span class="p">))</span>
+        <span class="k">if</span> <span class="n">user_space</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">raw_rings</span><span class="p">:</span>
+            <span class="n">raw_rings</span> <span class="o">=</span> <span class="n">_to_user_space</span><span class="p">(</span><span class="n">raw_rings</span><span class="p">,</span> <span class="n">user_space</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sign</span><span class="p">)</span>
         <span class="n">fill_rings</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path2D</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">raw_rings</span><span class="p">]</span>
         <span class="k">if</span> <span class="n">fill_rings</span><span class="p">:</span>
             <span class="n">groups</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">fill_color</span><span class="p">,</span> <span class="n">fill_rings</span><span class="p">))</span>
@@ -2765,7 +2850,7 @@
                         <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">segment</span><span class="p">,</span> <span class="p">(</span><span class="n">Move</span><span class="p">,</span> <span class="n">Line</span><span class="p">)):</span>
                             <span class="n">stroke_ring_pts</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">segment</span><span class="o">.</span><span class="n">end</span><span class="o">.</span><span class="n">x</span><span class="p">),</span> <span class="n">sign</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">segment</span><span class="o">.</span><span class="n">end</span><span class="o">.</span><span class="n">y</span><span class="p">)])</span>
                             <span class="k">continue</span>
-                        <span class="n">count</span> <span class="o">=</span> <span class="n">_curve_point_count</span><span class="p">(</span><span class="n">segment</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
+                        <span class="n">count</span> <span class="o">=</span> <span class="n">_curve_point_count</span><span class="p">(</span><span class="n">segment</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">sample_fs</span><span class="p">)</span>
                         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">count</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
                             <span class="n">point</span> <span class="o">=</span> <span class="n">segment</span><span class="o">.</span><span class="n">point</span><span class="p">(</span><span class="n">i</span> <span class="o">/</span> <span class="n">count</span><span class="p">)</span>
                             <span class="n">stroke_ring_pts</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">x</span><span class="p">),</span> <span class="n">sign</span> <span class="o">*</span> <span class="nb">float</span><span class="p">(</span><span class="n">point</span><span class="o">.</span><span class="n">y</span><span class="p">)])</span>
@@ -2775,11 +2860,12 @@
                         <span class="n">stroke_ring_pts</span><span class="p">,</span> <span class="n">stroke_width</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">_stroke_linecap</span><span class="p">(</span><span class="n">element</span><span class="p">),</span> <span class="n">_stroke_linejoin</span><span class="p">(</span><span class="n">element</span><span class="p">)</span>
                     <span class="p">)</span>
                     <span class="k">if</span> <span class="n">stroke_ring</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="n">stroke_ring</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>
-                        <span class="k">if</span> <span class="n">mask</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-                            <span class="k">for</span> <span class="n">clipped</span> <span class="ow">in</span> <span class="n">_shapely_to_rings</span><span class="p">(</span><span class="n">_clip_rings</span><span class="p">([</span><span class="n">stroke_ring</span><span class="p">],</span> <span class="n">mask</span><span class="p">)):</span>
-                                <span class="n">stroke_rings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Path2D</span><span class="p">(</span><span class="n">clipped</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
-                        <span class="k">else</span><span class="p">:</span>
-                            <span class="n">stroke_rings</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">Path2D</span><span class="p">(</span><span class="n">stroke_ring</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+                        <span class="n">buffered</span> <span class="o">=</span> <span class="p">(</span>
+                            <span class="p">[</span><span class="n">stroke_ring</span><span class="p">]</span> <span class="k">if</span> <span class="n">mask</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">_shapely_to_rings</span><span class="p">(</span><span class="n">_clip_rings</span><span class="p">([</span><span class="n">stroke_ring</span><span class="p">],</span> <span class="n">mask</span><span class="p">))</span>
+                        <span class="p">)</span>
+                        <span class="k">if</span> <span class="n">user_space</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">buffered</span><span class="p">:</span>
+                            <span class="n">buffered</span> <span class="o">=</span> <span class="n">_to_user_space</span><span class="p">(</span><span class="n">buffered</span><span class="p">,</span> <span class="n">user_space</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sign</span><span class="p">)</span>
+                        <span class="n">stroke_rings</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">Path2D</span><span class="p">(</span><span class="n">r</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">buffered</span><span class="p">)</span>
                 <span class="c1"># A stroke paints ON TOP of its own element's fill, so it is its own group.</span>
                 <span class="k">if</span> <span class="n">stroke_rings</span><span class="p">:</span>
                     <span class="n">groups</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">stroke_color</span><span class="p">,</span> <span class="n">stroke_rings</span><span class="p">))</span>

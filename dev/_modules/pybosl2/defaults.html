@@ -2227,7 +2227,10 @@
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="c1">#: Minimum fragment size in millimetres.</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span>
-    <span class="c1">#: Sampling resolution for the SDF backend.</span>
+    <span class="c1">#: Sampling resolution for the SDF backend, in samples per millimetre: `1/res` is the finest</span>
+    <span class="c1">#: feature that survives meshing, so **higher is finer** and the default 10 resolves 0.1mm.</span>
+    <span class="c1">#: It is a positive number, and unlike `fn` there is no `res=0` opt-out -- that is `1/0`</span>
+    <span class="c1">#: (SPEC R-8).</span>
     <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span></div>
 
 
