@@ -410,6 +410,11 @@ upgrading a model that uses one.
 
 ### Documentation
 
+- **Every `res` parameter now says which way round the number goes.** 96 of 97 entries documented
+  it as "sampling resolution" and left the direction to be guessed -- and the engine's own
+  example, `frep(..., res=0.1)`, reads like a pitch. Each entry now adds: *higher is finer --
+  `1/res` mm is the finest feature that survives meshing.* A scanner keeps it that way.
+
 - **`svg_outlines()` said it returns "the SVG's own USER UNITS", which was true only of a unitless
   file.** A file declaring `width="210mm"` came back scaled by 96/25.4 with the viewBox origin
   moved to the corner. Rather than document the discrepancy, the reader now undoes it (see "Output

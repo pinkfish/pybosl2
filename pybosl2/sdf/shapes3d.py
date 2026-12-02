@@ -1742,6 +1742,7 @@ class SdfSolid(Colorable, Anchorable, Distributable):
             directions: How many sample directions the hull is built from; more is smoother and slower.
             res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value
                 applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
         """
         # A `CsgSolid` is not a `PyShape`, so it fell to the point-set branch below and died in
@@ -2417,6 +2418,7 @@ def _cuboid_at_corner(
         edges: Which edges to treat.
         except_edges: Which edges to leave alone.
         res: Sampling resolution.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         spin: Z-axis rotation in degrees.
         orient: Direction to rotate the top towards.
 
@@ -2664,6 +2666,7 @@ def cube(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=FRONT + LEFT + BOTTOM)
     return cuboid(
@@ -2702,6 +2705,7 @@ def octahedron(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     s = size / 2
     sdf_fn = lambda x, y, z: lv.abs(x) + lv.abs(y) + lv.abs(z) - s  # noqa: E731
@@ -2797,6 +2801,7 @@ def rotate_extrude(
         angle: Sweep in degrees (default 360, a full revolution).
         res: libfive meshing resolution passed to frep(). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The revolved solid.
@@ -2871,6 +2876,7 @@ def tapered_polygon_prism(
         scale_top: Cross-section scale at z=height.
         res: libfive meshing resolution passed to frep(). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The tapered prism.
@@ -2954,6 +2960,7 @@ def spiral_sweep(
         center: Centre the coil on the origin, as the meshed sweep does by default.
         res: libfive meshing resolution passed to frep(). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The swept coil.
@@ -3022,6 +3029,7 @@ def convex_polyhedron(points: "Path3D", res: int = 10) -> PyShape:
     Args:
         points: The points to hull. They must describe a convex solid.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     coords = np.asarray(require_path(points, "points", "convex_polyhedron", Path3D), dtype=float)
@@ -3062,6 +3070,7 @@ def wedge(
         orient: Direction to rotate the shape's top towards, applied last.
         res: libfive meshing resolution passed to frep() (default 10). Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=FRONT + LEFT + BOTTOM)
@@ -3112,6 +3121,7 @@ def sphere(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     Examples:
         .. pythonscad-example::
 
@@ -3149,6 +3159,7 @@ def spheroid(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     return sphere(radius=radius, diameter=diameter, anchor=anchor, spin=spin, orient=orient, res=res)
@@ -3193,6 +3204,7 @@ def torus(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     Examples:
         .. pythonscad-example::
 
@@ -3782,6 +3794,7 @@ def cylinder(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     return cyl(
         height=height,
@@ -3961,6 +3974,7 @@ def cyl(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     Examples:
         .. pythonscad-example::
 
@@ -4306,6 +4320,7 @@ def xcyl(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=BOTTOM)
     return _cyl_axis(
@@ -4434,6 +4449,7 @@ def ycyl(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=BOTTOM)
     return _cyl_axis(
@@ -4562,6 +4578,7 @@ def zcyl(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     return cyl(
         height=height,
@@ -4665,6 +4682,7 @@ def tube(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=BOTTOM)
@@ -4771,6 +4789,7 @@ def pie_slice(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     anchor = resolve_center_anchor(center=center, anchor=anchor, centred=CENTER, uncentred=BOTTOM)
@@ -4970,6 +4989,7 @@ def prismoid(
         orient: Direction to rotate the shape's top towards, applied last.
         res: libfive meshing resolution passed to frep() (default 10). Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Raises:
         Bosl2ValueError: if a rounding and a chamfer are both asked for (SPEC G-7).
@@ -5133,6 +5153,7 @@ def rect_tube(
         orient: Direction to rotate the shape's top towards, applied last.
         res: libfive meshing resolution passed to frep() (default 10). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Raises:
         Bosl2ValueError: if the sizes cannot be resolved, or a treatment differs corner to corner.
@@ -5206,6 +5227,7 @@ def interior_fillet(
         spin: Z-axis rotation in degrees, applied after anchoring.
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     rad = _radius(radius=radius, diameter=diameter, dflt=1)
@@ -5261,6 +5283,7 @@ def rounding_edge_mask(
         diameter: Rounding diameter (both ends).
         excess: Extra length added at each end, so the cutter reaches past the solid it trims.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     length = length if length is not None else (height if height is not None else 1)
@@ -5296,6 +5319,7 @@ def polygon_extrude(pts: "Path2D", length: float, res: int = 10) -> PyShape:
         pts: The convex outline to extrude.
         length: Height to extrude to.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     coords = as_points(require_path(pts, "pts", "polygon_extrude", Path2D))
@@ -5364,6 +5388,7 @@ def polygon_prism(
         chamfer_bottom:  bottom-rim chamfer size (default 0)
         res: libfive meshing resolution passed to frep() (default 10). Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     if not (len(paths) >= 1):
@@ -5547,6 +5572,7 @@ def teardrop(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     Examples:
         .. pythonscad-example::
 
@@ -5630,6 +5656,7 @@ def onion(
         orient: Direction to rotate the shape's top towards, applied last.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     rad = _radius(radius=radius, diameter=diameter, dflt=1)
@@ -5686,6 +5713,7 @@ def heightfield(
         maxz:   maximum height to model, taller values are clamped (default 99)
         res: libfive meshing resolution passed to frep() (default 10). Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     if size is None:
@@ -5771,6 +5799,7 @@ def text3d(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution for the field. Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The extruded text as a :class:`PyShape`.
@@ -5875,6 +5904,7 @@ def path_text(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution for the field. Omitted, the ambient ``use_defaults(res=...)``
             value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The letters as a :class:`PyShape` for a 3-D path, or a
@@ -6043,6 +6073,7 @@ def regular_prism(
         spin: Z-axis rotation in degrees, applied after anchoring.
         orient: Direction to rotate the shape's top towards, applied last.
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         radius1: Bottom circumradius, for a tapered prism.
         radius2: Top circumradius, for a tapered prism.
         rounding: End rounding radius, applied to both ends.
@@ -6238,6 +6269,7 @@ def twisted_polygon_prism(
         twist: Total rotation in degrees from the bottom face to the top.
         center: Centre the prism on z=0 rather than standing it on z=0.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The twisted prism.
@@ -6360,6 +6392,7 @@ def swept_profile(profile: "Path2D", transforms: "Sequence[Sequence[Sequence[flo
         profile: The cross-section to sweep, as ``[u, v]`` points.
         transforms: One 4x4 matrix per station, as ``path_sweep_transforms()`` returns them.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The swept solid.
@@ -6425,6 +6458,7 @@ def path_sweep(
         profile: The cross-section to sweep, as ``[u, v]`` points.
         path: The path to sweep it along. A 2-D path is lifted to ``z = 0``.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         twist: Total twist in degrees applied along the sweep.
         closed: Sweep the path as a loop, joining its two ends.
 
@@ -6463,6 +6497,7 @@ def bezier_sweep(
         control_points: Control points of the bezier the profile follows.
         splinesteps: How many segments the bezier is flattened into.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         twist: Total twist in degrees applied along the sweep.
 
     """

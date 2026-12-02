@@ -4,7 +4,7 @@
 # root for the full license text.
 # SPDX-License-Identifier: BSD-2-Clause
 
-"""Every facet parameter says where its default comes from (SPEC G-4, R-4).
+"""Every facet parameter says where its default comes from, and `res` says which way it goes (SPEC G-4, R-4, R-8).
 
 `use_defaults(fn=64)` is how a caller sets curve resolution: once for a block, rather than
 threading four numbers through every call. That only helps someone who knows it exists, and a
@@ -13,6 +13,15 @@ documentation is where the ambient mechanism has to be named.
 
 It was named in 38 of 209 places when this was first measured. The façade had it everywhere
 (T0e did that); nothing else did.
+
+**`res` carries a second obligation and it was unmet in 96 of 97 places** (T150). R-8 requires the
+documentation of `res` to say which way round the number goes, because the number is a density
+whose reciprocal is a length and the engine's own example (`frep(..., res=0.1)`) reads like a
+pitch: a caller who moves it the wrong way gets a coarser mesh and no warning. The clause was
+written in T149 along with the guard that refuses a resolution too coarse to carry a shape, and
+writing a requirement whose subject is documentation obliges the documentation -- 102 `res:`
+entries said only what the parameter was for. The sweep is the same shape as T35's, which is how
+the ambient clause above reached these very entries.
 """
 
 from __future__ import annotations
@@ -70,7 +79,66 @@ def _documented_facets() -> list[tuple[str, str, str, bool]]:
     return out
 
 
+#: What an entry has to contain for a reader to know which way to move `res`. Any one of them
+#: does: the rule is that the direction is stated, not that a sentence is recited.
+DIRECTION_WORDS = ("finer", "1/res", "samples per")
+
+#: `res:` entries whose subject is the resolution itself rather than a control being passed down,
+#: so "higher is finer" is not what their entry is for. Short on purpose -- a long list here would
+#: be the rule being talked out of.
+DIRECTION_EXEMPT = frozenset({"defaults.py::resolve_res", "defaults.py::_merge", "groups.py::resolved"})
+
 FACETS = _documented_facets()
+
+
+def _res_entries() -> list[tuple[str, str, bool]]:
+    """Return ``(file, callable, states_the_direction)`` for every documented `res` parameter."""
+    import re
+
+    out: list[tuple[str, str, bool]] = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if path.name in EXEMPT_FILES:
+            continue
+        relative = path.relative_to(PACKAGE).as_posix()
+        lines = path.read_text().splitlines()
+        for node in ast.walk(ast.parse("\n".join(lines))):
+            if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+                continue
+            if f"{relative}::{node.name}" in DIRECTION_EXEMPT:
+                continue
+            doc = ast.get_docstring(node)
+            if not doc or "res" not in {a.arg for a in node.args.args + node.args.kwonlyargs}:
+                continue
+            match = re.search(r"^\s*res:\s*(.+?)(?=\n\s*\w+:|\Z)", doc, re.S | re.M)
+            if match is None:
+                continue
+            entry = " ".join(match.group(1).split()).lower()
+            out.append((relative, node.name, any(word in entry for word in DIRECTION_WORDS)))
+    return out
+
+
+RES_ENTRIES = _res_entries()
+
+
+def test_the_res_scan_found_the_parameters() -> None:
+    """The control on the check below: a scan matching nothing would pass it vacuously."""
+    assert len(RES_ENTRIES) > 80, f"only {len(RES_ENTRIES)} res entries found; the scan is broken"
+
+
+@pytest.mark.parametrize(("path", "callable_name"), [(f, c) for f, c, _ in RES_ENTRIES], ids=lambda v: str(v))
+def test_every_res_parameter_says_which_way_round_it_goes(path: str, callable_name: str) -> None:
+    """SPEC R-8: `res` is a density, and a reader cannot tell that from "sampling resolution".
+
+    The number's reciprocal is a length -- `1/res` mm is the finest feature libfive will keep --
+    so moving it the wrong way is a mesh that silently loses detail, and the engine's own
+    documented example reads like a pitch. Saying so at the parameter is the only place a caller
+    reliably reads.
+    """
+    stated = {(f, c): ok for f, c, ok in RES_ENTRIES}
+    assert stated[(path, callable_name)], (
+        f"{path}::{callable_name} documents `res` without saying which way round it goes. Add: "
+        f'"Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8)."'
+    )
 
 
 def test_the_scan_found_the_parameters() -> None:

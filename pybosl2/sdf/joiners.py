@@ -115,6 +115,7 @@ def knuckle_hinge(
         spin: Z-axis rotation in degrees after anchor.
         orient: Direction to rotate the top towards, after spin.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     _ = fill
@@ -204,6 +205,7 @@ def rabbit_clip(
         orient: Direction to rotate the top towards, after spin.
         spin: Z-axis rotation in degrees after anchor.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     if type not in ("pin", Gender.MALE, "socket", Gender.FEMALE):

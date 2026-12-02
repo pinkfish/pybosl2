@@ -119,6 +119,7 @@ def set_defaults(
         fa: Minimum fragment angle in degrees.
         fs: Minimum fragment size in millimetres.
         res: Sampling resolution for the SDF backend.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         None.
@@ -151,6 +152,7 @@ def use_defaults(
         fa: Minimum fragment angle in degrees.
         fs: Minimum fragment size in millimetres.
         res: Sampling resolution for the SDF backend.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Yields:
         The :class:`Resolution` in effect inside the block.

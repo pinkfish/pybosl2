@@ -54,6 +54,7 @@ def _revolve_sdf(
         angle:    degrees to revolve (default 360 for full solid of revolution)
         _fn:      facet count for circular sampling (auto if None)
         res:      meshing resolution (default 10)
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     sf = shape2d._sdf_fn
@@ -111,6 +112,7 @@ def _linear_sweep_sdf(
         slices:   ignored -- the field is continuous, so there is nothing to subdivide
                   (accepted so the signature matches the CSG sweep)
         res:      meshing resolution (default 10)
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     _ = slices  # the field is continuous, so there are no slices to choose
@@ -191,6 +193,7 @@ def skin_sdf(
         shapes:  list of PyShape2D cross-sections, bottom to top
         z:       z-coordinates for each cross-section (must be strictly increasing)
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     if not (len(shapes) >= 2):
