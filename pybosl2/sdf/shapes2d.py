@@ -29,7 +29,7 @@ from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2.bounds import Bounds2D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
-from pybosl2.enums import EdgeMode
+from pybosl2.enums import EdgeMode, HAlign, VAlign
 from pybosl2.exceptions import BackendRuntimeMissingError, Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
@@ -1003,6 +1003,7 @@ class SdfShape2D(Colorable, Distributable):
                 (SPEC B-9's tessellation carve-out, C-21).
             res: Sampling resolution; the ambient default applies when omitted. Omitted, the ambient
                 ``use_defaults(res=...)`` value applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
             scale: Refused under its own name. Unlike *convexity* this is not a renderer hint: a
                 scaled extrusion is a different surface, and a distance field's extrusion is a
                 prism. Declared so the refusal names the argument the caller wrote, the way
@@ -1067,6 +1068,7 @@ class SdfShape2D(Colorable, Distributable):
             center: Centre the result on z=0 rather than standing it on the plane.
             res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value
                 applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
         """
         if not (height > 0):
@@ -1126,6 +1128,7 @@ class SdfShape2D(Colorable, Distributable):
         Args:
             angle: degrees to revolve (default 360 for full solid of revolution)
             res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         """
         from pybosl2.sdf.skin import _revolve_sdf
 
@@ -1158,6 +1161,7 @@ class SdfShape2D(Colorable, Distributable):
             fs: accepted and ignored, as *fn*. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
             res: sampling resolution; the ambient default applies when omitted. Omitted, the ambient
                 ``use_defaults(res=...)`` value applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
         Returns:
             The revolved :class:`PyShape`.
@@ -1250,6 +1254,7 @@ class SdfShape2D(Colorable, Distributable):
             slices: ignored -- the field is continuous, so there is nothing to subdivide (accepted so the signature
                 matches the CSG sweep)
             res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
         """
         from pybosl2.sdf.skin import _linear_sweep_sdf
 
@@ -1300,6 +1305,7 @@ def circle2d(radius: float | None = None, diameter: float | None = None, res: in
         radius: Radius of the circle.
         diameter: Diameter, instead of *radius*.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     rad = _radius(radius=radius, diameter=diameter, dflt=1)
     out = PyShape2D(lambda x, y: _lv_hypot(x, y) - rad, [-rad, -rad], [rad, rad], res)
@@ -1374,6 +1380,7 @@ def rect2d(  # type: ignore[no-untyped-def]
         chamfer: Corner chamfer size: one value, or one per corner.
         anchor: Anchor as a direction vector, e.g. ``[-1, 0]`` for the left edge.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     sz = [float(size), float(size)] if isinstance(size, (int, float)) else [float(v) for v in size]
@@ -1436,6 +1443,7 @@ def supershape2d(
         diameter: Diameter, instead of *radius*.
         res: libfive meshing resolution passed to frep(). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     return polygon2d(
@@ -1457,6 +1465,7 @@ def polygon2d(paths: "Path2D | Sequence[Path2D]", res: int = 10) -> PyShape2D:
         paths: one outline as a `Path2D`, or several disjoint ones (SPEC C-7a).
         res: libfive meshing resolution passed to frep(). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The polygon as a 2-D SDF shape.
@@ -1503,6 +1512,7 @@ def region2d(paths: "Path2D | Sequence[Path2D]", res: int = 10) -> PyShape2D:
     Args:
         paths: The outlines making up the region, nested even-odd so inner rings are holes.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     cleaned = as_path_list(paths, "paths", "region2d")
@@ -1551,8 +1561,8 @@ def text2d(
     *,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
@@ -1589,6 +1599,7 @@ def text2d(
         fa: Minimum fragment angle for glyph outlines. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
         fs: Minimum fragment size for glyph outlines. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D SDF shape representing the text outlines.
@@ -1714,6 +1725,7 @@ def stroke2d(
         width: Width of the drawn line.
         closed: Join the last point back to the first before drawing.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     path = cast("Path2D", require_path(path, "path", "stroke2d", Path2D))
@@ -1786,6 +1798,7 @@ def _hull_from_claims(discs: "Sequence[tuple[float, float, float]]", res: int) -
     Args:
         discs: every operand's extreme points, each read as a disc of its claim's radius.
         res: the SDF sampling resolution for the shape this returns.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The hull, as a 2-D SDF shape, carrying *these* discs as its own extreme set so that a hull
@@ -1811,6 +1824,7 @@ def _hull_of_unequal_discs(discs: "Sequence[Sequence[float]]", res: int) -> PySh
     Args:
         discs: the discs, each ``(x, y, radius)``.
         res: the SDF sampling resolution for the shape this returns.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The hull, as a 2-D SDF shape.
@@ -1842,6 +1856,7 @@ def hull2d_discs(discs: list, res: int = 10) -> PyShape2D:  # type: ignore[type-
     Args:
         discs: The discs to hull, each ``(x, y, radius)``.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     ds = [(float(c[0]), float(c[1]), float(c[2])) for c in discs]
@@ -1904,6 +1919,7 @@ def square2d(
         size: Square size, a scalar or ``[width, height]``.
         anchor: Anchor as a direction vector, e.g. ``[-1, 0]`` for the left edge.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     sz = [float(size), float(size)] if isinstance(size, (int, float)) else list(size)
     return rect2d(sz, anchor=anchor, res=res)
@@ -1923,6 +1939,7 @@ def ellipse2d(
         radius: Semi-axes as ``[rx, ry]``, or one value for a circle.
         diameter: Full diameters as ``[dx, dy]``, instead of *radius*.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     if radius is not None:
@@ -1975,6 +1992,7 @@ def regular_ngon2d(
         side:    length of each side
         realign: rotate so a face centre faces +X (default: vertex at +X)
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     import math as _m
@@ -2039,6 +2057,7 @@ def star2d(
         step:    compute inner radius by drawing a line ``step`` tips around
         realign: put edge midpoint on +X instead of tip (default False)
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     import math as _m
@@ -2086,6 +2105,7 @@ def trapezoid2d(
         angle:  if given in place of height/width1/width2, the missing value is derived
         shift: X-axis shift of the back (default 0)
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     import math as _m
@@ -2177,6 +2197,7 @@ def keyhole_outline(
         diameter1:  diameter form of *radius1*
         diameter2:  diameter form of *radius2*
         res: point density (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The outline points, counter-clockwise, without a repeated closing point.
@@ -2256,6 +2277,7 @@ def keyhole2d(
         diameter1:  diameter form of *radius1*
         diameter2:  diameter form of *radius2*
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     """
     pts = keyhole_outline(

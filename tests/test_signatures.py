@@ -719,3 +719,56 @@ def test_the_strokes_take_the_path_they_stroke() -> None:
             assert "PathLike" in str(annotation), (
                 f"{module.__name__}.{name} takes path: {annotation}, not the PathLike it strokes"
             )
+
+
+#: The option parameters whose accepted values are a closed set, and the enum each one must be
+#: annotated with. SPEC B2-2 says enums replace magic strings, and this is its first check: the
+#: rule in full is a design judgement a reviewer applies, but a *named* parameter with a known
+#: enum is checkable, which is the same shape as B-10's font-citation scan (T145, T152).
+#:
+#: `atype` carries three unrelated meanings under one BOSL2 name -- what a rounded rect anchors to,
+#: what a y-centred text anchor means, and how an attachable's anchors are derived -- so it accepts
+#: any of the three enums rather than one.
+ENUM_OPTIONS: dict[str, tuple[str, ...]] = {
+    "halign": ("HAlign",),
+    "valign": ("VAlign",),
+    "atype": ("RectAnchorType", "TextAnchorType", "AnchorType"),
+}
+
+
+def _enum_option_offenders() -> list[str]:
+    """Return ``file::callable::parameter`` for every closed-set option annotated as a bare str."""
+    import ast
+    import pathlib
+
+    offenders: list[str] = []
+    package = pathlib.Path(__file__).resolve().parent.parent / "pybosl2"
+    for path in sorted(package.rglob("*.py")):
+        relative = path.relative_to(package).as_posix()
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+                continue
+            for argument in node.args.args + node.args.kwonlyargs:
+                enums = ENUM_OPTIONS.get(argument.arg)
+                if enums is None or argument.annotation is None:
+                    continue
+                annotation = ast.unparse(argument.annotation).strip("\"'")
+                if not any(enum in annotation for enum in enums):
+                    offenders.append(f"{relative}::{node.name}::{argument.arg} is {annotation!r}")
+    return offenders
+
+
+def test_a_closed_set_of_values_is_an_enum_not_a_string() -> None:
+    """SPEC B2-2: "enums replace magic strings and numbers", with its first enforceable clause.
+
+    `halign` and `valign` were `str | None` in seven public signatures, their accepted spellings
+    written out in prose, so `halign="centre"` aligned left in silence. They are `HAlign`/`VAlign`
+    now -- `StrEnum`, so every existing call keeps working -- and a misspelling is refused by name
+    (T152). What this test adds is that the next alignment parameter cannot arrive as a string.
+    """
+    offenders = _enum_option_offenders()
+    assert not offenders, (
+        "option parameters with a closed set of values annotated as plain strings: "
+        + "; ".join(offenders)
+        + ". Give each the enum from `pybosl2.enums` (a StrEnum, so string callers are unaffected)."
+    )

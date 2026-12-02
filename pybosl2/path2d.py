@@ -1924,6 +1924,7 @@ class Path2D(Path, Distributable, Extrudable, Sweepable, Roundable):
             rounding_top: Rim roundover at the top (SDF only).
             rounding_bottom: Rim roundover at the bottom (SDF only).
             res: Field resolution (SDF only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+                Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
             fn: Arc smoothness override (CSG only). Omitted, the ambient ``use_defaults(fn=...)`` value applies;
                 ``fn=0`` opts back out to fa/fs.
             fa: Arc smoothness override (CSG only). Omitted, the ambient ``use_defaults(fa=...)`` value applies.

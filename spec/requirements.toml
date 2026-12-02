@@ -34,6 +34,10 @@ enforced_by = [
     "tests/test_the_squircle_reaches_its_own_extremes.py::test_the_enclosed_area_converges_to_the_curve",
     "tests/test_the_squircle_reaches_its_own_extremes.py::test_a_full_squareness_is_a_square",
     "tests/test_the_squircle_reaches_its_own_extremes.py::test_a_zero_squareness_is_exactly_a_circle",
+    "tests/test_the_text_centres_where_it_says.py::test_center_true_centres_the_text",
+    "tests/test_the_text_centres_where_it_says.py::test_a_y_centred_anchor_alone_still_sits_on_the_baseline",
+    "tests/test_the_text_centres_where_it_says.py::test_the_two_halves_of_center_can_be_asked_for_separately",
+    "tests/test_the_text_centres_where_it_says.py::test_both_backends_centre_identically",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -42,6 +46,11 @@ candidates = [
     "tests/test_parts_backend_coverage.py::test_the_measured_coverage_matches_what_the_spec_claims",
 ]
 status = "enforced"
+note = '''
+**Two of BOSL2's `text3d` arguments were missing, and their absence read as a centring bug** (T152). `text3d("AB", size=10, anchor=CENTER)` leaves the letters 5.354mm above the origin and nothing would move them. That is BOSL2's own behaviour -- its `atype` defaults to `"baseline"`, so a zero Y anchor means *sit on the baseline* rather than *straddle the origin* -- but BOSL2 also gives two ways to ask for the other thing, `atype="ycenter"` and `center=true`, and this port had neither. So the fix is the option rather than a change of default: `center=True` lands the ink centre at [-0.285, 0.001, 0.000], every existing call keeps the placement it had, and the 0.285mm in x is `halign="center"` centring the *advance* box, which is what OpenSCAD and BOSL2 both mean by centred.
+
+It was found by re-reading `text.scad` rather than by reasoning. A note recorded in T146 claimed BOSL2 anchors text by the nominal `[size, size, h]` box the way this port does; the source says otherwise -- BOSL2 translates the anchor into the font engine's `halign`/`valign` and uses the box only for the Z component and for attaching children, which is exactly what this port already did. What it lacked was the switch. *The same note was wrong in the other direction too: the nominal box's X and Y are never applied here (`_anchor_offset_box3(..., [0, 0, av[2]])` zeroes them) and neither backend attaches a nominal size at all, so `bounds()` has always reported the real ink -- 19.722 x 10.764 x 3.0, identical on both backends.*
+'''
 
 [[requirement]]
 id = "SPEC-B2-2"
@@ -62,10 +71,13 @@ pybosl2 MUST NOT copy OpenSCAD's calling conventions where Python has a better a
 enforced_by = []
 candidates = [
     "tests/test_mask_contract.py::test_no_public_masking_signature_mentions_a_native_type",
+    "tests/test_signatures.py::test_a_closed_set_of_values_is_an_enum_not_a_string",
 ]
 status = "reviewed"
 note = '''
 The masking signatures are scanned for native types (tests/test_mask_contract.py), which is one module and one symptom. 'Do not copy OpenSCAD's calling conventions' is a design judgement across the whole API, and a reviewer is what applies it.
+
+**The "enums replace magic strings" clause got its first check in T152**, and it is a *candidate* rather than an `enforced_by`: this registry treats naming a test as claiming the requirement is enforced, and one clause of six is not the rule. The status stays `reviewed` for the reason above. What made it checkable is what made B-10's font citations checkable: a *named* parameter with a closed set of values. `halign` and `valign` were `str | None` in seven public signatures with their accepted spellings written out in prose, so `halign="centre"` aligned left in silence; `rect(atype=)` was `str = "box"`, validated by name since T116 but still a magic string. They are `HAlign`, `VAlign`, `RectAnchorType` and `TextAnchorType` now -- each a `StrEnum`, so a string caller is unaffected, which is what let the annotations be *widened* rather than the surface narrowed (the trap T115 recorded for `strokes`). The scan refuses a new one, and its control is one annotation reverted to `str | None`.
 '''
 
 [[requirement]]
@@ -3133,10 +3145,14 @@ enforced_by = [
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_boundary_is_two_cells_and_it_is_not_a_fudge",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_resolution_is_not_a_pitch_and_the_refusal_says_which_way_round_it_is",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_default_resolution_is_accepted_everywhere_it_matters",
+    "tests/test_ambient_docs.py::test_every_res_parameter_says_which_way_round_it_goes",
+    "tests/test_ambient_docs.py::test_the_res_scan_found_the_parameters",
 ]
 status = "enforced"
 note = '''
 The meaning was traced to the engine rather than assumed, because the two plausible readings differ by a factor of `res**2` and the library's own docstrings could not settle it: PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's C API does `settings.min_feature = 1/res`. libfive's *header comment* for that function says res "should be approximately half the model's smallest feature size", which describes `min_feature` and not `res` — it is stale against the implementation three lines below it, and following it would have inverted the rule. The library's docstrings ("higher = finer") were right.
+
+*The documentation clause was the one this rule did not keep when it was written.* T149 stated it and T150 measured it: **96 of 97 `res:` entries said only what the parameter was for** -- "Sampling resolution for the SDF backend", "libfive meshing resolution passed to frep()" -- and two said which way round it goes. A requirement whose subject is documentation obliges the documentation, so the sentence was swept into all 96 and a scanner holds them, the same shape as T35's sweep that put the ambient clause (G-4) on these very entries. Three `res:` entries are exempt and named in the test: the resolvers whose subject *is* the resolution, where "higher is finer" is not what the entry is for.
 '''
 
 [[requirement]]

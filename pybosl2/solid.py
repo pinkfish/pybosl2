@@ -40,7 +40,7 @@ from pybosl2._backend import (
     use_backend,
 )
 from pybosl2._edges_lang import Anchor
-from pybosl2.enums import EdgeTreatmentKind
+from pybosl2.enums import EdgeTreatmentKind, HAlign, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2ValueError, CrossBackendError, UnsupportedByBackendError
 from pybosl2.groups import (
     EdgeSelection,
@@ -295,6 +295,7 @@ def cube(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -415,6 +416,7 @@ def cuboid(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -575,6 +577,7 @@ def cyl(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -770,6 +773,7 @@ def cylinder(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -882,6 +886,7 @@ def octahedron(
             of those three raises, since the call cannot mean both (SPEC G-3).
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -955,6 +960,7 @@ def onion(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1045,6 +1051,7 @@ def pie_slice(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1150,6 +1157,7 @@ def prismoid(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1279,6 +1287,7 @@ def rect_tube(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1417,6 +1426,7 @@ def regular_prism(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1520,6 +1530,7 @@ def sphere(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1595,6 +1606,7 @@ def spheroid(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1699,6 +1711,7 @@ def teardrop(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1756,14 +1769,16 @@ def text3d(
     height: float | None = 1,
     size: float | None = 10,
     font: str | None = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float | None = 1.0,
     direction: str | None = "ltr",
     language: str | None = "en",
     script: str | None = "latin",
     *,
-    anchor: Anchor | Sequence[float] | None = (-1, 0, -1),
+    atype: "TextAnchorType | str | None" = None,
+    center: bool = False,
+    anchor: Anchor | Sequence[float] | None = None,
     spin: float | None = 0,
     orient: Anchor | Sequence[float] | None = Anchor.TOP,
     placement: Placement | None = None,
@@ -1801,8 +1816,16 @@ def text3d(
         direction: Text direction: "ltr", "rtl", "ttb", "btt" (default "ltr").
         language: Language the text is in (default "en").
         script: Script the text is in (default "latin").
+        atype: What a y-centred anchor means (BOSL2 ``atype=``) --
+            :attr:`~pybosl2.enums.TextAnchorType.BASELINE` sits the letters on the origin,
+            :attr:`~pybosl2.enums.TextAnchorType.YCENTER` makes them straddle it. Omitted, it
+            follows *center*.
+        center: Centre the text on the origin -- ``anchor=CENTER`` and ``atype=YCENTER``
+            together, which is BOSL2's ``center=true``. A y-centred anchor on its own leaves the
+            letters sitting on the baseline, which is the thing this exists to ask for (T152).
         anchor: Anchor point in the anchor language (default the baseline-left corner,
-            ``(-1, 0, -1)``). Its X and Y components choose *halign*/*valign* when those are not
+            ``(-1, 0, -1)``, or the centre when *center* is set). Its X and Y components choose
+            *halign*/*valign* when those are not
             given, which is where the typographic half of the placement lives (SPEC C-10).
         spin: Z-axis rotation in degrees after anchor (default 0).
         orient: Direction to rotate the top towards, after spin (default UP).
@@ -1816,6 +1839,7 @@ def text3d(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -1844,6 +1868,8 @@ def text3d(
                     "direction": direction,
                     "language": language,
                     "script": script,
+                    "atype": atype,
+                    "center": center,
                     "anchor": anchor,
                     "spin": spin,
                     "orient": orient,
@@ -1966,6 +1992,7 @@ def path_text(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The letters, built by whichever backend is active: a solid for a 3-D path, a 2-D shape for
@@ -2063,6 +2090,7 @@ def torus(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -2188,6 +2216,7 @@ def tube(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -2282,6 +2311,7 @@ def wedge(
             of those three raises, since the call cannot mean both (SPEC G-3).
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -2421,6 +2451,7 @@ def xcyl(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -2599,6 +2630,7 @@ def ycyl(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.
@@ -2777,6 +2809,7 @@ def zcyl(
             ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution; ambient default when omitted (SDF backend). Omitted, the ambient
             ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The solid, built by whichever backend is active.

@@ -19,7 +19,7 @@ from pybosl2._backend import Shape, current_backend
 from pybosl2._edges_lang import resolve_anchor
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_res as _resolve_res
-from pybosl2.enums import EdgeTreatmentKind
+from pybosl2.enums import EdgeTreatmentKind, HAlign, VAlign
 from pybosl2.exceptions import UnsupportedByBackendError
 from pybosl2.groups import EdgeTreatment, Placement, resolve_edge_treatment, resolve_placement_2d
 
@@ -201,6 +201,7 @@ def circle(
         fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D flat shape representing a circle.
@@ -280,6 +281,7 @@ def square(
         fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D flat shape representing a square.
@@ -390,6 +392,7 @@ def rect(
         fs: Arc smoothness overrides (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D flat shape representing a rectangle.
@@ -461,6 +464,7 @@ def polygon(
             orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).
         res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D flat shape representing a polygon.
@@ -503,8 +507,8 @@ def text(
     *,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
@@ -546,6 +550,7 @@ def text(
         fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: SDF backend's resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value
             applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D flat shape representing text.
@@ -635,6 +640,7 @@ def ellipse(
         fa: Arc smoothness override (CSG backend only). Omitted, the ambient ``use_defaults(fa=...)`` value applies.
         fs: Arc smoothness override (CSG backend only). Omitted, the ambient ``use_defaults(fs=...)`` value applies.
         res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D shape on whichever backend is active.
@@ -696,6 +702,7 @@ def star(
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
             orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).
         res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D shape on whichever backend is active.
@@ -782,6 +789,7 @@ def _regular_ngon_sdf(
         anchor: the anchor to bring to the origin.
         spin: rotation about the origin, after the anchor.
         res: sampling resolution.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         The 2-D field shape.
@@ -870,6 +878,7 @@ def regular_ngon(
         fs: Minimum fragment size for the rounded corners. Omitted, the ambient ``use_defaults(fs=...)`` value
             applies.
         res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D shape on whichever backend is active.
@@ -955,6 +964,7 @@ def trapezoid(
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
             orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).
         res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
     Returns:
         A 2-D shape on whichever backend is active.

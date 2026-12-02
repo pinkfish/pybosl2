@@ -30,6 +30,13 @@ upgrading a model that uses one.
   the refusal now says which way round it is. Nothing changes for a shape the resolution already
   carried, and the CSG backend is untouched (SPEC E-8, R-8).
 
+- **An empty mesh now says which failure it was.** The refusal used to offer two possibilities --
+  an empty field, or features finer than the grid -- and ask you to re-mesh to tell them apart. It
+  probes the field instead: finding material proves the field is not empty, so the message names
+  the resolution as the cause and gives the point where the material is. Where the probe finds
+  nothing it says the field is empty "or very nearly so", because sampling proves presence and
+  never absence.
+
 - **And a hole or a lug below the grid is refused too, which measuring the result cannot reveal.**
   A 0.04mm cutter taken out of a 50mm plate leaves a 50mm plate: the extent check passes, the mesh
   is not empty, and the hole is simply missing. The booleans now record the smallest operand they
@@ -126,6 +133,20 @@ upgrading a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **Text can be centred.** `text3d("AB", size=10, anchor=CENTER)` left the letters 5.354mm above
+  the origin and nothing would move them -- BOSL2's own behaviour (its `atype` defaults to
+  `"baseline"`, so a zero Y anchor means *sit on the baseline*), but BOSL2's two ways to ask for
+  the other thing were missing here. `text3d(..., center=True)` now centres the text, and
+  `atype=TextAnchorType.YCENTER` is the half of it that centres vertically while leaving the line
+  starting at the origin. Every existing call keeps the placement it had. The residual 0.285mm in
+  x is `halign="center"` centring the *advance* box, which is what OpenSCAD and BOSL2 both mean by
+  centred.
+
+- **The text alignment is an enum.** `halign` and `valign` were plain strings in seven public
+  signatures, so `halign="centre"` aligned left in silence; `rect(atype=)` was a string too. There
+  are now `HAlign`, `VAlign`, `TextAnchorType` and `RectAnchorType`, exported from `pybosl2`. They
+  are `StrEnum`s, so `halign="center"` still works -- but a misspelling is refused by name.
 
 - **A flat part, a `Path2D` and a `Region` can all be saved now.** `SpurGear2d(mod=5, teeth=30,
   shaft_diam=10).export("gear.svg")` writes the gear's outline *and its bore* as a 2-D drawing,
@@ -409,6 +430,11 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **Every `res` parameter now says which way round the number goes.** 96 of 97 entries documented
+  it as "sampling resolution" and left the direction to be guessed -- and the engine's own
+  example, `frep(..., res=0.1)`, reads like a pitch. Each entry now adds: *higher is finer --
+  `1/res` mm is the finest feature that survives meshing.* A scanner keeps it that way.
 
 - **`svg_outlines()` said it returns "the SVG's own USER UNITS", which was true only of a unitless
   file.** A file declaring `width="210mm"` came back scaled by 96/25.4 with the viewBox origin

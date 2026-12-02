@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
     from openscad import PyOpenSCAD
 
+    from pybosl2.enums import HAlign, VAlign
+
 
 # Defined once in base.py: five identical copies is the same duplication C-21 is about, and
 # only base.py imported the names its own copy referenced.
@@ -317,8 +319,8 @@ def text(
     text: str,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
