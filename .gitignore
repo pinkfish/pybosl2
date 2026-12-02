@@ -30,3 +30,12 @@ pytest-of-*/
 .coverage.*
 coverage.xml
 wiki/
+
+# What the documentation examples write when they run (`tests/validate_examples.py`, the docs
+# build): an example that exports leaves a file in the working directory. These three were
+# *tracked* until now, committed by whoever first ran the `export()` examples -- which is what
+# these lines exist to stop happening again. Root-anchored, so a part named `bar.stl` elsewhere
+# is unaffected.
+/bar.stl
+/bracket.stl
+/m6x20.stl
