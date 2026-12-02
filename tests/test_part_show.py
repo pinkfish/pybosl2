@@ -115,9 +115,12 @@ def test_every_part_refuses_on_another_backend() -> None:
 #: The last seven went in with T142, and none of them needed a new engine -- `WireBundle` needed
 #: the two `path_sweep` implementations reconciled into one, the four threaded fasteners needed one
 #: extra turn swept at each end, `Worm` needed `linear_extrude(twist=)` to have a field (it does),
-#: and `ManfrottoRC2Plate` needed its last three lines off CSG-only anchoring machinery. Four parts
-#: refuse now, all of them lofts a field cannot read pointwise; see
-#: `tests/test_parts_backend_coverage.py`.
+#: and `ManfrottoRC2Plate` needed its last three lines off CSG-only anchoring machinery.
+#:
+#: `ThinningWall` went in with T153, and it did not need an engine either: a trapezoidal prism with
+#: a pocket in each face, and a pocket is bounded by planes that both backends cut exactly. **Three
+#: parts refuse now** -- two lofts a field cannot read pointwise, and `Rail`, whose profile has a
+#: reflex vertex an erosion would round; see `tests/test_parts_backend_coverage.py`.
 BACKEND_NEUTRAL_PARTS = frozenset(
     {
         "CorrugatedWall",
@@ -152,6 +155,7 @@ BACKEND_NEUTRAL_PARTS = frozenset(
         "ThreadedNut",
         "ThreadedRod",
         "ThinningTriangle",
+        "ThinningWall",
         "TorxMask",
         "ThreadHelix",
         "Truss",
@@ -266,19 +270,21 @@ def test_a_refusal_names_what_the_part_needs() -> None:
 def test_the_named_reason_reaches_the_message() -> None:
     """The decorator is only worth its argument if the argument is what the caller reads.
 
-    `ThinningWall` is the subject because its guard is what actually fires: it hands over a
-    hand-written triangle list, which has no dispatched form to refuse first, so the refusal comes
-    from `shape`. It was `ThreadedRod` until T142 gave the thread an exact field.
+    `Rail` is the subject because its guard is what actually fires: it hands over a hand-written
+    triangle list, which has no dispatched form to refuse first, so the refusal comes from `shape`.
+    It was `ThreadedRod` until T142 gave the thread an exact field, and `ThinningWall` until T153
+    found that wall was a prism with a pocket in each face -- so this test has now outlived two
+    subjects, each of them lost to a reason that did not survive being checked.
     """
     import pybosl2.sdf  # noqa: F401  -- registers the sdf backend
     from pybosl2._backend import use_backend
     from pybosl2.exceptions import UnsupportedByBackendError
 
     with use_backend("sdf"), pytest.raises(UnsupportedByBackendError) as excinfo:
-        _ = parts.ThinningWall(height=50, length=80, thick=4).shape
+        _ = parts.Rail(l=100, w=10, h=10).shape
     message = str(excinfo.value)
-    assert "ThinningWall" in message
-    assert "vertex by vertex" in message  # the operation that is actually in the way
+    assert "Rail" in message
+    assert "neither a prism nor a loft" in message  # the obstacle that is actually in the way
 
 
 def test_a_dispatched_operation_refuses_before_a_part_guard_would() -> None:

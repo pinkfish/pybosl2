@@ -56,17 +56,22 @@ from pybosl2.exceptions import UnsupportedByBackendError
 #: (T142), a helical sweep recovers its station from `atan2` and undoes a rotation and a radius
 #: (T14), a tapered prism recovers its station from `z` and undoes a uniform scale (T14).
 #:
-#: These four have neither. `BevelGear` and `WormGear` scale their sections as well as turning
+#: These three have neither. `BevelGear` and `WormGear` scale their sections as well as turning
 #: them, around a cone and a throat arc, so a point does not say which station it came from;
-#: `Rail` and `ThinningWall` are hand-written triangle lists whose sections are not related by any
-#: single transform at all. Closing them needs a convex decomposition of a 3-D mesh, or a lofted
-#: prism whose cross-section is interpolated per point from tree-valued vertices -- a new
-#: primitive either way, not a route. The per-part refusals carry the measurements.
+#: `Rail` is a hand-written triangle list whose sections are not related by any single transform,
+#: and its profile has a **reflex** vertex -- the V-groove's waist -- so the taper its end sections
+#: describe cannot be had by eroding the profile's own field: erosion rounds a reflex corner where
+#: the polyhedron mitres it. That one needs the lofted prism with interpolated sections.
+#:
+#: *`ThinningWall` was the fourth, and its reason did not survive being checked (T153). "A
+#: hand-written triangle list" described the implementation, not the shape: the wall is a
+#: trapezoidal prism with a pocket in each face, and a pocket is bounded by planes, which both
+#: backends cut exactly. It builds from `prismoid`, `half_of` and a difference -- no new
+#: primitive -- at a volume ratio of 1.00000000 over five argument sets.*
 CSG_ONLY_PARTS = frozenset(
     {
         "BevelGear",  # 3,440-face loft down a cone, sections scaled as well as turned
-        "Rail",  # 52-face hand-written polyhedron, ends tapering into the body
-        "ThinningWall",  # 44-face hand-written polyhedron, a tapered web between two rims
+        "Rail",  # 52-face hand-written polyhedron, a reflex profile tapering into the body
         "WormGear",  # 11,016-face loft around a throat arc, sections scaled, turned and moved
     }
 )

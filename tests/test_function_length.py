@@ -63,7 +63,6 @@ BUDGET: dict[str, int] = {
     "parts/screws.py": 1,
     "parts/sliders.py": 1,
     "parts/tripod_mounts.py": 1,
-    "parts/walls.py": 1,
     "path2d.py": 3,
     "path3d.py": 2,
     "regions.py": 2,
