@@ -16,6 +16,49 @@ upgrading a model that uses one.
 
 ### Output changes
 
+- **The SDF backend refuses a resolution that cannot carry the shape, instead of meshing it to
+  nothing.** `res` is samples per millimetre — `frep()` hands it to libfive as
+  `min_feature = 1/res`, so **higher is finer** and the default `res=10` resolves features down to
+  0.1mm. A shape thinner than two of those cells was not meshed coarsely, it was *lost*: a 0.05mm
+  cube at the default came back empty, and an empty viewport or an empty STL is indistinguishable
+  from a modelling mistake. It now raises, naming the measurements, the cell size and the
+  resolution that would work (`res=40`, for that cube). `res` is also validated where it is
+  accepted: `res=0` built a shape and handed libfive `1/0`, and `res=-4`, `res=nan` and `res="10"`
+  all built shapes too. And a field that meshes to nothing — `plate - plate`, or features below
+  the grid — says so at the readback rather than exporting an empty file. If you were passing
+  `res` as a *pitch* (`res=0.1` reading as 0.1mm, which PythonSCAD's own `frep` example invites),
+  the refusal now says which way round it is. Nothing changes for a shape the resolution already
+  carried, and the CSG backend is untouched (SPEC E-8, R-8).
+
+- **And a hole or a lug below the grid is refused too, which measuring the result cannot reveal.**
+  A 0.04mm cutter taken out of a 50mm plate leaves a 50mm plate: the extent check passes, the mesh
+  is not empty, and the hole is simply missing. The booleans now record the smallest operand they
+  were handed, and meshing refuses on it -- naming the cutter or the union term, its size, and the
+  `res` that would carry it. It survives `rotate`/`translate`/`mirror`, composes through nested
+  booleans, and **scales**: `(plate - tiny).scale(100)` is a 4mm hole and meshes, because `res` is
+  fixed at construction and the final shape is what gets sampled.
+
+- **An imported SVG now measures what its file says.** `svgelements` applies the viewBox →
+  viewport transform before handing back a point, so a drawing that declares a physical size came
+  back scaled: an Inkscape A4 page of `width="210mm" viewBox="0 0 210 297"` read **718 × 1047** for
+  190 × 277 of drawing, a 2-unit stroke 16 long measured **7.56 × 60.47**, and the same circle at
+  `fs=2` sampled **97** points against **29** in an identical file with no declared size — so the
+  resolution arguments meant different things in different files. All three are fixed together,
+  because they are the same transform. A file whose root declares no size and whose viewBox starts
+  at the origin has an identity transform and is **unchanged**, which covers every drawing this
+  library was already reading correctly. If you were correcting for the old scaling by hand, drop
+  the correction.
+
+- **`Region.from_svg()` clipped away most or all of any drawing with a real page size.** The
+  viewBox clip was built from the attribute's own numbers while the outlines arrive in viewport
+  coordinates, so the two only agreed for a file whose box starts at the origin and declares no
+  physical size. A file with `width="20mm"` kept **7%** of its drawing -- the lower-left corner,
+  scaled by 96/25.4 and clipped as though it were not -- and a file whose viewBox starts anywhere
+  but the origin came back **empty**. Between them that is most of what Inkscape, Illustrator and
+  OpenSCAD write. The clip is the resolved viewport now, so those files import whole; a drawing
+  that was already inside its own viewport is unaffected, and `clip_to_viewbox=False` is
+  unchanged. Found by exporting an SVG from this library and reading it back.
+
 - **`squircle()` was missing a third of its area, and could not be exported.** The path ran
   through the centre of the squircle on all four axes instead of reaching its extremes, so the
   shape was a four-petalled pinwheel rather than a rounded square, and the mesh it extruded to was
@@ -83,6 +126,24 @@ upgrading a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **A flat part, a `Path2D` and a `Region` can all be saved now.** `SpurGear2d(mod=5, teeth=30,
+  shaft_diam=10).export("gear.svg")` writes the gear's outline *and its bore* as a 2-D drawing,
+  and `path.export(...)` / `region.export(...)` are the same call on the geometry types. The file
+  is in millimetres -- `width="72.94887535mm"` with a matching `viewBox`, so a laser cutter or CAM
+  tool reads it at the size it was modelled -- and it is written by pybosl2 itself from the ring
+  points, so it needs no CAD runtime and no backend: the same part exported inside
+  `use_backend("sdf")` is byte-identical. Every ring goes into one `<path>` with
+  `fill-rule="evenodd"`, which is what keeps a hole a hole. Read back through
+  `Region.from_svg()`, the drawing is the outline that was modelled point for point, to 5e-9 mm.
+
+- **The three flat parts have a delegating surface at all.** `SpurGear2d`, `Rack2d` and
+  `TorxMask2d` had no `export` and no `bounds`, and each spelled out its own `show`; they take all
+  three from `Buildable2D` now, so `part.bounds()` answers a `Bounds2D` without reaching inside
+  (SPEC S-51, S-2b). `vnf()` stays absent, deliberately: an outline has no mesh until you give it
+  a height, and `part.export("gear.stl")` says so by name -- it refuses and points at
+  `linear_extrude`. The mirror holds too: a solid asked for an `.svg` refuses and points at
+  `projection()`, rather than guessing which 2-D view was meant.
 
 - **`path_text()` builds on the SDF backend, and is a facade constructor.** The same call now
   places text along a path on either backend -- `path_text(arc, "BOSL2", size=10, thickness=2,
@@ -348,6 +409,11 @@ upgrading a model that uses one.
   geometry silently.
 
 ### Documentation
+
+- **`svg_outlines()` said it returns "the SVG's own USER UNITS", which was true only of a unitless
+  file.** A file declaring `width="210mm"` came back scaled by 96/25.4 with the viewBox origin
+  moved to the corner. Rather than document the discrepancy, the reader now undoes it (see "Output
+  changes"), so the sentence that had been aspirational since T15 is what the code does.
 
 - **`path_text()`'s "no textmetrics" refusal sent the caller to a parameter that refuses them.**
   With neither `lettersize=` nor `textmetrics=True` it raised *"this build has no textmetrics, so

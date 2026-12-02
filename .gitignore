@@ -39,3 +39,9 @@ wiki/
 /bar.stl
 /bracket.stl
 /m6x20.stl
+# build): an example that exports is an example that leaves a file in the working directory. Three
+# such files are already tracked in this repository by accident -- `bar.stl`, `bracket.stl` and
+# `m6x20.stl`, from the `export()` examples -- which is what these lines are here to stop
+# happening again. Root-anchored on purpose: `tests/svg_fixtures/` holds real SVGs the suite reads.
+/gear.svg
+/plate.svg

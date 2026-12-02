@@ -35,6 +35,7 @@ from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
 from pybosl2.sdf._constants import CENTER
 from pybosl2.sdf._libfive import lv
+from pybosl2.sdf._resolution import refuse_bad_res
 from pybosl2.sdf.paths import (
     _PENALTY,
     _collinear,
@@ -144,6 +145,7 @@ class SdfShape2D(Colorable, Distributable):
     dimensions = 2
 
     def __init__(self, sdf_fn: Callable, mn: Sequence[float], mx: Sequence[float], res: int = 10):  # type: ignore[type-arg]
+        refuse_bad_res(res)
         self._sdf_fn = sdf_fn
         self.mn = [float(mn[0]), float(mn[1])]
         self.mx = [float(mx[0]), float(mx[1])]

@@ -7781,6 +7781,11 @@ a way forward.
   `vnf` is right to be absent on a 2-D profile; `bounds` and `export` are an S-51 gap on the 2-D
   side, and closing it means deciding what a 2-D part's `export` writes, which is a decision and
   not a delegation.
+
+  *Closed by [T147](#t147--the-way-out-for-something-flat-), and the sentence above was the whole
+  obstacle: the decision could not be made while SPEC S-54 listed SVG as "a CAD kernel's own
+  format", because the only export the spec then allowed a flat part was a refusal. A flat part
+  writes a drawing. `vnf` stayed absent, for the reason given here.*
 * **DOC-3 still stays `reviewed`, for a narrower reason than before.** The measured-metrics half is
   now checked for all 93 rows in CI. What no test in CI can check is the clause about the
   *binary* — nothing asserts that the committed STLs came from the real app — and a test covering
@@ -8128,8 +8133,333 @@ require its citation, where one that governs a shape cannot.
   would be a behaviour change for every existing call and belongs in its own task if anywhere.
 * **An unknown font still substitutes silently** (B-10), now in six places rather than five.
 * **The three 2-D parts** `SpurGear2d`, `Rack2d` and `TorxMask2d` still do not mix in `Buildable`
-  (T144's leftover): no `export`, `bounds` or `vnf`.
+  (T144's leftover): no `export`, `bounds` or `vnf`. *Closed by
+  [T147](#t147--the-way-out-for-something-flat-): they mix in `Buildable2D`, which is that surface
+  minus `vnf` over a 2-D drawing writer.*
 * **SPEC §12.2's layering row had already gone stale** in a way this task had to correct to touch
   it: its last cell listed the remaining capability edges as `path2d`/`path3d -> miscellaneous` and
   `regions -> shapes3d`, having never been updated when T133 added `skin -> sdf`. It names all
   three minus the one that closed here.
+
+## T147 — The way out for something flat ✅
+
+**Requirement:** SPEC S-51 (builders delegate — `show`, `export`, `bounds`, `vnf` from one mixin,
+not per class), S-53 (there is a way out of the library), S-54 (export is pure where it can be),
+S-2b (one box type, one meaning), PLAN O-1c (a mixin is inherited or it is deleted).
+
+**The gap was two tasks old and it was never a delegation problem.** T144 found that three of the
+51 parts — `SpurGear2d`, `Rack2d`, `TorxMask2d` — mix in nothing: each spells out its own `show`
+and has no `export` or `bounds`. It recorded the reason it was leaving them: *"closing it means
+deciding what a 2-D part's `export` writes, which is a decision and not a delegation."* T146
+carried the same bullet forward unchanged.
+
+The decision is that a flat part writes a **drawing**, and the reason it had stalled is that the
+spec forbade the only sensible answer. S-54 listed `SVG out` as "a CAD kernel's own format" beside
+3MF and AMF, so the only export a flat part could have had was a refusal — while
+`pybosl2/svg.py` had been *reading* SVG into real outlines since T15, on a hard dependency. An
+SVG of closed rings is text. It is no more a kernel's format than the ASCII STL this library
+already writes, and a misclassification in the spec had become a missing feature in the library.
+
+| Piece | Where it went | Size |
+|---|---|---|
+| the ring writer, and what a drawable outline is | `export._write_svg`, `export._check_rings` | 2 functions |
+| suffix → 2-D writer, and both cross-dimension refusals | `export.format_for_2d`, `export.format_for` | 1 new, 1 amended |
+| the public entry point | `export.write_outlines` | 1 function |
+| an outline is a way out | `Path2D.export`, `Region.export` | 3 lines each |
+| the flat delegating surface | `parts._buildable.Buildable2D` | `show`, `export`, `bounds` |
+| the three parts | `SpurGear2d`, `Rack2d`, `TorxMask2d` | 3 hand-written `show`s deleted |
+
+`vnf` is still absent, and that is the answer rather than the omission: an outline has no mesh
+until a caller gives it a height, so a `vnf()` here would have to invent a thickness. The
+friendly form of that answer is the refusal — `part.export("gear.stl")` names `linear_extrude` —
+and the mirror of it is a solid asked for a drawing, which names `projection()` rather than
+picking a view direction. Neither half guesses; that is S-9's shape of answer applied to a
+dimension mismatch.
+
+**`SpurGear2d` keeps one override and it is the hook, not a copy.** Its bore is a second ring, and
+a gear cut without its bore is the wrong part, so the mixin delegates all three calls to
+`region()` — which `SpurGear2d` already had. The hole is therefore in `show`, in `export` and in
+`bounds`, or in none of them, and the file carries both rings in **one** `<path>` element with
+`fill-rule="evenodd"`, because nesting means "hole" only *within* an element. Two black rings as
+two elements are a solid disc in any renderer.
+
+### What the drawing says, measured
+
+Every file the suite writes is read back through `pybosl2.svg` — a separate implementation of a
+separate format, on the `svgelements` dependency — and compared against the outline that was
+modelled:
+
+| Measure | Result |
+|---|---|
+| points back, all three parts | **the same count, the same order, the same winding** |
+| worst deviation, point for point, after undoing the reader's px scaling | **5e-9 mm** |
+| what that residual is | the writer's `%.10g` coordinates, nothing else |
+| the declared size against the part's own box | equal to 1e-6 mm (`width="72.94887535mm"`) |
+| the reader's scale | **3.7795296 px/mm**, which is 96/25.4 to svgelements' digits |
+| a bore, round-tripped | one polygon, **one interior** |
+| the same part exported inside `use_backend("sdf")` | **byte-identical** to the csg file |
+
+That last row is what makes this a pure-data writer in S-54's sense: ring points are data, so
+nothing about writing them involves a backend or a runtime.
+
+### The reader could not read what the writer wrote
+
+The first drawing exported came back as an **empty region** from this library's own reader, and
+the bug behind it is older and wider than the exporter. `_viewbox_geometry` built the clip
+rectangle from the `viewBox` attribute's numbers, read out of the file text — while the rings
+arrive from `svgelements` in **viewport** coordinates, the viewBox→viewport transform already
+applied. Those are the same numbers only when the box starts at the origin *and* the root declares
+no physical size, which is how this repository's one SVG fixture happens to be written.
+
+| File | Area kept, before | After |
+|---|---|---|
+| `viewBox="0 0 20 10"`, no unit | 200 of 200 | unchanged |
+| `viewBox="5 -12 20 10"`, no unit | **0 of 200** | 200 |
+| `width="20mm"`, `viewBox="0 0 20 10"` | **200 of 2857 px², 7%** | 2857 |
+| `width="20mm"`, box away from the origin | **0** | 2857 |
+| a size and no `viewBox` | 200, unclipped | unchanged, deliberately |
+
+Rows two and three are not corner cases: row three is every file Inkscape, Illustrator and
+OpenSCAD write, and row two is any drawing whose box is not at the origin — which is every drawing
+this exporter writes, because a part is centred on the origin. What clips is the **viewport**,
+whatever the viewBox maps into it, so that is what the function returns now: `(0, 0, width,
+height)` in resolved px, Y-flipped to match the rings. The three existing unit tests for the
+function pass unchanged, including both degenerate-viewBox rows — `svgelements` resolves
+`viewBox="0 0 0 100"` to a width of 0.0 and `"0 0 100 -1"` to a height of -1.0, so the
+"not positive" guard still answers them.
+
+### The controls
+
+Four, each run and each firing:
+
+| Control | What failed |
+|---|---|
+| clip to the raw viewBox numbers again | 3 of the 5 reader rows, plus the write-then-read test |
+| one `<path>` per ring instead of one element | the even-odd structure test |
+| `%.6g` coordinates instead of `%.10g` | all three pointwise rows, and the millimetre test |
+| take `Buildable2D` off one part | 4 tests, including that part's whole surface |
+
+### Found on the way: a part-discovery walk held together by a name
+
+`tests/part_fixtures.py` excluded the mixin from its inventory by the literal name `"Buildable"`,
+so `Buildable2D` was collected **as a part** the moment it existed, and three tests tried to build
+its abstract `shape`. The rule the name was standing in for is the module: a part is never in a
+private module. The walk skips `_`-prefixed modules now, which is one condition instead of a list
+that would need a line per mixin.
+
+### Found and not fixed
+
+* **2-D *geometry* still has no `export`**, and S-53's "on any shape" is not true of a `Flat`.
+  This is a wall rather than an omission, which is why the note went in the spec: a drawing is
+  written from ring points, and a 2-D shape is the one form that cannot produce any — on the CSG
+  side its rings are inside the native handle, and on the SDF side it is a field with no rings at
+  all, the same wall `projection` meets (B-5). What is missing is a way back out of geometry, not
+  a writer.
+* **The reader returns px where it promises user units**, for any file that declares a physical
+  size: an Inkscape drawing of a 210mm page comes back 794 units wide, 3.7795× too large, and the
+  docstring's "the SVG's own USER UNITS" was true only for a unitless file. Corrected to say what
+  is true, with the factor measured, and *not* fixed: undoing the root transform touches every
+  ring producer in the module, and the stroke widths and `fs` sampling live in the transformed
+  space too, so moving the coordinates without moving those would trade one inconsistency for
+  another. It wants its own task, and a real Inkscape file as a fixture.
+
+  *Closed by [T148](#t148--the-drawing-comes-back-in-millimetres-), which moved all three together
+  for exactly the reason given here. The estimate held: the coordinates, the stroke widths and the
+  `fs` threshold are one change, and the transform had to be taken from the parsed root rather than
+  re-derived, because `preserveAspectRatio="none"` is genuinely non-uniform.*
+* **Clipping still does not apply to a file with a size and no `viewBox`**, though a renderer's
+  viewport clips there too (`overflow: hidden`). Kept, because `clip_to_viewbox` promises exactly
+  what it is named and widening it would change what existing drawings import.
+* **DXF is refused, and closing it is a dependency decision.** The writer is easy; the reason not
+  to write one is that nothing in the dependency set can read it back, so the suite could not
+  check it the way it checks every SVG. `ezdxf` as a test-only dependency would close that, and
+  that is a call about dependencies rather than about geometry.
+* **Three example artifacts are tracked in the repository by accident.** `bar.stl`,
+  `bracket.stl` and `m6x20.stl` sit in the root, committed at some point by whoever ran the
+  `export()` docstring examples — an example that exports leaves a file in the working directory,
+  and nothing ignored them. T147's two (`gear.svg`, `plate.svg`) are in `.gitignore` now, with the
+  three above named there as the reason. Untracking the existing three is a change to what the
+  repository contains and belongs to whoever wants it gone.
+* **`SpurGear2d.region()`'s docstring says a region "is CSG-only, as every region is"**, which is
+  about using one as *geometry*; the object is backend-neutral data, and T147 just gave it a
+  backend-free way out to a file. Left alone rather than reworded in a gear's docstring, but the
+  sentence is now narrower than it reads.
+
+## T148 — The drawing comes back in millimetres ✅
+
+**Requirement:** SPEC S-41 (SVG import produces ordinary geometry, in the document's own units),
+S-53 (there is a way out of the library — and back in).
+
+**T147 recorded this one and gave the reason for leaving it**, which was that it could not be done
+in halves: *"undoing the root transform touches every ring producer in the module, and the stroke
+widths and `fs` sampling live in the transformed space too, so moving the coordinates without
+moving those would trade one inconsistency for another."* That is still true. All three moved.
+
+`svgelements` resolves the viewBox → viewport transform before it hands back any point, so
+everything `pybosl2.svg` returned was in viewport px while its docstring had promised "the SVG's
+own USER UNITS" since T15 — true only of a file that declares no physical size.
+
+| What a caller got, for a file declaring millimetres | Before | After |
+|---|---|---|
+| an Inkscape A4 page, 190 × 277 of drawing | 718 × 1047 | **190 × 277** |
+| a 2-unit stroke, 16 long | 7.56 wide, 60.47 long | **2 × 16** |
+| a circle at `fs=2` | 97 points | **29**, as in the identical unitless file |
+| the same drawing's area, 200 units² | 2857 px² | **200** |
+
+The last row is the figure T147's own test table carried, as `200 * 3.7795296²`. It reads 200 now,
+in all five of its rows, and the helper that undid the convention point by point is gone with it:
+the exporter's round trip is **the identity**, 5e-9 mm of `%.10g` formatting and nothing else.
+
+### Why the transform is taken and not derived
+
+The obvious implementation — read the `viewBox` attribute, scale by viewport ÷ viewBox — is wrong
+for one real case, and `preserveAspectRatio="none"` is it: a 40 × 10 mm viewport over a 20 × 10
+viewBox scales X twice as hard as Y, and svgelements applies exactly that. The root's `Viewbox`
+object carries the attribute, so `viewbox.transform(Viewbox("0 0 w h"))` is the transform that was
+*actually applied*, non-uniform scale and letterbox translation included. Its inverse recovers a
+file's own path coordinates **to the digit** — 1.0, 19.0, -11.0, not 0.9999 — in all nine root
+spellings the table tests.
+
+One consequence is better than it sounds: a stroke buffered in viewport space is a circle swept
+along the path, and mapping that back through a non-uniform inverse gives an **ellipse** — which
+is what non-uniform scaling really does make of a round pen. The naive "scale the width" approach
+could not express it.
+
+### What stays where it was
+
+Clipping, clip paths and stroke buffering all work in the arriving space, because that is where
+the mask, the widths and the lengths agree with each other. Each ring is mapped once, on its way
+out, after the clip. So T147's `_viewbox_geometry` — the viewport rectangle in px — is correct
+unchanged, and the two fixes compose rather than arguing.
+
+`fs` is the third thing, and it moves the other way: it is a length in user units compared against
+px lengths, so the *threshold* is scaled into the arriving space rather than the lengths out of it.
+The scale used is the geometric mean of the transform's two axes — which is what svgelements itself
+scales a stroke width by, measured (√2 × 3.7795 for the stretched case, exactly `sqrt(|det|)`).
+
+### The controls
+
+Three, each firing on a different set:
+
+| Control | What failed |
+|---|---|
+| no inverse mapping at all | **11 of 15** |
+| re-derive the transform without `preserveAspectRatio` | **2** — both stretched rows, and nothing else |
+| compare lengths against an unscaled `fs` | **1** — the fragment count |
+
+### Found and not fixed
+
+* **Nothing in the repository was reading a transformed SVG**, so nothing broke — but that is also
+  why this went unnoticed for 133 tasks. The one committed fixture declares `width="600"` with no
+  viewBox, and every inline document in `tests/test_svg.py` puts its viewBox at the origin with no
+  unit. A fixture written the way a real drawing program writes one would have caught both this
+  and T147's clip bug; the nine-row root table is the closest thing to it, and a real Inkscape
+  file would still be worth having.
+* **`fa` is still accepted and unused** (`_ = fa`), which is older than this task and unrelated to
+  units: the curve sampler counts fragments by length, so a minimum *angle* has nothing to act on
+  for a cubic. It is documented as "accepted for API parity".
+* **A `%`-sized root resolves against svgelements' default viewport**, which happens to equal the
+  viewBox, so `width="100%"` reads as user units by coincidence rather than by rule. It is in the
+  table so the coincidence is at least measured.
+
+## T149 — The resolution has to carry the shape ✅
+
+**Requirement:** SPEC E-8 (new — a wrong answer we can see coming is an error), R-8 (new — `res`
+is a length in disguise), E-4 (argument validation names the parameter), E-5 (a call that cannot
+mean what it says fails loudly).
+
+**From a user report:** *"make sure we have alerts if the sdf resolution would be too low and
+would miss parts of the output … we should be erroring when we can find errors rather than leaving
+the user to wonder what went wrong."*
+
+**The first thing to establish was what the number means**, because the two plausible readings
+differ by a factor of `res²` and nothing in this repository settled it. Traced two layers down:
+PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's
+C API does exactly one thing with it — `settings.min_feature = 1/res` — after which its octree
+stops subdividing once every side of a cell is below `min_feature`. So **`res` is samples per
+millimetre and `1/res` is a length**: the finest feature that survives. The library's docstrings
+("higher = finer") were right.
+
+*libfive's own header comment for that function says `res` "should be approximately half the
+model's smallest feature size", which describes `min_feature`, not `res` — stale against the
+implementation three lines below it. Following the comment would have inverted the rule, which is
+why the implementation is what got read.*
+
+### Nothing checked any of it
+
+| Call | Before | Now |
+|---|---|---|
+| `cuboid([20,20,20], res=0)` | builds; libfive gets `min_feature = 1/0` | refused, naming `res` |
+| `res=-4`, `res=nan`, `res="10"` | all build | refused, naming `res` |
+| a 0.05mm cube at `res=10` | meshes to nothing; empty STL | refused, naming **`res=40`** |
+| `res=0.05` on a 20mm box | builds a 20mm *cell* | refused: `1/0.05 = 20mm`, use `res=1` |
+| `plate - plate` | exports an empty file | refused at the readback |
+| a 50mm plate minus a 0.04mm cutter | a plate with no hole, measuring exactly right | refused, naming the cutter |
+
+### Four guards, at the four moments something is knowable
+
+* **Where `res` is accepted** (`SdfSolid.__init__`, `PyShape2D.__init__`): positive, finite,
+  numeric. `res=0` deserves its own sentence because `fn=0` *is* meaningful in this library
+  (R-5: "ignore the ambient `fn`"), so a caller could reasonably expect `res=0` to mean something.
+* **Before sampling** (`mesh()`, ahead of `frep`): the shape's own extent against the cell size,
+  refused with the `res` that would carry it. **At mesh time rather than at construction**, on
+  purpose: a shape built small and scaled up is legitimate, and the domain is only final when it
+  is about to be sampled.
+* **Before sampling, again** — the *parts* the shape was composed from, which is what the
+  request was actually about. A 0.04mm cutter taken out of a 50mm plate leaves a 50mm result: every
+  other guard passes, the hole is simply not in the mesh, and **measuring what came back cannot
+  reveal it**, because the plate is exactly the plate that was asked for. So the booleans record
+  the smallest operand they were handed (`_finest_part`, as `(extent, description)`) and meshing
+  refuses on it, naming the cutter or the union term and the `res` that would carry it.
+* **At the readback** (`_baked()`): a mesh that came back with nothing in it names `res` and the
+  other likely cause, an empty field.
+
+The recorded figure is checked at meshing rather than refused on the spot, and the reason is a
+false positive worth avoiding: `res` is fixed at construction (R-6), so **building below the grid
+and scaling up is legal** -- `(plate - tiny).scale(100)` is a 4mm hole and meshes. `scale()`
+multiplies the figure, a transform that cannot resize a feature carries it unchanged, and the
+record composes through nested booleans, so a part three levels down still reaches the mesh.
+
+The floor is **two cells**, which is a statement about the mesher rather than a taste: one cell
+holds one surface crossing per edge, so a shape narrower than two has no room for an inside
+between its two surfaces. The message says a feature wants several cells to *look* right.
+
+### What it cannot see, recorded rather than implied
+
+* **A wall left by a difference**, which was designed and then rejected. The arithmetic is
+  tempting -- `cutter.mn[i] - base.mn[i]` is the wall on that side, and a wall under two cells is
+  lost -- but it rests on bounding boxes, and **an AABB is conservative for a rotated cutter**: a
+  diagonal rod through a plate has a box that nearly fills it, so the check would report a 0.05mm
+  wall where the real wall is 5mm. A false refusal is worse than a missed alert, and the hulls
+  that would make it sound are not carried by every shape. Not shipped, and this is the reason.
+
+* **A thin feature inside a large solid** — a 0.05mm wall in a 50mm box — is below the grid while
+  the solid's extent is not. Finding it means sampling the field numerically, and that is a
+  test-only capability here: under real libfive `_sdf_fn(x, y, z)` returns an expression tree, not
+  a float (only `tests/mock_libfive.py` evaluates), so production code cannot probe its own field.
+* **A mesh smaller than its analytic box is not evidence of loss.** A conservative box is legal on
+  this backend — `pie_slice` keeps the full disc's bounds by design (PAR-5,
+  `BOUNDS_NOT_YET_EXACT`) — so "shorter than its box" cannot mean "geometry went missing", and the
+  bounds comparison that looked like the obvious third guard was dropped for that reason.
+* **The empty-mesh guard cannot name its cause.** An empty field and an unresolvable one both
+  arrive as nothing, so the message names both and says a finer `res` tells them apart.
+
+### Found on the way: the new guard makes an old defect unreachable
+
+`tests/test_an_attribute_miss_is_not_a_conversion.py::test_the_probes_can_fail` is T137's control:
+it restores the pre-T137 `SdfShape2D.__getattr__` -- `return getattr(self.extrude(0.01).mesh(),
+name)` -- and asserts that every probe above it fires. With T149 in place **the restored defect
+cannot do anything at all**: 0.01mm is below two cells of the default grid, so the thin extrusion
+it meshes is refused outright and none of the three symptoms can be reached through it. That is two
+independent guards against the same defect, which is worth having -- but it leaves the control
+unable to measure the probes. It restores the *pattern* at a thickness the grid can carry
+(`extrude(1.0)`) and records why, because what the probes were written to catch is answering a
+miss by meshing an extrusion, not the number 0.01.
+
+### What E-8 adds that E-5 did not
+
+E-5 already covered a call that cannot *mean* what it says. This is a call that cannot *deliver*
+it, which is the asymmetry worth writing down: a caller looking at an empty viewport cannot tell
+it from a mistake of their own, and the library usually can. The rule's second half is the one
+that keeps it honest — where no check is possible, the limit is recorded, because "it did not
+complain" is how a silent failure gets read as a pass.

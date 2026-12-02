@@ -66,11 +66,17 @@ def discover_parts() -> dict[str, type]:
     seen: set[int] = set()
     found: dict[str, type] = {}
     for module_info in pkgutil.iter_modules(parts.__path__):
+        # A PART IS NEVER IN A PRIVATE MODULE. The exclusion here used to be the single name
+        # "Buildable", so when `Buildable2D` joined it in `_buildable` the walk collected the
+        # mixin as a part and tried to build its `shape` -- which raises `NotImplementedError` by
+        # design. The rule the name was standing in for is the module it lives in (T147).
+        if module_info.name.startswith("_"):
+            continue
         module = importlib.import_module(f"pybosl2.parts.{module_info.name}")
         for name, obj in vars(module).items():
             if not (inspect.isclass(obj) and obj.__module__ == module.__name__):
                 continue
-            if name.startswith("_") or name == "Buildable" or id(obj) in seen:
+            if name.startswith("_") or id(obj) in seen:
                 continue
             if not isinstance(inspect.getattr_static(obj, "shape", None), property):
                 continue

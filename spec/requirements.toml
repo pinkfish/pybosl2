@@ -1850,12 +1850,23 @@ aliases = ["S-41"]
 layer = "contract"
 section = "6.13 Import, export and interchange"
 statement = '''
-SVG import produces ordinary geometry: outlines (`svg_outlines`), a `Region` (`region_from_svg`), grouped elements (`svg_element_groups`), and colour-carrying rings (`svg_rings_with_colors`) — with curve flattening controlled by the ordinary resolution arguments (§8).
+SVG import produces ordinary geometry: outlines (`svg_outlines`), a `Region` (`region_from_svg`), grouped elements (`svg_element_groups`), and colour-carrying rings (`svg_rings_with_colors`) — with curve flattening controlled by the ordinary resolution arguments (§8). What it answers with MUST be the document's own user units — the coordinates written in the file — whatever physical size or aspect-ratio rule its root declares; and the resolution arguments MUST mean the same thing in every file, because `fs` is a length in those same units.
 '''
 enforced_by = [
     "tests/test_svg.py",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_rings_are_the_numbers_the_file_was_written_with",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_an_inkscape_page_measures_its_own_page",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_a_stroke_is_as_wide_as_the_file_says",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_fragment_count_does_not_depend_on_the_declared_size",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_a_stretched_viewbox_keeps_its_two_scales",
+    "tests/test_the_drawing_comes_back_in_millimetres.py::test_the_drawings_that_were_right_are_untouched",
 ]
 status = "enforced"
+note = '''
+The units half was added in T148, measured rather than assumed. `svgelements` resolves the viewBox -> viewport transform before it returns any point, so what arrived was viewport px: an Inkscape page of `width="210mm" viewBox="0 0 210 297"` read **794** units across for its 210, a 2-unit stroke in a millimetre file measured **7.56** wide and 60.47 long for 2 and 16, and the same circle at `fs=2` sampled **97** points where an identical unitless file sampled **29** -- the resolution arguments quietly meaning something different per file. The docstring had promised "the SVG's own USER UNITS" since T15, and it was true only of a file that declares no size, which is not what Inkscape, Illustrator, OpenSCAD or this library's own `write_outlines` write.
+
+The transform is taken from the parsed root rather than re-derived from the `viewBox` attribute, because the root's `Viewbox` carries `preserveAspectRatio`: a `preserveAspectRatio="none"` file really is scaled non-uniformly, and a uniform re-derivation is wrong by the aspect ratio -- which has its own row in the table and its own failing control. Clipping, clip paths and stroke buffering stay in the arriving space, where the mask and the lengths agree; each ring is mapped once on its way out. A root that declares no size with its viewBox at the origin has an identity transform, so every file this repository was already reading correctly reads the same: `tests/test_svg.py` passed unchanged through the task, and the committed flag still measures 600 x 400.
+'''
 
 [[requirement]]
 id = "SPEC-S-42"
@@ -1891,16 +1902,22 @@ section = "6.13 Import, export and interchange"
 title = "There is a way out of the library."
 keyword = "MUST"
 statement = '''
-A caller who has built something MUST be able to write it to a file: `shape.export(path)` on any shape, `VNF.export(path)` on any mesh, with the format taken from the suffix and overridable. This section is titled "import, export and interchange" and specified only import; a modelling toolkit whose output can be *displayed* but not *saved* is not finished, and "drive the app yourself" is not an answer for a library whose L0 promise is that geometry works with no CAD runtime present (A-2).
+A caller who has built something MUST be able to write it to a file: `shape.export(path)` on any shape, `VNF.export(path)` on any mesh, `Path2D.export(path)`/`Region.export(path)` on any outline, with the format taken from the suffix and overridable. This section is titled "import, export and interchange" and specified only import; a modelling toolkit whose output can be *displayed* but not *saved* is not finished, and "drive the app yourself" is not an answer for a library whose L0 promise is that geometry works with no CAD runtime present (A-2).
 '''
 enforced_by = [
     "tests/test_sweep_contract.py",
+    "tests/test_the_flat_way_out.py::test_a_path_and_a_region_are_both_a_way_out",
 ]
 candidates = [
     "tests/test_export.py",
     "tests/test_no_mesher.py::test_exporting_surfaces_the_real_error",
 ]
 status = "enforced"
+note = '''
+*T147 left one thing recorded here, and T148 closed it: the rings came back in viewport px for a file that declares a physical size, so a drawing written in millimetres by `write_outlines` did not read back in millimetres. It does now (S-41), which makes this library's own writer and reader an exact round trip rather than one up to a convention.*
+
+The clause reads "on any shape", and after T147 it is true of every *outline* and every mesh but still not of 2-D **geometry**: a `Flat` -- the CSG `Bosl2Shape2D` or the field's `SdfShape2D` -- has no `export`. The reason is not an oversight to tidy away. A drawing is written from ring points, and a 2-D shape is the one form that cannot hand any over: on the CSG side its rings live inside the native handle, and on the SDF side it is a field, which has no rings at all by construction (B-5 is the same wall `projection` meets). Both routes exist from the data -- `Path2D` and `Region` are what a 2-D shape is usually built *from* -- so what is missing is a way back out of geometry, not a writer.
+'''
 
 [[requirement]]
 id = "SPEC-S-54"
@@ -1910,10 +1927,16 @@ section = "6.13 Import, export and interchange"
 title = "Export is pure where it can be."
 keyword = "MUST"
 statement = '''
-Mesh formats that are pure data — STL (binary and ASCII), OBJ, OFF, PLY — MUST be written by pybosl2 itself from a `VNF`, with no native runtime involved, so exporting works everywhere `import pybosl2` does. A solid exports by meshing to a `VNF` first; where a backend can only mesh through its runtime, the requirement is that runtime, not a hand-rolled second mesher. Formats that are a CAD kernel's own (3MF, AMF, DXF, SVG out) MAY delegate, and MUST raise naming what is missing rather than writing a broken file.
+Mesh formats that are pure data — STL (binary and ASCII), OBJ, OFF, PLY — MUST be written by pybosl2 itself from a `VNF`, with no native runtime involved, so exporting works everywhere `import pybosl2` does. A solid exports by meshing to a `VNF` first; where a backend can only mesh through its runtime, the requirement is that runtime, not a hand-rolled second mesher. **Two dimensions go out as a drawing**, written the same way and for the same reason: a closed outline is a list of ring points, so SVG -- text describing those rings -- is pure data by the same test that makes an ASCII STL one, and `Path2D`, `Region` and a flat part MUST all write one with no runtime involved. The two halves are not interchangeable and neither MAY guess: an outline asked for a mesh format MUST refuse naming the extrusion that would give it a thickness, and a solid asked for a drawing format MUST refuse naming the projection that would give it an outline. Formats that are a CAD kernel's own (3MF, AMF), and formats nothing in the dependency set can read back to check what was written (DXF), MAY delegate, and MUST raise naming what is missing rather than writing a broken file.
 '''
 enforced_by = [
     "tests/test_sweep_contract.py",
+    "tests/test_the_flat_way_out.py::test_the_drawing_is_the_outline_that_was_modelled",
+    "tests/test_the_flat_way_out.py::test_the_drawing_is_in_millimetres",
+    "tests/test_the_flat_way_out.py::test_a_drawing_needs_no_backend_at_all",
+    "tests/test_the_flat_way_out.py::test_a_mesh_format_names_the_extrusion_that_would_make_one",
+    "tests/test_the_flat_way_out.py::test_a_solid_asked_for_a_drawing_names_the_projection",
+    "tests/test_the_flat_way_out.py::test_dxf_says_what_is_missing_rather_than_being_written_on_faith",
 ]
 candidates = [
     "tests/test_export.py::test_a_kernel_format_is_refused_by_name",
@@ -1921,6 +1944,12 @@ candidates = [
     "tests/test_export.py::test_writing_a_mesh_touches_no_native_module",
 ]
 status = "enforced"
+
+note = '''
+`SVG out` was in this rule's delegate-it list -- alongside 3MF and AMF, as "a CAD kernel's own" -- until T147, and it never belonged there. An SVG of closed rings is text, no more a kernel's format than the ASCII STL this module already writes, and the library had been *reading* SVG into real outlines since T15 (`pybosl2.svg`, on the hard dependency `svgelements`) while this sentence said it could not write one. The misclassification had a cost beyond tidiness: it was the reason the three flat parts had no `export` for two tasks (S-51), because the only answer the spec allowed them was a refusal.
+
+DXF stays delegated, and the reason is sharper than "a kernel owns it": nothing in the dependency set can read a DXF back, so a file written here could never be compared against the outline it came from. Every SVG the suite writes is re-read through a separate implementation and compared point for point -- 5e-9 mm, the writer's ten-significant-digit formatting -- and an unchecked writer is exactly how the broken file this rule's last clause is about gets shipped. Adding a DXF reader to the dependency set is a decision about dependencies, not about geometry.
+'''
 
 [[requirement]]
 id = "SPEC-S-55"
@@ -2106,12 +2135,16 @@ layer = "contract"
 section = "6.16 Display and output"
 title = "Builders delegate."
 statement = '''
-A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same convenience for saving and measuring, and all four come from one mixin rather than being written per class (PLAN O-1c).
+A part or any other builder exposes `show()` as a convenience that shows its `shape`, so a caller never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same convenience for saving and measuring, and all four come from one mixin rather than being written per class (PLAN O-1c). A builder whose shape is *flat* takes the same surface from the flat mixin, minus `vnf`: an outline has no mesh until a caller gives it a height, so the honest answer there is the absence rather than a method that invents a thickness.
 '''
 enforced_by = [
     "tests/test_backend_parity.py",
     "tests/test_every_part_builds.py::test_the_delegating_surface_is_the_one_the_mixin_declares",
     "tests/test_every_part_builds.py::test_a_part_hands_over_its_mesh_without_being_opened",
+    "tests/test_the_flat_way_out.py::test_the_flat_parts_take_their_surface_from_the_flat_mixin",
+    "tests/test_the_flat_way_out.py::test_a_flat_part_has_no_mesh_and_does_not_pretend_to",
+    "tests/test_the_flat_way_out.py::test_a_flat_part_measures_and_writes_without_being_opened",
+    "tests/test_the_flat_way_out.py::test_the_drawing_a_part_shows_is_the_drawing_it_writes",
 ]
 candidates = [
     "tests/test_exports.py::test_part_show_returns_the_shape",
@@ -2121,7 +2154,9 @@ status = "enforced"
 note = '''
 `vnf` was the one of the four that was not there. `show`, `export` and `bounds` were all on `Buildable`; `part.vnf()` raised `AttributeError` on all 48 parts that mix it in, while `part.shape.vnf()` worked -- the reach inside that this rule exists to remove, on the call that measures rather than displays, and `export` was already meshing internally to validate what it writes. It was found from the other end of the repository (T144): of the visual catalogue's 93 expressions exactly one does not end in `.shape`, because `hex_mask` is an alias for the `HexDriveMask` *class*, and that was the only row the catalogue's new mesh reference could not measure.
 
-Three of the 51 discovered parts -- `SpurGear2d`, `Rack2d`, `TorxMask2d` -- do not mix `Buildable` in at all: they declare `shape` and a `show` of their own and have no `export`, `bounds` or `vnf`. `vnf` is right to be absent on a 2-D profile; that the other two are missing is recorded in TASKS.md (T144) and not fixed.
+Three of the 51 discovered parts -- `SpurGear2d`, `Rack2d`, `TorxMask2d` -- mixed nothing in at all: they declared `shape` and a `show` of their own and had no `export`, `bounds` or `vnf`. **Closed in T147** by `Buildable2D`, which took three parts' hand-written `show` with it. `vnf` stays absent, for the reason now in the statement above. What held the gap open for a task and a half was not the delegation but the decision behind it -- what a flat part's `export` writes -- and the answer is a drawing (S-54): the same three lines of delegation as the solid mixin, over a writer that had to be built first.
+
+`SpurGear2d` keeps one override, and it is the hook the flat mixin declares rather than a per-class copy: `region()`, because its bore is a second ring and a gear cut without its bore is the wrong part. `show`, `export` and `bounds` all work from `region()`, so the hole is in all three or in none.
 '''
 
 [[requirement]]
@@ -3082,6 +3117,29 @@ candidates = [
 status = "enforced"
 
 [[requirement]]
+id = "SPEC-R-8"
+aliases = ["R-8"]
+layer = "contract"
+section = "8.3 Ambient defaults"
+title = "`res` is a length in disguise."
+keyword = "MUST"
+statement = '''
+The SDF backend's `res` is samples per millimetre, and the engine turns it into a length: `frep()` passes it to libfive as `min_feature = 1/res`, the size at which its octree stops subdividing, so `1/res` is the finest feature that will survive meshing and **higher is finer**. Three things follow and all three are requirements. Documentation of `res` MUST say which way round it is, because the engine's own `frep(..., res=0.1)` example reads like a pitch. `res` MUST be a positive, finite number — it is not an opt-out the way `fn=0` is (R-5), and `res=0` is `1/0`. And a shape whose extent is under two of those cells MUST be refused, naming the `res` that would carry it (E-8): such a shape is not meshed coarsely, it is lost, and the caller sees an empty result indistinguishable from a mistake of their own.
+'''
+enforced_by = [
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_cell_size_is_the_reciprocal_of_the_resolution",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_resolution_that_is_not_positive_is_refused_where_it_is_given",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_resolution_that_is_not_a_number_is_refused_by_type",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_boundary_is_two_cells_and_it_is_not_a_fudge",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_resolution_is_not_a_pitch_and_the_refusal_says_which_way_round_it_is",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_default_resolution_is_accepted_everywhere_it_matters",
+]
+status = "enforced"
+note = '''
+The meaning was traced to the engine rather than assumed, because the two plausible readings differ by a factor of `res**2` and the library's own docstrings could not settle it: PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's C API does `settings.min_feature = 1/res`. libfive's *header comment* for that function says res "should be approximately half the model's smallest feature size", which describes `min_feature` and not `res` — it is stale against the implementation three lines below it, and following it would have inverted the rule. The library's docstrings ("higher = finer") were right.
+'''
+
+[[requirement]]
 id = "SPEC-D-9"
 aliases = ["D-9"]
 layer = "contract"
@@ -3270,6 +3328,37 @@ candidates = [
     "tests/test_shape_contract.py",
 ]
 status = "enforced"
+
+[[requirement]]
+id = "SPEC-E-8"
+aliases = ["E-8"]
+layer = "contract"
+section = "9. Error contract"
+title = "A wrong answer we can see coming is an error."
+keyword = "MUST"
+statement = '''
+Where the library can determine, from what it has already been given, that an operation will not produce the geometry the call describes — nothing at all, or output with part of the shape missing — it MUST raise at the moment that becomes knowable, naming the cause and the parameter that fixes it, rather than handing back the degraded result. This is E-5 one step earlier: E-5 governs a call that cannot *mean* what it says, and this governs one that cannot *deliver* it. The asymmetry is the point — a caller looking at an empty viewport, an empty STL or a part with a feature missing cannot tell that from a modelling mistake of their own, while the library frequently can, and a check it declines to make is a question the caller is left to answer by bisecting their own model. Where no check is possible the limit MUST be recorded rather than implied, because "it did not complain" is how a silent failure gets read as a passing result.
+'''
+enforced_by = [
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_shape_finer_than_the_grid_is_refused_with_the_resolution_that_fits",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_same_shape_meshes_once_the_resolution_can_carry_it",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_field_that_meshes_to_nothing_says_so",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_refusal_arrives_through_the_facade_as_well",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_cutter_below_the_grid_is_refused_naming_the_cutter",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_union_term_below_the_grid_is_refused_naming_the_term",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_an_ordinary_hole_is_not_refused",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_scaling_the_composition_up_lifts_the_refusal",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_transform_that_cannot_resize_a_feature_keeps_the_refusal",
+    "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_part_nested_three_booleans_deep_still_reaches_the_mesh",
+]
+status = "enforced"
+note = '''
+Added in T149 from a user report, and the first thing it governs is the SDF backend's `res` (R-8), where nothing had been checked at all: `res=0` built a shape and handed libfive `min_feature = 1/0`, `res=-4` built one, and a solid finer than the sampling grid was meshed to nothing and exported as an empty file. The guard that does the most work is the one a caller cannot replace with a measurement: a cutter or a union term below the grid leaves the shape around it intact, so the result measures exactly what was asked for while the hole or the lug is missing. The booleans record the smallest operand they were handed and meshing refuses on it. A further check was designed and rejected for being unsound rather than unnecessary — inferring the wall a difference leaves from `cutter.mn - base.mn`, which rests on bounding boxes, and an AABB is conservative for a rotated cutter: a diagonal rod through a plate would report a 0.05mm wall where the real wall is 5mm.
+
+The rule is deliberately about what is *knowable* rather than about everything that can go wrong — the two limits found while writing the first implementation are recorded in `pybosl2/sdf/_resolution.py` rather than pretended away: a thin feature inside a large solid is below the grid while the solid's own extent is not, and a mesh smaller than its analytic box is not evidence of loss, because a conservative box is legal here (`pie_slice` keeps the full disc's bounds by design, PAR-5).
+
+The clause about recording what cannot be checked is the other half of the same idea. B-10's silent font substitution is the oldest example in this spec: there is no portable way to enumerate a host's fonts, so the departure is documented in every `font:` docstring and pinned by a test instead of being left for a caller to notice that their letters came out 7.3% narrow.
+'''
 
 [[requirement]]
 id = "SPEC-DOC-1"

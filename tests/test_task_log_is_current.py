@@ -80,7 +80,11 @@ def test_every_task_the_spec_narrates_is_in_the_task_log() -> None:
 #: task that made a change started partway through the project, so these are historical rather than
 #: dropped -- the spec covers their work in prose that does not cite a number. Measured, not
 #: chosen, and it only shrinks: a *new* task landing here means its spec paragraph was skipped.
-UNNARRATED_BUDGET = 19
+#: 19 until T147, which cited **T15** in passing -- the task that taught this library to read an
+#: SVG, named because T147's own paragraph is about the same format going the other way. A number
+#: comes off this budget when some later task has reason to name it, which is the only way a
+#: historical gap closes honestly.
+UNNARRATED_BUDGET = 18
 
 
 def test_no_task_lands_in_the_log_without_a_spec_paragraph() -> None:

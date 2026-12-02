@@ -27,7 +27,9 @@ from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.path2d import Path2D
 
 if TYPE_CHECKING:  # for the annotations only -- importing shapes2d here would be circular
+    import os
     from collections.abc import Iterator, Sequence
+    from pathlib import Path as FilePath
     from typing import TypeAlias
 
     from pybosl2._backend import Solid
@@ -417,6 +419,46 @@ class Region:
             strokes=strokes,
             clip_to_viewbox=clip_to_viewbox,
         )
+
+    def export(self, path: "str | os.PathLike[str]", *, file_format: str | None = None) -> "FilePath":
+        """Write this region to a 2-D drawing file (SPEC S-53, S-54).
+
+        The other end of :meth:`from_svg`: a region read from a drawing, offset and rounded, goes
+        back out as a drawing. Holes survive, because the file is written as one even-odd
+        ``<path>`` -- the same rule this class reads nesting back by, and the rule a ring inside a
+        ring means in both directions.
+
+        The file is in millimetres, so a laser cutter or CAM tool reads it at the size it was
+        modelled.
+
+        Args:
+            path: destination file; its suffix picks the format (``.svg``).
+            file_format: explicit format name, overriding the suffix.
+
+        Returns:
+            The path written, so the call can be chained or logged.
+
+        Raises:
+            Bosl2ValueError: If the format is unknown or a mesh format, or the region is empty or
+                flat.
+
+        Examples:
+            .. pythonscad-example::
+
+                from pybosl2 import Path2D, Region
+
+                plate = Path2D([[0, 0], [60, 0], [60, 40], [0, 40]], closed=True)
+                window = Path2D([[20, 15], [40, 15], [40, 25], [20, 25]], closed=True)
+                drawing = Region.even_odd([plate, window])
+                drawing.export("plate.svg")
+                drawing.geometry().linear_extrude(height=2).show()
+
+        """
+        from pathlib import Path as _FilePath
+
+        from pybosl2.export import write_outlines
+
+        return write_outlines([p.to_list for p in self.paths], _FilePath(path), file_format=file_format)
 
     @classmethod
     def even_odd(cls, paths: "Sequence[Path2D]") -> "Region":

@@ -651,12 +651,15 @@ resolution rules in §8, and the error contract in §9.
 
 ### 6.13 Import, export and interchange
 
-`svg`, `vnf`, `shapes2d/ops`, `shapes3d/base`
+`svg`, `vnf`, `export`, `shapes2d/ops`, `shapes3d/base`
 
 * **S-41** SVG import produces ordinary geometry: outlines (`svg_outlines`), a `Region`
   (`region_from_svg`),
   grouped elements (`svg_element_groups`), and colour-carrying rings (`svg_rings_with_colors`) —
-  with curve flattening controlled by the ordinary resolution arguments (§8).
+  with curve flattening controlled by the ordinary resolution arguments (§8). What it answers with
+  MUST be the document's own user units — the coordinates written in the file — whatever physical
+  size or aspect-ratio rule its root declares; and the resolution arguments MUST mean the same thing
+  in every file, because `fs` is a length in those same units.
 * **S-42** Mesh import (`osimport`, 2-D and 3-D) returns a wrapped shape that joins the fluent API,
   not a raw
   native handle.
@@ -665,18 +668,25 @@ resolution rules in §8, and the error contract in §9.
   type for anything that wants to inspect or measure geometry without a CAD runtime.
 * **S-53 There is a way out of the library.** A caller who has built something MUST be able to write
   it to a file: `shape.export(path)` on any
-  shape, `VNF.export(path)` on any mesh, with the format taken from the suffix and overridable. This
-  section is titled "import, export and interchange" and specified only import; a modelling toolkit
-  whose output can be *displayed* but not *saved* is not finished, and "drive the app yourself" is
-  not an answer for a library whose L0 promise is that geometry works with no CAD runtime present
-  (A-2).
+  shape, `VNF.export(path)` on any mesh, `Path2D.export(path)`/`Region.export(path)` on any outline,
+  with the format taken from the suffix and overridable. This section is titled "import, export and
+  interchange" and specified only import; a modelling toolkit whose output can be *displayed* but
+  not *saved* is not finished, and "drive the app yourself" is not an answer for a library whose L0
+  promise is that geometry works with no CAD runtime present (A-2).
 * **S-54 Export is pure where it can be.** Mesh formats that are pure data — STL (binary and ASCII),
   OBJ, OFF, PLY — MUST be written by
   pybosl2 itself from a `VNF`, with no native runtime involved, so exporting works everywhere
   `import pybosl2` does. A solid exports by meshing to a `VNF` first; where a backend can only mesh
-  through its runtime, the requirement is that runtime, not a hand-rolled second mesher. Formats
-  that are a CAD kernel's own (3MF, AMF, DXF, SVG out) MAY delegate, and MUST raise naming what is
-  missing rather than writing a broken file.
+  through its runtime, the requirement is that runtime, not a hand-rolled second mesher. **Two
+  dimensions go out as a drawing**, written the same way and for the same reason: a closed outline
+  is a list of ring points, so SVG -- text describing those rings -- is pure data by the same test
+  that makes an ASCII STL one, and `Path2D`, `Region` and a flat part MUST all write one with no
+  runtime involved. The two halves are not interchangeable and neither MAY guess: an outline asked
+  for a mesh format MUST refuse naming the extrusion that would give it a thickness, and a solid
+  asked for a drawing format MUST refuse naming the projection that would give it an outline.
+  Formats that are a CAD kernel's own (3MF, AMF), and formats nothing in the dependency set can read
+  back to check what was written (DXF), MAY delegate, and MUST raise naming what is missing rather
+  than writing a broken file.
 * **S-55 Export refuses to write nonsense.** A mesh that is not watertight, or is wound inside-out,
   is a bug the caller wants to hear about
   before a slicer tells them. `export()` validates (`VNF.is_watertight`, positive `volume()`) and
@@ -727,7 +737,9 @@ resolution rules in §8, and the error contract in §9.
   shows its `shape`, so a caller
   never has to reach inside to display something. `export()`, `bounds()` and `vnf()` are the same
   convenience for saving and measuring, and all four come from one mixin rather than being written
-  per class (PLAN O-1c).
+  per class (PLAN O-1c). A builder whose shape is *flat* takes the same surface from the flat mixin,
+  minus `vnf`: an outline has no mesh until a caller gives it a height, so the honest answer there
+  is the absence rather than a method that invents a thickness.
 * **S-52 `show()` needs a renderer.** With the pip wheel alone it marks the object for output; the
   PythonSCAD **app** is what puts it on
   screen. Documentation examples therefore end in `.show()` and are rendered by the docs build, not
@@ -1026,6 +1038,16 @@ as the mathematics allows.
   where it
   was built.
 * **R-7** With nothing set anywhere, the renderer's own defaults apply (`$fa=12`, `$fs=2`).
+* **R-8 `res` is a length in disguise.** The SDF backend's `res` is samples per millimetre, and the
+  engine turns it into a length: `frep()`
+  passes it to libfive as `min_feature = 1/res`, the size at which its octree stops subdividing, so
+  `1/res` is the finest feature that will survive meshing and **higher is finer**. Three things
+  follow and all three are requirements. Documentation of `res` MUST say which way round it is,
+  because the engine's own `frep(..., res=0.1)` example reads like a pitch. `res` MUST be a
+  positive, finite number — it is not an opt-out the way `fn=0` is (R-5), and `res=0` is `1/0`. And
+  a shape whose extent is under two of those cells MUST be refused, naming the `res` that would
+  carry it (E-8): such a shape is not meshed coarsely, it is lost, and the caller sees an empty
+  result indistinguishable from a mistake of their own.
 
 ### 8.4 Units and frame
 
@@ -1070,6 +1092,17 @@ as the mathematics allows.
   projection that resolves it (C-4, C-16).
   The static error is the first line of defence and the right one, but this library's users drive a
   CAD app and mostly do not run a type checker, so the contract cannot rest on it alone.
+* **E-8 A wrong answer we can see coming is an error.** Where the library can determine, from what
+  it has already been given, that an operation will not
+  produce the geometry the call describes — nothing at all, or output with part of the shape missing
+  — it MUST raise at the moment that becomes knowable, naming the cause and the parameter that fixes
+  it, rather than handing back the degraded result. This is E-5 one step earlier: E-5 governs a call
+  that cannot *mean* what it says, and this governs one that cannot *deliver* it. The asymmetry is
+  the point — a caller looking at an empty viewport, an empty STL or a part with a feature missing
+  cannot tell that from a modelling mistake of their own, while the library frequently can, and a
+  check it declines to make is a question the caller is left to answer by bisecting their own model.
+  Where no check is possible the limit MUST be recorded rather than implied, because "it did not
+  complain" is how a silent failure gets read as a passing result.
 
 ---
 
@@ -1194,6 +1227,14 @@ there in the same commit as the code (§13 rule 4).
 **T144 gave the other ninety catalogue rows a reference, and found two things on the way there that nothing was looking at.** T143 could hold three variants against the library because a `cyl` is one profile revolved; the remaining 90 are booleans, lofts and hand-written meshes with no such form, and DOC-3's note said a reference for them meant measuring the library's own `VNF` the way `stl_metrics` measures an STL. It does, and it is cheaper than it looked: the `pythonscad` **wheel** is a test dependency and is installed in CI while the *app* is not, so every catalogue expression builds in-process and meshes through `Solid.vnf()` — 93 solids measured in 7 seconds, from today's library rather than from bytes committed months ago, with no STL export, no float32 round trip and no `--backend Manifold`. **The bounding box agrees on every axis of every variant to 3e-6 mm** — the float32 quantum an STL stores a coordinate in, so the two meshes agree as closely as the file can record them — the volume to 0.0035% at worst (`gears-helical`, a tooth flank tessellated two ways), and the control is the pre-T143 tree, where the same file fails on `shapes3d-cone` and on nothing else. What it is not is independent of the CSG kernel — most of these are booleans and the same kernel evaluates them either way — but it answers the question the catalogue actually got wrong, which is whether the published numbers are still this library's. **The three watertightness disagreements are not a defect:** a `WireBundle` is hex-packed, so `VNF.is_watertight()` sees several closed shells where the app's boolean union welds tangent tubes into edges with four incident faces — the half of T134's disagreement that was never a bug, pinned by re-measuring 441, 196 and 196 four-valent edges with **no** degenerate triangle, which is what tells a weld from the slivers T134 fixed. **The first thing it found was a hole in T143's own gate.** The `bbox` column rounds each extent to a whole millimetre and **7 axes across 4 variants sit exactly on a .5 boundary**, so `round()` breaks the tie on the last bit of a float: the committed 10.5 prints 10 and the same plate meshed in-process measures 10.500000000000004 and prints 11, a millimetre of published box turning on 4e-15 mm. The cache carries the unrounded extents now and the gate compares the numbers, with the printed value as the second condition — the pairing the volume already had, for the same reason. **The second was the width of the parts library.** Of the 93 expressions exactly one does not end in `.shape`, because `hex_mask` is an alias for the class, and it was the only row that could not be measured at all: `Buildable` delegated `show`, `export` and `bounds` to a part's shape and not `vnf`, so `part.vnf()` raised `AttributeError` on all 48 parts that mix it in while `part.shape.vnf()` worked — the reach inside that S-51 exists to remove, on the one call that measures, in a mixin whose `export` was already meshing internally to validate what it writes.
 
 **T144 also specified what nothing had: where a letter comes from.** 2-D `text()` builds on the SDF backend now (PR #361), by reading PythonSCAD's glyph contours and assembling them into a field — so `text()` is the one façade shape whose geometry pybosl2 does not define, and three consequences were written down nowhere. It is **the only SDF constructor that needs the CSG runtime**; the backend's other two reaches into `pythonscad` are the mesh door and the render-time bake, both on the way out, and a ratchet now holds the list to those three. The two backends therefore agree on text **exactly** rather than up to tessellation — 19.7222 × 10.7639 on both — because a glyph outline has no tessellation to differ in, which is a stronger statement than PAR-5 asks for and the reason it is asserted to the digit. And **an unknown font name does not raise**: the host's engine substitutes, silently, 7.3% narrower, with nothing in the result to say so, which makes `font=` the one argument in the library where the same call builds different geometry on two machines. There is no portable way to enumerate a host's fonts, so §9's error contract cannot reach it and it is a documented departure (B2-4) rather than a defect with a fix. **What was actually wrong was the message.** `native()` raises on behalf of the backend it belongs to, so a caller inside `use_backend("sdf")` without `pythonscad` was told *"the 'csg' backend needs 'pythonscad' … or build on the other backend with `use_backend(...)`"* — naming a backend they had not selected and offering as the remedy the one thing they had just left, which reads the same engine anyway (SPEC B-10, E-2, E-4).
+
+**T149 made the SDF backend say so when its resolution cannot carry the shape, and the first job was finding out what `res` means.** Two readings were plausible and they differ by a factor of `res²`; nothing in the repository settled it, and the engine's own documentation actively misleads — libfive's header comment for `libfive_tree_render_mesh` says `res` "should be approximately half the model's smallest feature size", which describes `min_feature` and not `res`, three lines above an implementation that reads `settings.min_feature = 1/res`. So **`res` is samples per millimetre and `1/res` is a length**: the finest feature that survives meshing, 0.1mm at the default. Nothing had been checking any of it. `res=0` built a shape and handed libfive `1/0`; `res=-4` and `res=nan` built shapes; a 0.05mm cube at the default resolution meshed to nothing and exported as an empty file; and `res=0.05` on a 20mm box — the reading PythonSCAD's own `frep(..., res=0.1)` example invites — built a model two cells wide. There are three guards now, at the three moments something is knowable: `res` is validated where it is accepted, the shape's extent is checked against the cell size before sampling (at mesh time rather than construction, so building small and scaling up still works), and a mesh that comes back with nothing in it says so. Each refusal names the resolution that would carry the shape, because a refusal without the value that works is a dead end. The new **E-8** generalises what the request asked for: where the library can see that an operation will not produce the geometry the call describes, it raises instead of handing back the degradation — E-5 governs a call that cannot *mean* what it says, and this governs one that cannot *deliver* it. Its second half matters as much as its first: where no check is possible the limit is **recorded**, because "it did not complain" is how a silent failure gets read as a pass. Two such limits came out of the first implementation — a thin feature inside a large solid is below the grid while the solid's extent is not, and a mesh smaller than its analytic box is not evidence of loss, because a conservative box is legal here (`pie_slice` keeps the full disc's bounds by design).
+
+**T148 took the one thing T147 recorded and would not do in halves: an imported drawing now arrives in the units its file is written in.** `svgelements` resolves the viewBox → viewport transform before it hands back any point, so everything `pybosl2.svg` returned was in viewport px while its docstring had promised "the SVG's own USER UNITS" since T15 — true only of a file that declares no physical size, which is not what Inkscape, Illustrator, OpenSCAD or this library's own exporter write. An Inkscape A4 page read **718 × 1047** for 190 × 277 of drawing; a 2-unit stroke 16 long measured **7.56 × 60.47**; and the same circle at `fs=2` sampled **97** points where an identical unitless file sampled **29**, so the resolution arguments quietly meant something different per file. T147's reason for leaving it was that those three are one change — and they are: the coordinates are mapped back once on the way out, the stroke widths ride the same inverse, and `fs` moves the other way, its threshold scaled into the arriving space rather than the lengths out of it. The transform is **taken from the parsed root rather than re-derived**, because the root's `Viewbox` carries `preserveAspectRatio`: a `preserveAspectRatio="none"` file really is scaled non-uniformly, a uniform re-derivation is wrong by the aspect ratio, and the inverse of the applied transform recovers a file's own path coordinates to the digit in all nine root spellings now tested. Clipping stays in the arriving space, so T147's viewport rectangle is correct unchanged and the two fixes compose. Every file the repository was already reading correctly is untouched — an identity transform stays an identity, `tests/test_svg.py` passed unchanged, the committed flag still measures 600 × 400 — and this library's own writer and reader are now an exact round trip: 5e-9 mm of `%.10g` formatting, with nothing left to undo.
+
+**T147 closed S-51's two-task-old leftover, and what was blocking it was a sentence in this document.** Three of the 51 parts build an outline rather than a solid — `SpurGear2d`, `Rack2d`, `TorxMask2d` — and they mixed nothing in at all: each spelled out its own `show`, and none had `export` or `bounds`. T144 recorded the gap and gave the reason it was leaving it: *"closing it means deciding what a 2-D part's `export` writes, which is a decision and not a delegation."* The decision could not be made, because **S-54 listed `SVG out` among "formats that are a CAD kernel's own"**, beside 3MF and AMF — so the only export the spec allowed a flat part was a refusal. That classification was never true: an SVG of closed rings is text, no more a kernel's format than the ASCII STL this library already writes, and `pybosl2/svg.py` had been *reading* SVG into real outlines since T15 on a hard dependency, while this rule said it could not write one. A misclassification in the spec had become a missing feature in the library, and nothing connected the two until a part needed the file. A flat part writes a drawing now, `Path2D` and `Region` with it, and the file is read back through the library's own reader and compared with the outline that was modelled — same count, same order, same winding, worst deviation **5e-9 mm**, which is the writer's ten-significant-digit formatting and nothing else. `vnf` stays absent on the flat mixin: an outline has no mesh until a caller gives it a height, so the refusal names `linear_extrude` rather than inventing one — and the mirror of it, a solid asked for an `.svg`, names `projection()`. DXF stays refused on a sharper reason than the one it inherited: nothing in the dependency set can read a DXF back, so a file written here could not be checked, which is exactly how the broken file S-54's last clause is about gets shipped.
+
+**And the reader could not read what the writer wrote.** The first drawing exported came back as an *empty region* from `Region.from_svg`, and the bug behind it is older and much wider than the exporter: `_viewbox_geometry` built its clip rectangle from the `viewBox` attribute's own numbers, while the outlines arrive from `svgelements` in **viewport** coordinates with the viewBox→viewport transform already applied. Those are the same numbers only when the box starts at the origin *and* the root declares no physical size — which is how this repository's one SVG fixture happens to be written, and why the code read as though it worked. Measured on a 20×10 drawing: a box away from the origin clipped **200 units of area to 0**, and `width="20mm"` with `viewBox="0 0 20 10"` kept **200 of 2857 square px — 7%**, the lower-left corner, because the rings had been scaled by 96/25.4 and the box had not. Between them those are most of what Inkscape, Illustrator and OpenSCAD write, and the first is every file this exporter writes, since a part is centred on the origin. What clips is the viewport, whatever the viewBox maps into it, so that is what the function returns. One thing is deliberately *not* fixed and is recorded under S-53 instead: the rings still come back in px for a file that declares millimetres, which the reader's docstring had been describing as "the SVG's own user units" — true only of a unitless file.
 
 **T146 closed what T145 left, and the estimate on record was wrong in the direction that matters.** T145 had written `path_text` down as "the same kind of unwritten `text3d` was, with a route that exists and real work on top of it — cut points along the path, a frame per glyph, `top=`/`normal=` broadcasting". All three are real and none of them belongs to a backend: where a letter goes is a question about a *path*, and a path is backend-neutral. So the seventy lines of BOSL2 port the estimate was counting became **one shared helper both constructors call** (`pybosl2._helpers.plan_path_text`), the new SDF constructor is thirteen lines — make a glyph, extrude it, turn it, place it — and `pybosl2/shapes3d/extrusions.py` came down to zero over-long functions by having its layout needed twice rather than by being split to fit. **The two backends agree on both corners of the box for every row whose frames are axis-aligned and pointwise for all fourteen**, every vertex of the CSG mesh reading zero against the SDF field to a part in 1e15; the residue is rounding in a 4×4 product, and the three rows with no product to round read 5.6e-17. A turned glyph's `bounds()` cannot be compared at all, because an SDF box is the domain the field is meshed over and `multmatrix` carries the *old box*'s corners — conservative, and the same thing `text3d(spin=30)` showed in T145.
 
