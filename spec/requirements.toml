@@ -3133,10 +3133,14 @@ enforced_by = [
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_boundary_is_two_cells_and_it_is_not_a_fudge",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_resolution_is_not_a_pitch_and_the_refusal_says_which_way_round_it_is",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_default_resolution_is_accepted_everywhere_it_matters",
+    "tests/test_ambient_docs.py::test_every_res_parameter_says_which_way_round_it_goes",
+    "tests/test_ambient_docs.py::test_the_res_scan_found_the_parameters",
 ]
 status = "enforced"
 note = '''
 The meaning was traced to the engine rather than assumed, because the two plausible readings differ by a factor of `res**2` and the library's own docstrings could not settle it: PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's C API does `settings.min_feature = 1/res`. libfive's *header comment* for that function says res "should be approximately half the model's smallest feature size", which describes `min_feature` and not `res` — it is stale against the implementation three lines below it, and following it would have inverted the rule. The library's docstrings ("higher = finer") were right.
+
+*The documentation clause was the one this rule did not keep when it was written.* T149 stated it and T150 measured it: **96 of 97 `res:` entries said only what the parameter was for** -- "Sampling resolution for the SDF backend", "libfive meshing resolution passed to frep()" -- and two said which way round it goes. A requirement whose subject is documentation obliges the documentation, so the sentence was swept into all 96 and a scanner holds them, the same shape as T35's sweep that put the ambient clause (G-4) on these very entries. Three `res:` entries are exempt and named in the test: the resolvers whose subject *is* the resolution, where "higher is finer" is not what the entry is for.
 '''
 
 [[requirement]]

@@ -8463,3 +8463,41 @@ it, which is the asymmetry worth writing down: a caller looking at an empty view
 it from a mistake of their own, and the library usually can. The rule's second half is the one
 that keeps it honest — where no check is possible, the limit is recorded, because "it did not
 complain" is how a silent failure gets read as a pass.
+
+## T150 — The number says which way round it goes ✅
+
+**Requirement:** SPEC R-8 (`res` is a length in disguise — including its documentation clause),
+G-4 (a facet parameter says where its default comes from).
+
+**A requirement whose subject is documentation obliges the documentation.** T149 wrote R-8's
+third clause — *"Documentation of `res` MUST say which way round it is, because the engine's own
+`frep(..., res=0.1)` example reads like a pitch"* — and nothing checked it. Measured:
+
+| `res:` entries in `pybosl2/` | |
+|---|---|
+| saying which way round the number goes | **1** |
+| saying only what the parameter is for | **96** |
+
+"Sampling resolution for the SDF backend." "libfive meshing resolution passed to frep()." Both
+true, and neither tells a reader that the number is a density whose reciprocal is a length — which
+is the one thing they need to move it in the right direction. The sweep appends one sentence:
+
+```
+res: ... Omitted, the ambient ``use_defaults(res=...)`` value applies.
+     Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
+```
+
+96 entries across 8 files, and the shape of the job is not new: T35 put G-4's ambient clause on
+these same entries the same way. A scanner holds it
+(`test_ambient_docs.py::test_every_res_parameter_says_which_way_round_it_goes`), with the control
+beside it — removing the sentence from one entry fails exactly that entry's row (`solid.py-cube`,
+run).
+
+**Three entries are exempt and named in the test**, not in a comment: `resolve_res`, `_merge` and
+`Facets.resolved`, the resolvers whose subject *is* the resolution, where "higher is finer" is not
+what the entry is for. `sdf/_resolution.py` is already exempt from this file's other rule for the
+same reason, which is where the list came from.
+
+**What the check accepts is any statement of the direction**, not a recited sentence: `finer`,
+`1/res` or `samples per` in the entry satisfies it. A rule that demanded the exact wording would
+be a rule about a string, and the next person to improve a docstring would have to fight it.
