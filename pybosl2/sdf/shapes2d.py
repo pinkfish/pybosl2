@@ -29,7 +29,7 @@ from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2.bounds import Bounds2D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
-from pybosl2.enums import EdgeMode
+from pybosl2.enums import EdgeMode, HAlign, VAlign
 from pybosl2.exceptions import BackendRuntimeMissingError, Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
@@ -1561,8 +1561,8 @@ def text2d(
     *,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",

@@ -48,6 +48,7 @@ from pybosl2._helpers import (
 )
 from pybosl2._native import native
 from pybosl2.constants import CENTER
+from pybosl2.enums import RectAnchorType
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.vectors import v_theta as _v_theta
 
@@ -143,14 +144,14 @@ def square(
 #: `rect`'s anchor-type vocabulary. Deliberately not `AnchorType`, whose members are "hull",
 #: "box" and "intersect": BOSL2 gives `rect()` a box/perimeter choice and the round shapes a
 #: hull/intersect one, under the same parameter name.
-_RECT_ANCHOR_TYPES = ("box", "perim")
+_RECT_ANCHOR_TYPES = tuple(m.value for m in RectAnchorType)
 
 
 @backend_only("csg", neutral="pybosl2.flat.rect")
 def rect(
     size: float | Sequence[float] = 1,
     rounding: float | Sequence[float] = 0,
-    atype: str = "box",
+    atype: "RectAnchorType | str" = RectAnchorType.BOX,
     chamfer: float | Sequence[float] = 0,
     anchor: Anchor | Sequence[float] = CENTER,
     spin: float = 0,
@@ -165,7 +166,9 @@ def rect(
     Args:
         size:     size of the rectangle; a scalar uses the same size for X and Y
         rounding: corner rounding radius, or per-corner list [X+Y+,X-Y+,X-Y-,X+Y-] (default 0)
-        atype:    anchor type, "box" (bounding box) or "perim" (rounded/chamfered perimeter) (default "box")
+        atype:    what to anchor to: :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box
+                  (the default), or :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the rounded or
+                  chamfered perimeter. A string still works, since the enum is a ``StrEnum``.
         chamfer:  corner chamfer size, or per-corner list [X+Y+,X-Y+,X-Y-,X+Y-] (default 0)
         anchor:   anchor point (default CENTER)
         spin:     Z-axis rotation in degrees after anchor (default 0)
@@ -190,12 +193,14 @@ def rect(
     # shape family, faithfully to BOSL2. So it cannot route through `norm_atype`, and it was
     # validated by nothing: anything other than "perim" fell through to the box branch, so `"prim"`
     # silently anchored to the bounding box. The two differ -- a rounded 20x10 rect anchored LEFT
-    # centres at y=0 under "box" and y=2 under "perim" (T116).
-    if atype not in _RECT_ANCHOR_TYPES:
+    # centres at y=0 under "box" and at `5 - rounding` under "perim" -- y=2 for the rounding of 3
+    # this comment used to quote without naming it, and 4.0 and 3.0 for roundings of 1 and 2,
+    # measured in T152. The anchor lands where the rounded edge is tangent (T116).
+    if str(atype) not in _RECT_ANCHOR_TYPES:
         raise Bosl2ValueError(
             f"rect(): atype must be one of {', '.join(repr(a) for a in _RECT_ANCHOR_TYPES)}, got {atype!r}."
         )
-    if complex_shape and atype == "perim":
+    if complex_shape and str(atype) == RectAnchorType.PERIM:
         offset = _anchor_offset_hull(path, anchor)
         return _finish(shape, offset, spin, size=sz, anchor=anchor)
     offset = _anchor_offset_box(sz, anchor)

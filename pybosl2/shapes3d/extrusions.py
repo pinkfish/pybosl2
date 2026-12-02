@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from pybosl2.path3d import Path3D
     from pybosl2.shapes2d import Bosl2Shape2D
 from pybosl2.constants import CENTER
+from pybosl2.enums import HAlign, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.shapes2d import text as _text2d
 
@@ -124,14 +125,16 @@ def text3d(
     height: float = 1,
     size: float = 10,
     font: str = "Liberation Sans",
-    halign: str | None = None,
-    valign: str | None = None,
+    halign: "HAlign | str | None" = None,
+    valign: "VAlign | str | None" = None,
     spacing: float = 1.0,
     direction: str = "ltr",
     language: str = "en",
     script: str = "latin",
     *,
-    anchor: "Anchor | Sequence[float]" = (-1, 0, -1),
+    atype: "TextAnchorType | str | None" = None,
+    center: bool = False,
+    anchor: "Anchor | Sequence[float] | None" = None,
     spin: float = 0,
     orient: Anchor | Sequence[float] = Anchor.TOP,
     fn: int | None = None,
@@ -153,8 +156,18 @@ def text3d(
         direction: text direction: "ltr", "rtl", "ttb", "btt" (default "ltr")
         language:  language the text is in (default "en")
         script:    script the text is in (default "latin")
+        atype:     what a y-centred anchor means (BOSL2 ``atype=``):
+                   :attr:`~pybosl2.enums.TextAnchorType.BASELINE`, the default, makes it sit the
+                   letters on the origin, and
+                   :attr:`~pybosl2.enums.TextAnchorType.YCENTER` makes them straddle it. Omitted,
+                   it follows *center*, as BOSL2's does.
+        center:    centre the text on the origin: `anchor=CENTER` **and**
+                   ``atype=YCENTER`` together, which is BOSL2's ``center=true`` and the way to ask
+                   for text that is actually centred -- a y-centred anchor alone leaves the
+                   letters on the baseline (T152)
         anchor:    anchor point in the anchor language (default the baseline-left corner,
-                   ``(-1, 0, -1)``), as every other constructor takes it (SPEC C-10, PLAN O-6b).
+                   ``(-1, 0, -1)``, or the centre when *center* is set), as every other
+                   constructor takes it (SPEC C-10, PLAN O-6b).
                    *valign* is derived from its Y component when not given, which is where the
                    old ``"baseline[...]"`` string carried the typographic half (T39)
         spin:      Z-axis rotation in degrees (default 0)
@@ -177,7 +190,13 @@ def text3d(
     # than at the top because `_helpers` imports this package back (PLAN M-5).
     from pybosl2._helpers import text_placement
 
-    av, ha, va = text_placement(anchor, halign, valign)
+    # BOSL2's own two defaults, in its own order: `center` picks the anchor and what a y-centred
+    # anchor means, and either can still be given explicitly (SPEC B2-1).
+    if atype is None:
+        atype = TextAnchorType.YCENTER if center else TextAnchorType.BASELINE
+    if anchor is None:
+        anchor = Anchor.CENTER if center else (-1, 0, -1)
+    av, ha, va = text_placement(anchor, halign, valign, atype)
     flat = _text2d(
         text,
         size=size,
