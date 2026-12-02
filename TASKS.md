@@ -8262,6 +8262,11 @@ that would need a line per mixin.
   ring producer in the module, and the stroke widths and `fs` sampling live in the transformed
   space too, so moving the coordinates without moving those would trade one inconsistency for
   another. It wants its own task, and a real Inkscape file as a fixture.
+
+  *Closed by [T148](#t148--the-drawing-comes-back-in-millimetres-), which moved all three together
+  for exactly the reason given here. The estimate held: the coordinates, the stroke widths and the
+  `fs` threshold are one change, and the transform had to be taken from the parsed root rather than
+  re-derived, because `preserveAspectRatio="none"` is genuinely non-uniform.*
 * **Clipping still does not apply to a file with a size and no `viewBox`**, though a renderer's
   viewport clips there too (`overflow: hidden`). Kept, because `clip_to_viewbox` promises exactly
   what it is named and widening it would change what existing drawings import.
@@ -8279,3 +8284,182 @@ that would need a line per mixin.
   about using one as *geometry*; the object is backend-neutral data, and T147 just gave it a
   backend-free way out to a file. Left alone rather than reworded in a gear's docstring, but the
   sentence is now narrower than it reads.
+
+## T148 — The drawing comes back in millimetres ✅
+
+**Requirement:** SPEC S-41 (SVG import produces ordinary geometry, in the document's own units),
+S-53 (there is a way out of the library — and back in).
+
+**T147 recorded this one and gave the reason for leaving it**, which was that it could not be done
+in halves: *"undoing the root transform touches every ring producer in the module, and the stroke
+widths and `fs` sampling live in the transformed space too, so moving the coordinates without
+moving those would trade one inconsistency for another."* That is still true. All three moved.
+
+`svgelements` resolves the viewBox → viewport transform before it hands back any point, so
+everything `pybosl2.svg` returned was in viewport px while its docstring had promised "the SVG's
+own USER UNITS" since T15 — true only of a file that declares no physical size.
+
+| What a caller got, for a file declaring millimetres | Before | After |
+|---|---|---|
+| an Inkscape A4 page, 190 × 277 of drawing | 718 × 1047 | **190 × 277** |
+| a 2-unit stroke, 16 long | 7.56 wide, 60.47 long | **2 × 16** |
+| a circle at `fs=2` | 97 points | **29**, as in the identical unitless file |
+| the same drawing's area, 200 units² | 2857 px² | **200** |
+
+The last row is the figure T147's own test table carried, as `200 * 3.7795296²`. It reads 200 now,
+in all five of its rows, and the helper that undid the convention point by point is gone with it:
+the exporter's round trip is **the identity**, 5e-9 mm of `%.10g` formatting and nothing else.
+
+### Why the transform is taken and not derived
+
+The obvious implementation — read the `viewBox` attribute, scale by viewport ÷ viewBox — is wrong
+for one real case, and `preserveAspectRatio="none"` is it: a 40 × 10 mm viewport over a 20 × 10
+viewBox scales X twice as hard as Y, and svgelements applies exactly that. The root's `Viewbox`
+object carries the attribute, so `viewbox.transform(Viewbox("0 0 w h"))` is the transform that was
+*actually applied*, non-uniform scale and letterbox translation included. Its inverse recovers a
+file's own path coordinates **to the digit** — 1.0, 19.0, -11.0, not 0.9999 — in all nine root
+spellings the table tests.
+
+One consequence is better than it sounds: a stroke buffered in viewport space is a circle swept
+along the path, and mapping that back through a non-uniform inverse gives an **ellipse** — which
+is what non-uniform scaling really does make of a round pen. The naive "scale the width" approach
+could not express it.
+
+### What stays where it was
+
+Clipping, clip paths and stroke buffering all work in the arriving space, because that is where
+the mask, the widths and the lengths agree with each other. Each ring is mapped once, on its way
+out, after the clip. So T147's `_viewbox_geometry` — the viewport rectangle in px — is correct
+unchanged, and the two fixes compose rather than arguing.
+
+`fs` is the third thing, and it moves the other way: it is a length in user units compared against
+px lengths, so the *threshold* is scaled into the arriving space rather than the lengths out of it.
+The scale used is the geometric mean of the transform's two axes — which is what svgelements itself
+scales a stroke width by, measured (√2 × 3.7795 for the stretched case, exactly `sqrt(|det|)`).
+
+### The controls
+
+Three, each firing on a different set:
+
+| Control | What failed |
+|---|---|
+| no inverse mapping at all | **11 of 15** |
+| re-derive the transform without `preserveAspectRatio` | **2** — both stretched rows, and nothing else |
+| compare lengths against an unscaled `fs` | **1** — the fragment count |
+
+### Found and not fixed
+
+* **Nothing in the repository was reading a transformed SVG**, so nothing broke — but that is also
+  why this went unnoticed for 133 tasks. The one committed fixture declares `width="600"` with no
+  viewBox, and every inline document in `tests/test_svg.py` puts its viewBox at the origin with no
+  unit. A fixture written the way a real drawing program writes one would have caught both this
+  and T147's clip bug; the nine-row root table is the closest thing to it, and a real Inkscape
+  file would still be worth having.
+* **`fa` is still accepted and unused** (`_ = fa`), which is older than this task and unrelated to
+  units: the curve sampler counts fragments by length, so a minimum *angle* has nothing to act on
+  for a cubic. It is documented as "accepted for API parity".
+* **A `%`-sized root resolves against svgelements' default viewport**, which happens to equal the
+  viewBox, so `width="100%"` reads as user units by coincidence rather than by rule. It is in the
+  table so the coincidence is at least measured.
+
+## T149 — The resolution has to carry the shape ✅
+
+**Requirement:** SPEC E-8 (new — a wrong answer we can see coming is an error), R-8 (new — `res`
+is a length in disguise), E-4 (argument validation names the parameter), E-5 (a call that cannot
+mean what it says fails loudly).
+
+**From a user report:** *"make sure we have alerts if the sdf resolution would be too low and
+would miss parts of the output … we should be erroring when we can find errors rather than leaving
+the user to wonder what went wrong."*
+
+**The first thing to establish was what the number means**, because the two plausible readings
+differ by a factor of `res²` and nothing in this repository settled it. Traced two layers down:
+PythonSCAD's `FrepNode.cc` calls `libfive_tree_render_mesh_st(tree, region, res)`, and libfive's
+C API does exactly one thing with it — `settings.min_feature = 1/res` — after which its octree
+stops subdividing once every side of a cell is below `min_feature`. So **`res` is samples per
+millimetre and `1/res` is a length**: the finest feature that survives. The library's docstrings
+("higher = finer") were right.
+
+*libfive's own header comment for that function says `res` "should be approximately half the
+model's smallest feature size", which describes `min_feature`, not `res` — stale against the
+implementation three lines below it. Following the comment would have inverted the rule, which is
+why the implementation is what got read.*
+
+### Nothing checked any of it
+
+| Call | Before | Now |
+|---|---|---|
+| `cuboid([20,20,20], res=0)` | builds; libfive gets `min_feature = 1/0` | refused, naming `res` |
+| `res=-4`, `res=nan`, `res="10"` | all build | refused, naming `res` |
+| a 0.05mm cube at `res=10` | meshes to nothing; empty STL | refused, naming **`res=40`** |
+| `res=0.05` on a 20mm box | builds a 20mm *cell* | refused: `1/0.05 = 20mm`, use `res=1` |
+| `plate - plate` | exports an empty file | refused at the readback |
+| a 50mm plate minus a 0.04mm cutter | a plate with no hole, measuring exactly right | refused, naming the cutter |
+
+### Four guards, at the four moments something is knowable
+
+* **Where `res` is accepted** (`SdfSolid.__init__`, `PyShape2D.__init__`): positive, finite,
+  numeric. `res=0` deserves its own sentence because `fn=0` *is* meaningful in this library
+  (R-5: "ignore the ambient `fn`"), so a caller could reasonably expect `res=0` to mean something.
+* **Before sampling** (`mesh()`, ahead of `frep`): the shape's own extent against the cell size,
+  refused with the `res` that would carry it. **At mesh time rather than at construction**, on
+  purpose: a shape built small and scaled up is legitimate, and the domain is only final when it
+  is about to be sampled.
+* **Before sampling, again** — the *parts* the shape was composed from, which is what the
+  request was actually about. A 0.04mm cutter taken out of a 50mm plate leaves a 50mm result: every
+  other guard passes, the hole is simply not in the mesh, and **measuring what came back cannot
+  reveal it**, because the plate is exactly the plate that was asked for. So the booleans record
+  the smallest operand they were handed (`_finest_part`, as `(extent, description)`) and meshing
+  refuses on it, naming the cutter or the union term and the `res` that would carry it.
+* **At the readback** (`_baked()`): a mesh that came back with nothing in it names `res` and the
+  other likely cause, an empty field.
+
+The recorded figure is checked at meshing rather than refused on the spot, and the reason is a
+false positive worth avoiding: `res` is fixed at construction (R-6), so **building below the grid
+and scaling up is legal** -- `(plate - tiny).scale(100)` is a 4mm hole and meshes. `scale()`
+multiplies the figure, a transform that cannot resize a feature carries it unchanged, and the
+record composes through nested booleans, so a part three levels down still reaches the mesh.
+
+The floor is **two cells**, which is a statement about the mesher rather than a taste: one cell
+holds one surface crossing per edge, so a shape narrower than two has no room for an inside
+between its two surfaces. The message says a feature wants several cells to *look* right.
+
+### What it cannot see, recorded rather than implied
+
+* **A wall left by a difference**, which was designed and then rejected. The arithmetic is
+  tempting -- `cutter.mn[i] - base.mn[i]` is the wall on that side, and a wall under two cells is
+  lost -- but it rests on bounding boxes, and **an AABB is conservative for a rotated cutter**: a
+  diagonal rod through a plate has a box that nearly fills it, so the check would report a 0.05mm
+  wall where the real wall is 5mm. A false refusal is worse than a missed alert, and the hulls
+  that would make it sound are not carried by every shape. Not shipped, and this is the reason.
+
+* **A thin feature inside a large solid** — a 0.05mm wall in a 50mm box — is below the grid while
+  the solid's extent is not. Finding it means sampling the field numerically, and that is a
+  test-only capability here: under real libfive `_sdf_fn(x, y, z)` returns an expression tree, not
+  a float (only `tests/mock_libfive.py` evaluates), so production code cannot probe its own field.
+* **A mesh smaller than its analytic box is not evidence of loss.** A conservative box is legal on
+  this backend — `pie_slice` keeps the full disc's bounds by design (PAR-5,
+  `BOUNDS_NOT_YET_EXACT`) — so "shorter than its box" cannot mean "geometry went missing", and the
+  bounds comparison that looked like the obvious third guard was dropped for that reason.
+* **The empty-mesh guard cannot name its cause.** An empty field and an unresolvable one both
+  arrive as nothing, so the message names both and says a finer `res` tells them apart.
+
+### Found on the way: the new guard makes an old defect unreachable
+
+`tests/test_an_attribute_miss_is_not_a_conversion.py::test_the_probes_can_fail` is T137's control:
+it restores the pre-T137 `SdfShape2D.__getattr__` -- `return getattr(self.extrude(0.01).mesh(),
+name)` -- and asserts that every probe above it fires. With T149 in place **the restored defect
+cannot do anything at all**: 0.01mm is below two cells of the default grid, so the thin extrusion
+it meshes is refused outright and none of the three symptoms can be reached through it. That is two
+independent guards against the same defect, which is worth having -- but it leaves the control
+unable to measure the probes. It restores the *pattern* at a thickness the grid can carry
+(`extrude(1.0)`) and records why, because what the probes were written to catch is answering a
+miss by meshing an extrusion, not the number 0.01.
+
+### What E-8 adds that E-5 did not
+
+E-5 already covered a call that cannot *mean* what it says. This is a call that cannot *deliver*
+it, which is the asymmetry worth writing down: a caller looking at an empty viewport cannot tell
+it from a mistake of their own, and the library usually can. The rule's second half is the one
+that keeps it honest — where no check is possible, the limit is recorded, because "it did not
+complain" is how a silent failure gets read as a pass.

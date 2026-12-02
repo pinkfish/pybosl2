@@ -28,7 +28,10 @@ PACKAGE = ROOT / "pybosl2"
 FACET_PARAMETERS = ("fn", "fa", "fs", "res")
 
 #: `defaults.py` defines the ambient values, so pointing its own parameters at them is circular.
-EXEMPT_FILES = {"defaults.py"}
+#: `defaults.py` is where the ambient values live, and `sdf/_resolution.py` is where what one
+#: *means* lives (`min_feature`, `refuse_bad_res`): both reason about a facet control rather than
+#: accepting one, so "omitted, the ambient value applies" would be false of them (T149).
+EXEMPT_FILES = {"defaults.py", "_resolution.py"}
 
 #: Facet parameters still undocumented, and every one of them for the same reason: its callable
 #: has **no `Args:` section at all**, which is a PLAN D-P4 defect in its own right and a bigger

@@ -38,7 +38,10 @@ DEFAULT_FN: int | None = None
 DEFAULT_FA: float | None = None
 #: Default minimum fragment size in the SVG's own user units (``fs``).  Curved segments
 #: get ``max(3, ceil(segment_length / fs))`` points, which keeps short curves light and
-#: long curves smooth.
+#: long curves smooth. User units, and it took T148 to make that true: the lengths being
+#: measured are in viewport px, so the threshold is scaled into that space rather than the
+#: lengths out of it -- before which the same circle at ``fs=2`` sampled 97 points in a
+#: millimetre-sized file and 29 in an identical unitless one.
 DEFAULT_FS: float = 2.0
 
 
@@ -113,14 +116,14 @@ def svg_outlines(
             every imported drawing comes out mirrored.
 
     Returns:
-        One list of ``[x, y]`` points per ring, in the document's VIEWPORT units -- px. Those are
-        the SVG's own user units exactly when the root declares no physical size and its viewBox
-        starts at the origin, which is how a traced drawing usually arrives. When the root says
-        ``width="210mm"``, ``svgelements`` applies the viewBox -> viewport transform first, so the
-        rings come back 96/25.4 = 3.7795x larger than the millimetres the file names, with the
-        viewBox origin moved to the corner (measured in T147). Nothing here guesses at a physical
-        size: scale the result to whatever the part needs. The renderer's own importer makes a
-        different guess again -- px to mm at 72 dpi, a factor of 25.4/72.
+        One list of ``[x, y]`` points per ring, in the SVG's own USER UNITS -- the numbers written
+        in the file, whatever physical size its root declares. An Inkscape page of
+        ``width="210mm" viewBox="0 0 210 297"`` reads 210 across, not the 794 px it is painted at;
+        the root's viewBox -> viewport transform is undone on the way out (T148), so a millimetre
+        drawing lands in millimetres and the resolution arguments mean the same thing in every
+        file. Nothing here guesses at a physical size beyond that: a file that declares none is
+        read as written. The renderer's own importer makes a different guess again -- px to mm at
+        72 dpi, a factor of 25.4/72.
 
     Raises:
         ImportError: If ``svgelements`` is not installed.
@@ -133,8 +136,14 @@ def svg_outlines(
 
     _ = fa  # accepted for API parity; bezier curves use *fn*/*fs* only
     sign = -1.0 if flip_y else 1.0
+    svg_root = SVG.parse(file)
+    user_space = _user_space(svg_root)
+    # `fs` is a length in the document's user units and the points arrive in viewport px, so the
+    # threshold the sampler compares against is scaled, not the lengths: a 210mm page's curves get
+    # the fragment count `fs` asks for, rather than 3.78x as many (T148).
+    sample_fs = fs if user_space is None else fs * user_space[1]
     rings: list[list[list[float]]] = []
-    for element in SVG.parse(file).elements():
+    for element in svg_root.elements():
         if not isinstance(element, Shape):
             continue
         for subpath in Path(element).as_subpaths():
@@ -147,7 +156,7 @@ def svg_outlines(
                     # polygon()/FFI boundary rejects further downstream.
                     ring.append([float(segment.end.x), sign * float(segment.end.y)])
                     continue
-                count = _curve_point_count(segment, fn, fs)
+                count = _curve_point_count(segment, fn, sample_fs)
                 for i in range(1, count + 1):
                     point = segment.point(i / count)
                     ring.append([float(point.x), sign * float(point.y)])
@@ -156,6 +165,8 @@ def svg_outlines(
                 ring.pop()
             if len(ring) >= 3:
                 rings.append(ring)
+    if user_space is not None:
+        rings = _to_user_space(rings, user_space[0], sign)
     return rings
 
 
@@ -391,6 +402,68 @@ def _clip_rings(rings: "list[list[list[float]]]", mask: Any) -> Any:
     return geom.intersection(mask)
 
 
+def _user_space(svg_root: Any) -> "tuple[Any, float] | None":
+    """Return the inverse of the root's viewBox -> viewport transform, with its scale.
+
+    ``svgelements`` applies that transform before it hands back any point, so everything it
+    returns is in VIEWPORT units -- px. For a drawing that declares a physical size that is not
+    what the file means: Inkscape's A4 page is ``width="210mm" viewBox="0 0 210 297"``, whose
+    points arrive 96/25.4 = 3.7795x larger than the millimetres written in it. Undoing the
+    transform here is what makes the numbers this module returns the document's own user units,
+    which is what every caller downstream treats them as (T148).
+
+    The transform is taken from ``svgelements`` rather than derived, because it is the one that
+    was actually applied: the root's :class:`Viewbox` carries ``preserveAspectRatio``, so
+    ``preserveAspectRatio="none"`` comes back as a genuinely non-uniform ``scale(7.559, 3.780)``
+    and a uniform re-derivation would be wrong by the aspect ratio. Measured: the inverse recovers
+    a file's own path coordinates exactly, to the digit, in all five cases this module is tested
+    against.
+
+    Args:
+        svg_root: the parsed document.
+
+    Returns:
+        ``(inverse_matrix, scale)``, or None when there is nothing to undo -- no viewBox, an
+        identity transform, or a size that cannot be resolved. *scale* is the forward transform's
+        length factor (the geometric mean of its two axes, which is what ``svgelements`` itself
+        scales a stroke width by), for turning a length in user units into one in px.
+
+    """
+    from svgelements import Matrix, Viewbox
+
+    viewbox = getattr(svg_root, "viewbox", None)
+    if viewbox is None:
+        return None
+    try:
+        width, height = float(svg_root.width), float(svg_root.height)
+    except (TypeError, ValueError):  # pragma: no cover - a size svgelements cannot resolve
+        return None
+    if width <= 0 or height <= 0:
+        return None
+    forward = Matrix(viewbox.transform(Viewbox(f"0 0 {width} {height}")))
+    scale = math.sqrt(abs(forward.a * forward.d - forward.b * forward.c))
+    if forward.is_identity() or scale <= 0:
+        return None
+    return ~forward, scale
+
+
+def _to_user_space(rings: "list[list[list[float]]]", inverse: Any, sign: float) -> "list[list[list[float]]]":
+    """Map *rings* back through *inverse*, keeping the Y direction the rings already carry.
+
+    The rings arrive with Y already negated when *sign* is -1, and the matrix works in SVG's own
+    Y-down space, so each point is flipped back, mapped, and flipped again. Multiplying by ``sign``
+    twice is what does that: it is +-1.
+    """
+    mapped: list[list[list[float]]] = []
+    for ring in rings:
+        points: list[list[float]] = []
+        for x, y in ring:
+            point = inverse.point_in_matrix_space((x, sign * y))
+            points.append([float(point.x), sign * float(point.y)])
+        mapped.append(points)
+    return mapped
+
+
 def _viewbox_geometry(file: str, sign: float, svg_root: Any = None) -> Any:
     """Return the clip rectangle in the RINGS' own coordinates, in their Y direction.
 
@@ -557,7 +630,9 @@ def svg_element_groups(
 
     Returns:
         ``[(colour, [Path2D, ...]), ...]`` in document (paint) order -- one entry per
-        filled shape, plus one per stroked shape (a stroke paints over its own fill).
+        filled shape, plus one per stroked shape (a stroke paints over its own fill). In the
+        document's own user units, as :func:`svg_outlines` describes -- including a stroke's
+        width, which arrives scaled by the root transform and comes back through its inverse.
 
     Raises:
         ImportError: If ``svgelements`` is not installed.
@@ -580,16 +655,26 @@ def svg_element_groups(
     # saltire in flag-icons is one stroke run corner to corner, whose square ends stick out
     # past the flag on every side. Honour it unless the caller asks not to.
     viewport = _viewbox_geometry(file, sign, svg_root) if clip_to_viewbox else None
+    # EVERYTHING ABOVE AND BELOW WORKS IN VIEWPORT PX, AND THE RINGS LEAVE IN USER UNITS. The
+    # clip rectangle, the clip paths and the stroke buffering are all in the space svgelements
+    # hands its points back in, so they stay there; each ring is mapped once, on its way out
+    # (T148). A stroke's width arrives scaled by the same transform, so a buffered stroke maps
+    # back to the right width -- and under `preserveAspectRatio="none"` the circular buffer maps
+    # to the ellipse that non-uniform scaling really does make of it.
+    user_space = _user_space(svg_root)
+    sample_fs = fs if user_space is None else fs * user_space[1]
 
     groups: list[tuple[str | None, list[Path2D]]] = []
-    for element, clip in _walk_shapes(svg_root, svg_root, sign, fn, fs):
+    for element, clip in _walk_shapes(svg_root, svg_root, sign, fn, sample_fs):
         if not isinstance(element, Shape):
             continue
         mask = clip if viewport is None else (viewport if clip is None else clip.intersection(viewport))
         fill_color: str | None = _shape_fill_hex(element)
-        raw_rings = _shape_rings(element, sign, fn, fs)
+        raw_rings = _shape_rings(element, sign, fn, sample_fs)
         if mask is not None and raw_rings:
             raw_rings = _shapely_to_rings(_clip_rings(raw_rings, mask))
+        if user_space is not None and raw_rings:
+            raw_rings = _to_user_space(raw_rings, user_space[0], sign)
         fill_rings = [Path2D(r, closed=True) for r in raw_rings]
         if fill_rings:
             groups.append((fill_color, fill_rings))
@@ -606,7 +691,7 @@ def svg_element_groups(
                         if isinstance(segment, (Move, Line)):
                             stroke_ring_pts.append([float(segment.end.x), sign * float(segment.end.y)])
                             continue
-                        count = _curve_point_count(segment, fn, fs)
+                        count = _curve_point_count(segment, fn, sample_fs)
                         for i in range(1, count + 1):
                             point = segment.point(i / count)
                             stroke_ring_pts.append([float(point.x), sign * float(point.y)])
@@ -616,11 +701,12 @@ def svg_element_groups(
                         stroke_ring_pts, stroke_width / 2, _stroke_linecap(element), _stroke_linejoin(element)
                     )
                     if stroke_ring is not None and len(stroke_ring) >= 3:
-                        if mask is not None:
-                            for clipped in _shapely_to_rings(_clip_rings([stroke_ring], mask)):
-                                stroke_rings.append(Path2D(clipped, closed=True))
-                        else:
-                            stroke_rings.append(Path2D(stroke_ring, closed=True))
+                        buffered = (
+                            [stroke_ring] if mask is None else _shapely_to_rings(_clip_rings([stroke_ring], mask))
+                        )
+                        if user_space is not None and buffered:
+                            buffered = _to_user_space(buffered, user_space[0], sign)
+                        stroke_rings.extend(Path2D(r, closed=True) for r in buffered)
                 # A stroke paints ON TOP of its own element's fill, so it is its own group.
                 if stroke_rings:
                     groups.append((stroke_color, stroke_rings))
