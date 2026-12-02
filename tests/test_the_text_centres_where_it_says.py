@@ -25,7 +25,14 @@ rather than a change of default: `text3d("AB", center=True)` now lands the ink c
 misspelling aligned left in silence. They are `HAlign`/`VAlign`, and `TextAnchorType` is the third
 — all `StrEnum`, so `halign="center"` still works and a typo is refused by name.
 
-*The x residual of 0.285mm is not an error to fix.* `halign="center"` centres the **advance** box,
+**Every figure in this file is a relationship, not a measurement.** "AB" at `size=10` inks
+19.722 x 10.764 on the machine this was written on and 17.768 x 9.555 on CI -- same font *name*,
+different font -- so the first draft of these tests failed on three literals. T146 recorded that
+trap ("a test threshold can be a claim about a machine, not about geometry") and this file walked
+into it anyway. What is asserted now is what no font can change: centred text has its ink centred,
+baseline text sits entirely above the origin, and the two spellings of centred agree.
+
+*The x residual of 0.285mm (locally) is not an error to fix.* `halign="center"` centres the **advance** box,
 which is what a typesetter means by centred and what OpenSCAD and BOSL2 both do; the ink of "AB"
 is not symmetric within its advances. Centring the ink instead would make a line of text shift
 when its letters changed, which is worse.
@@ -39,14 +46,19 @@ from pybosl2 import Anchor, text, text3d, use_backend
 from pybosl2.enums import HAlign, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2ValueError
 
-#: What the letters of this string occupy at `size=10`, measured: the ink is nearly twice the
-#: nominal `size` in x, which is why centring it by hand is not something a caller can guess at.
-INK = (19.722, 10.764)
-
-#: How close to the origin a centred ink box has to land. The y figure is exact to a micron; x
-#: carries the advance-vs-ink asymmetry described in the module docstring.
+#: How close to the origin a centred ink box has to land. The y figure is absolute because
+#: centring in y is exact to a micron whatever the font; x is a FRACTION OF THE INK WIDTH, because
+#: what sits there is the advance-vs-ink asymmetry of the particular letters in the particular
+#: font -- 0.285mm of 19.722 here, and a different pair of numbers on any other machine.
 CENTRED_Y = 1e-2
-CENTRED_X = 0.5
+CENTRED_X_FRACTION = 0.05
+
+#: What a side bearing may be, as a fraction of the ink width: the gap between the origin and the
+#: first stem. Same reasoning -- it is the font's, not this library's -- and it is an *absolute*
+#: bound because a bearing can be negative: measured across four fonts the ratio runs from
+#: **-0.0008** (Courier, whose ink overhangs the origin) to +0.0096, so "the ink starts at or after
+#: the origin" is not a fact about fonts in general.
+BEARING_FRACTION = 0.05
 
 
 def _centre(**kwargs: object) -> list[float]:
@@ -54,20 +66,35 @@ def _centre(**kwargs: object) -> list[float]:
 
 
 def test_the_letters_are_nowhere_near_the_size_they_are_asked_for() -> None:
-    """The measurement the whole thing rests on, pinned so the figures below mean something."""
+    """The fact the whole thing rests on: `size` is not the extent, so centring cannot be guessed.
+
+    Asserted as a *relationship*, not a measurement. "AB" at `size=10` inks 19.722 x 10.764 on the
+    machine this was written on and **17.768 x 9.555** on CI, because the two have different fonts
+    behind the same name -- which is the trap T146 recorded and this file fell into anyway. What is
+    true of any font is that two capitals are wider than one `size` and about as tall as one.
+    """
     box = text3d("AB", size=10, height=3).bounds()
-    assert (round(box.width, 3), round(box.length, 3)) == INK
-    assert box.width > 1.9 * 10, "the ink is nearly twice `size`; that is what makes centring hard"
+    assert box.width > 1.5 * 10, f"two capitals measure {box.width:.3f} at size=10"
+    assert 0.6 * 10 < box.length < 1.4 * 10, f"the cap height measures {box.length:.3f} at size=10"
+    assert box.height == pytest.approx(3.0), "the extrusion is the one dimension that is exact"
 
 
 def test_a_y_centred_anchor_alone_still_sits_on_the_baseline() -> None:
     """BOSL2's default, kept deliberately: this is the behaviour every existing call has.
 
-    The number is the one that made this look like a bug -- 5.354mm of offset on 10mm text -- and
-    it is asserted here so that changing the default becomes a test failure rather than a surprise.
+    *Sitting on the baseline* is what has to be asserted, and it is a relationship: the ink starts
+    at the origin and therefore straddles half its own height. The offset that made this look like
+    a bug is that half-height -- 5.354mm locally, 4.777mm on CI, both of them "the whole cap height
+    above the origin" and neither of them a number this library chooses.
     """
-    assert _centre(anchor=Anchor.CENTER)[1] == pytest.approx(5.354, abs=1e-3)
-    assert _centre()[1] == pytest.approx(5.354, abs=1e-3), "the default anchor sits on the baseline too"
+    for kwargs in ({}, {"anchor": Anchor.CENTER}):
+        box = text3d("AB", size=10, height=3, **kwargs).bounds()  # type: ignore[arg-type]
+        assert abs(box.min_y) < BEARING_FRACTION * box.length, (
+            f"the letters start at y={box.min_y:+.3f}, so they are not sitting on the baseline"
+        )
+        assert box.center[1] == pytest.approx(box.length / 2, rel=0.05), (
+            "a baseline anchor leaves the ink entirely above the origin"
+        )
 
 
 def test_center_true_centres_the_text() -> None:
@@ -76,10 +103,12 @@ def test_center_true_centres_the_text() -> None:
     `center=True` is BOSL2's `center=true`: the anchor becomes CENTER *and* `atype` becomes
     YCENTER, which is the pair that makes a y-centred anchor mean the middle of the em box.
     """
-    centre = _centre(center=True)
-    assert abs(centre[1]) < CENTRED_Y, f"centred text sits {centre[1]:+.3f}mm off in y"
-    assert abs(centre[0]) < CENTRED_X, f"centred text sits {centre[0]:+.3f}mm off in x"
-    assert centre[2] == pytest.approx(0.0, abs=1e-9), "a centred anchor centres the extrusion too"
+    box = text3d("AB", size=10, height=3, center=True).bounds()
+    assert abs(box.center[1]) < CENTRED_Y, f"centred text sits {box.center[1]:+.3f}mm off in y"
+    assert abs(box.center[0]) < CENTRED_X_FRACTION * box.width, (
+        f"centred text sits {box.center[0]:+.3f}mm off in x, more than the advance asymmetry explains"
+    )
+    assert box.center[2] == pytest.approx(0.0, abs=1e-9), "a centred anchor centres the extrusion too"
 
 
 def test_the_two_halves_of_center_can_be_asked_for_separately() -> None:
@@ -93,7 +122,9 @@ def test_the_two_halves_of_center_can_be_asked_for_separately() -> None:
     assert _centre(anchor=Anchor.CENTER, atype=TextAnchorType.YCENTER) == pytest.approx(_centre(center=True))
     alone = text3d("AB", size=10, height=3, atype=TextAnchorType.YCENTER).bounds()
     assert abs(alone.center[1]) < CENTRED_Y, f"atype alone left y at {alone.center[1]:+.3f}"
-    assert alone.min_x == pytest.approx(0.181, abs=1e-3), "x stays where the default anchor puts it"
+    assert abs(alone.min_x) < BEARING_FRACTION * alone.width, (
+        f"x moved: the letters start at {alone.min_x:+.3f}, further from the origin than a bearing"
+    )
     assert alone.center[2] == pytest.approx(1.5, abs=1e-9), "and z stays on the bottom face"
 
 
@@ -154,3 +185,27 @@ def test_the_two_dimensional_text_takes_them_too() -> None:
     with use_backend("sdf"):
         field = text("AB", size=10, halign=HAlign.CENTER, valign=VAlign.CENTER).bounds()
     assert (round(field.width, 3), round(field.length, 3)) == (round(flat.width, 3), round(flat.length, 3))
+
+
+@pytest.mark.parametrize("font", ["Liberation Sans", "Totally Not A Font 12345"])
+def test_the_claims_hold_whatever_font_is_behind_the_name(font: str) -> None:
+    """The guard on this file's own method, and the reason it exists twice over.
+
+    The first draft asserted the ink of "AB" as 19.722 x 10.764 and failed on CI, where the same
+    font *name* resolves to a different font and the ink is 17.768 x 9.555. An unknown name
+    substitutes silently (B-10), which is the cheapest way to get a second font here: measured
+    across four, the ink width runs 16.07 to 19.72 and the centred x offset 1.0% to 1.9% of it,
+    while **every** relationship below holds exactly.
+    """
+    baseline = text3d("AB", size=10, height=3, font=font).bounds()
+    centred = text3d("AB", size=10, height=3, font=font, center=True).bounds()
+    assert baseline.center[1] == pytest.approx(baseline.length / 2, rel=0.02), (
+        f"{font}: baseline text does not sit on the origin"
+    )
+    assert abs(centred.center[1]) < CENTRED_Y, f"{font}: centred y is {centred.center[1]:+.4f}"
+    assert abs(centred.center[0]) < CENTRED_X_FRACTION * centred.width, (
+        f"{font}: centred x is {centred.center[0]:+.4f}, {abs(centred.center[0]) / centred.width:.4f} of the width"
+    )
+    assert (centred.width, centred.length) == pytest.approx((baseline.width, baseline.length)), (
+        f"{font}: centring changed the ink, not just where it sits"
+    )

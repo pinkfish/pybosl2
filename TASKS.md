@@ -8607,6 +8607,15 @@ The 0.285mm in x is not an error: `halign="center"` centres the **advance** box,
 OpenSCAD and BOSL2 both mean by centred, and the ink of "AB" is not symmetric within its advances.
 Centring the ink instead would make a line of text shift when its letters changed.
 
+*Every figure in that table is **this machine's font**. CI resolves the same name to a different
+font and inks "AB" at 17.768 x 9.555 rather than 19.722 x 10.764, so the first draft of the tests
+failed on three literals — in a file whose own subject is a measurement, and after T146 had
+recorded exactly this trap. The tests assert relationships now: baseline text sits entirely above
+the origin (its centre is half its own ink height, in all five fonts measured), centred text has
+its ink centred, and the x residual is bounded as a fraction of the ink width (1.0% to 1.9% across
+four fonts) rather than in millimetres. One parametrized test builds the same claims through a
+deliberately substituted font, so the method is guarded and not just the behaviour.*
+
 *Two claims in T146's record were wrong, and both are corrected where they were written. The
 nominal `[size, size, height]` box does not "anchor as though it were 10" — its X and Y are
 zeroed before use, and neither backend attaches a nominal size, so `bounds()` has always been the
