@@ -22,13 +22,23 @@ default ``res=10`` means features down to 0.1 mm. A solid thinner than that is n
 roughly -- it falls between the samples and is simply not there, which is the failure E-8 exists
 to turn into an error.
 
-Two things this cannot see, recorded rather than implied. A thin feature *inside* a large solid --
-a 0.05 mm wall in a 50 mm box -- is below the grid while the solid's own extent is not, and
-finding it would need the field sampled numerically, which only the test mock can do (real libfive
-returns expression trees, not floats). And a mesh that comes back *smaller* than its analytic box
-is not evidence either, because a conservative box is legal here: `pie_slice` stores the full
-disc's bounds by design (PAR-5, ``BOUNDS_NOT_YET_EXACT``), so "shorter than its box" cannot mean
-"geometry was lost".
+Two things this cannot see, recorded rather than implied.
+
+**A thin feature *inside* a large solid** -- a 0.05 mm wall in a 50 mm box -- is below the grid
+while the solid's own extent is not. The reason is not that the field cannot be read: a libfive
+``Shape`` is callable at a point (``Shape.__call__`` -> ``libfive_tree_eval_f``), which is the
+route `tests/field_probe.py` has always used and works the same in production. The reason is what
+a probe can *prove*. A refusal needs the absence of a thick part, and sampling can only establish
+presence: to show that nothing in a solid is two cells thick, the probe has to be at least as fine
+as the mesh grid it is checking, which is 1/res pitch -- 1.25e8 evaluations for a 50 mm solid at
+``res=10``, more work than the mesh it was protecting. A coarser probe can only guess, and E-8
+exists to stop guesses being handed back as answers. *The asymmetry has one use, and
+:func:`find_material` is it: on a path that has already failed, proving presence is exactly what
+distinguishes an unresolvable field from an empty one (T151).*
+
+**A mesh that comes back smaller than its analytic box** is not evidence either, because a
+conservative box is legal here: `pie_slice` stores the full disc's bounds by design (PAR-5,
+``BOUNDS_NOT_YET_EXACT``), so "shorter than its box" cannot mean "geometry was lost".
 """
 
 from __future__ import annotations
@@ -39,10 +49,12 @@ from typing import TYPE_CHECKING
 from pybosl2.exceptions import Bosl2ValueError
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
+    from typing import Any
 
 __all__ = [
     "MIN_CELLS_ACROSS",
+    "find_material",
     "min_feature",
     "refuse_bad_res",
     "refuse_lost_part",
@@ -202,3 +214,53 @@ def refuse_lost_part(finest: "tuple[float, str] | None", *, res: float) -> None:
         f"while the shape around it will -- which is the one kind of missing geometry measuring "
         f"the result cannot reveal. Pass res={res_for(size)} or finer, or make that feature larger."
     )
+
+
+def find_material(
+    sdf_fn: "Callable[..., Any]", mn: "Sequence[float]", mx: "Sequence[float]", *, grid: int = 12
+) -> list[float] | None:
+    """Return a point inside the field, or None if this probe found none (SPEC E-8).
+
+    **This proves presence and nothing else.** A point it returns is material: the field was
+    evaluated there and came back negative. A None means only that these samples missed, not that
+    the solid is empty -- which is why the result is used to sharpen a message rather than to
+    decide a refusal. The module docstring has the arithmetic on why the sound direction is the
+    expensive one.
+
+    It exists for the one path where that asymmetry is enough: a mesh has already come back empty,
+    and the caller needs to know whether they wrote a field with nothing in it (`plate - plate`) or
+    a field whose features are finer than the grid. Finding material settles it. The cost is paid
+    only there, after a failure, so a modest grid is the right size.
+
+    A libfive ``Shape`` is callable at a point -- ``Shape.__call__`` dispatches to
+    ``libfive_tree_eval_f`` -- so the tree is built once here and evaluated ``grid ** 3`` times,
+    which is the same route `tests/field_probe.py` samples with.
+
+    Args:
+        sdf_fn: the field, as a callable of three coordinates.
+        mn: the low corner of the region to look in.
+        mx: the high corner.
+        grid: samples per axis; ``grid ** 3`` evaluations in all.
+
+    Returns:
+        The first interior point found, as ``[x, y, z]``, or None.
+
+    """
+    from pybosl2.sdf._libfive import lv
+
+    try:
+        tree = sdf_fn(lv.x(), lv.y(), lv.z())
+    except Exception:  # pragma: no cover - a field that cannot even be built has nothing to probe
+        return None
+    steps = [
+        [float(a) + (float(b) - float(a)) * k / (grid - 1) for k in range(grid)] for a, b in zip(mn, mx, strict=True)
+    ]
+    for x in steps[0]:
+        for y in steps[1]:
+            for z in steps[2]:
+                try:
+                    if float(tree(x, y, z)) < 0.0:
+                        return [x, y, z]
+                except Exception:  # pragma: no cover - an unevaluable tree is not a probe result
+                    return None
+    return None

@@ -8437,6 +8437,12 @@ between its two surfaces. The message says a feature wants several cells to *loo
   the solid's extent is not. Finding it means sampling the field numerically, and that is a
   test-only capability here: under real libfive `_sdf_fn(x, y, z)` returns an expression tree, not
   a float (only `tests/mock_libfive.py` evaluates), so production code cannot probe its own field.
+
+  *The second sentence is wrong and [T151](#t151--the-field-can-say-which-failure-it-is-) corrected
+  it. A libfive `Shape` is callable at a point -- `Shape.__call__` dispatches to
+  `libfive_tree_eval_f` -- which is the route `tests/field_probe.py` had been using all along, in
+  production as much as under the mock. What actually blocks the guard is what a probe can prove,
+  and that argument is now in `pybosl2/sdf/_resolution.py` with the arithmetic.*
 * **A mesh smaller than its analytic box is not evidence of loss.** A conservative box is legal on
   this backend — `pie_slice` keeps the full disc's bounds by design (PAR-5,
   `BOUNDS_NOT_YET_EXACT`) — so "shorter than its box" cannot mean "geometry went missing", and the
@@ -8501,3 +8507,59 @@ same reason, which is where the list came from.
 **What the check accepts is any statement of the direction**, not a recited sentence: `finer`,
 `1/res` or `samples per` in the entry satisfies it. A rule that demanded the exact wording would
 be a rule about a string, and the next person to improve a docstring would have to fight it.
+
+## T151 — The field can say which failure it is ✅
+
+**Requirement:** SPEC E-8 (a wrong answer we can see coming is an error — and where a check is not
+possible, the limit is recorded), R-8 (`res` is a length in disguise).
+
+**A recorded limit whose reason was never checked.** T149 wrote that a thin feature inside a large
+solid cannot be detected because *"production code cannot probe its own field"* — real libfive
+returns expression trees, not floats. That is false, and one file in this repository had already
+been relying on the opposite: `tests/field_probe.py` builds `shape._sdf_fn(lv.x(), lv.y(),
+lv.z())` and then **calls the tree at a point**, which under real libfive reaches
+`Shape.__call__` and `libfive_tree_eval_f`. The same four lines work in production.
+
+So the limit was re-derived from what a probe can actually establish:
+
+| | |
+|---|---|
+| what sampling proves | **presence** — a negative sample is material, no caveat |
+| what a refusal needs | **absence** — that *nothing* in the solid is two cells thick |
+| cost of proving absence | a probe at the mesh grid's own pitch: **1.25e8** evaluations for a 50mm solid at `res=10` |
+| what a coarse probe can say | nothing a refusal may rest on, and E-8 forbids guessing |
+
+**The asymmetry has exactly one use, and it is on a path that has already failed.** The empty-mesh
+guard used to name both causes and ask the caller to re-mesh to tell them apart:
+
+> *"Either the field is empty — an intersection or difference that removed everything — or its
+> features are below that size; pass a finer res= to tell the two apart."*
+
+Finding material settles it, because presence is what a probe proves. The message now says which:
+
+| Field | Message |
+|---|---|
+| material found | *"the field is not empty — there is material at (0, 0, 0.909). So the resolution is the problem: it resolves no feature finer than 0.2mm, and nothing in this solid is that thick."* |
+| nothing found | *"a probe of its own field found no material in its bounds, so the field is empty or very nearly so"* — hedged exactly where the evidence stops |
+
+The cost is paid only after a failure, so the probe is a modest 12³ = 1,728 evaluations.
+
+### The test that keeps the asymmetry honest
+
+`test_the_probe_proves_presence_and_says_nothing_else` asserts both halves: the point it returns
+evaluates negative, **and** a 0.02mm slab in a 20mm box comes back None — the probe genuinely
+cannot see it. That second assertion is what stops the next reader building a refusal on a None.
+
+The case the sharpened message is for is testable because the mock's sampler is coarser than the
+probe: a 2.4mm slab in a 20mm box at `res=5` is straddled by the sampler's 4mm cells and found by
+the probe's 1.8mm ones. It passes every earlier guard — its box is 20mm across and nothing was
+composed from a smaller part — and still meshes to nothing, which is exactly the shape of failure
+this is for.
+
+### Found and not fixed
+
+* **The thin-feature guard is still not written**, and now for a measured reason rather than a
+  wrong one: a sound refusal costs more than the mesh it protects. An *opt-in* report — an explicit
+  call returning the thinnest part a probe found — would be sound as information rather than as a
+  refusal. It is not written because nothing has asked for it, and E-8's clause about recording the
+  limit is what stands in for it.
