@@ -288,7 +288,7 @@ def test_the_named_reason_reaches_the_message() -> None:
         _ = parts.BevelGear(mod=5, teeth=20).shape
     message = str(excinfo.value)
     assert "BevelGear" in message
-    assert "not a section" in message  # the obstacle that is actually in the way (T155)
+    assert "transcendental" in message  # the obstacle that is actually in the way (T156)
 
 
 def test_a_dispatched_operation_refuses_before_a_part_guard_would() -> None:
