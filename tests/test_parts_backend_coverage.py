@@ -56,14 +56,30 @@ from pybosl2.exceptions import UnsupportedByBackendError
 #: (T142), a helical sweep recovers its station from `atan2` and undoes a rotation and a radius
 #: (T14), a tapered prism recovers its station from `z` and undoes a uniform scale (T14).
 #:
-#: These two have neither, and T155 measured why: **a ring of their lofts is not a section.** Each
-#: ring is `teeth` copies of a flat profile, one per tooth, each carried by its own transform, so a
-#: whole ring stands 44mm (bevel) or 34mm (worm) out of plane while *one tooth's ring is planar to
-#: 0.000000*. No scalar station has level sets coinciding with such rings, so recovering a station
-#: does not recover a section. The reason they carried before this -- that a point does not say
-#: which station it came from -- was the eighth of T14's eleven not to survive being checked: a
-#: bevel gear's station *is* recoverable, from the sphere about its analytic cone apex, and keying
-#: the interpolation on it still misplaces the surface by up to 0.55mm.
+#: These two have neither, and it took two tasks to say why in a form that survives being checked.
+#: T155 found that a ring of their lofts **is not a section** -- `teeth` copies of a flat profile,
+#: one per tooth, so a whole ring stands 44mm (bevel) or 34mm (worm) out of plane while *one
+#: tooth's ring is planar to 0.000000* -- and recorded the route that follows: one loft per tooth,
+#: between those planar sections, unioned. **T156 priced that route and it is wrong in both
+#: directions** (`tests/test_a_bevel_tooth_is_a_cone_scaling.py`):
+#:
+#: * *cheaper*, because the `teeth` lofts are not needed. In coordinates on the cone apex a ring is
+#:   **one** fixed planar profile under `u * zrot(theta(v))`, turned `teeth` times -- checked
+#:   against the part's own transform chain at 7e-15 -- so the azimuth folds and one profile test
+#:   serves every tooth. `slices` goes with it, as the tessellation of a smooth motion (B-9).
+#: * *dearer*, because what is left is not an algebraic solve. The sections of one tooth are
+#:   planar but not parallel (1.36 degrees on a bevel gear, 6.00 on a worm), so the station is not
+#:   the pencil ratio between the bounding planes; keying it there leaves a 0.0005-0.08mm crack
+#:   where the flat-section blank meets each tilted tooth, and on a 60-degree cone the two planes
+#:   stand 36.11 degrees apart and meet 0.003mm from the slab's own surface, making the pencil
+#:   singular inside it (p95 error 1.59mm). Exactly, membership is one equation
+#:   `n . zrot(-theta(u)) X = u*d` with `theta(u)` closed form from the law of cosines -- and
+#:   transcendental in `u`, because `theta` sits inside a cosine.
+#:
+#: The reason these two carried before T155 -- that a point does not say which station it came
+#: from -- was the eighth of T14's eleven not to survive being checked: a bevel gear's station
+#: *is* recoverable, from the sphere about its analytic cone apex, and keying the interpolation on
+#: it still misplaces the surface by up to 0.55mm.
 #: See `tests/test_the_gear_ring_is_not_a_section.py`.
 #:
 #: *`Rail` was the third, and it is the one refusal in this campaign whose reason was right. Its
@@ -131,18 +147,20 @@ def test_each_refusal_names_a_reason_the_spec_accepts(name: str) -> None:
     with it the first category's wording: "a non-convex mesh has no distance-field form" was the
     reason `Worm` carried, and a worm is a twisted prism with an exact field.
 
-    **It has now been narrowed a third time, by the same thing.** What it accepted next was "a
-    station that cannot be recovered from the point", and T155 measured that claim for the two
+    **It has now been narrowed twice more, by the same thing.** The third wording it accepted was
+    "a station that cannot be recovered from the point", and T155 measured that claim for the two
     parts still carrying it: a bevel gear's station *is* recoverable, from the sphere about its
-    analytic cone apex, which separates every section on six argument sets. So that wording is
-    gone too, and what is accepted is the obstacle one step further in -- **a ring that is not a
-    section**: `teeth` copies of a flat profile in as many planes, 44mm out of plane as a ring and
-    planar to 0.000000 one tooth at a time, so that no scalar station's level sets coincide with
-    the sections and recovering a station does not recover one.
+    analytic cone apex, which separates every section on six argument sets. T155 put "a ring that
+    is not a section" in its place -- true, and in turn not the binding obstacle, because the
+    per-tooth route it recorded does give planar sections. **T156 narrowed it a fourth time**, to
+    the thing that is actually in the way: the station is a **transcendental** root. `theta(u)`
+    sits inside a cosine in `n . zrot(-theta(u)) X = u*d`, and the loft route that avoids solving
+    it is an approximation -- a crack of 0.0005-0.08mm where the blank meets each tooth, and a
+    p95 of 1.59mm on a cone steep enough that a slab's two section planes meet inside it.
 
-    A refusal falling back to "non-convex" alone fails here, because that sentence has been wrong
-    about five parts; one falling back to an unrecoverable station fails too, because that one has
-    been wrong about this part.
+    So four wordings have been retired here, each by measurement: "non-convex" (wrong about five
+    parts, T142), an unrecoverable station (wrong about this part, T155), and a ring that is not a
+    section (true, but not what blocks it, T156). A refusal falling back to any of them fails.
     """
     failure = _build_on_sdf(PARTS[name])
     assert isinstance(failure, UnsupportedByBackendError), (
@@ -151,17 +169,16 @@ def test_each_refusal_names_a_reason_the_spec_accepts(name: str) -> None:
     # Matched on meaning rather than one spelling: a part that builds lazily refuses from its own
     # `shape` with its own wording rather than from a generic guard at construction, and pinning a
     # literal substring made the *better*, more specific message look like a different reason.
-    accepted = (
-        "not a section",
-        "does not recover a section",
-    )
+    accepted = ("transcendental",)
     message = str(failure)
     assert any(reason in message for reason in accepted), (
         f"{name} refuses for a reason SPEC §12.2 does not accept. The accepted reason names the "
-        f"measured obstacle: a ring of this loft is not a section, so recovering a station does "
-        f"not recover one. 'A non-convex mesh has no distance-field form' is not it (wrong about "
-        f"five parts, T142), and neither is an unrecoverable station (wrong about this one, "
-        f"T155). Got: {failure}"
+        f"measured obstacle: recovering the station is a *transcendental* root, because the turn "
+        f"that places each section sits inside a cosine. 'A non-convex mesh has no distance-field "
+        f"form' is not it (wrong about five parts, T142), an unrecoverable station is not it "
+        f"(wrong about this one, T155), and a ring that is not a section is not it either (true, "
+        f"but the per-tooth route gives planar sections and still does not close, T156). "
+        f"Got: {failure}"
     )
 
 

@@ -402,8 +402,25 @@ upgrading a model that uses one.
   that **a ring of these lofts is not a section**: `teeth` copies of a flat profile in as many
   planes, 44mm out of plane as a ring and planar to 0.000000 one tooth at a time. So recovering a
   station does not recover a section, and keying the interpolation on that sphere misplaces the
-  surface by up to 0.55mm. The route that would close them is recorded with its cost: one loft per
+  surface by up to 0.55mm. The route that would close them was recorded with its cost: one loft per
   tooth, between planar sections, unioned.
+
+- **And that route turned out to be priced wrong in both directions, so the gap closes as
+  recorded rather than built.** `BevelGear` and `WormGear` still refuse, and their reason is now
+  the obstacle itself rather than an estimate of it. *Cheaper than recorded:* in coordinates on
+  the pitch cone's apex a ring is not `teeth` transformed profiles but **one** fixed planar
+  profile under `u * zrot(theta)`, matching the part's own transform chain to 7e-15, with every
+  tooth the first turned by `360/teeth` to exactly 0.0 — so the azimuth folds, one profile test
+  serves every tooth, and `teeth` and `slices` both leave the price. *Dearer than recorded:* a
+  tooth's sections are planar but not parallel (1.36° on a bevel gear, 6.00° on a worm), so the
+  station is not the pencil ratio between a slab's bounding planes; keying it there leaves a crack
+  of 0.0005–0.08mm where the flat-section blank meets each tilted tooth, and on a 60° cone the two
+  planes stand 36.11° apart and meet 0.003mm from the slab's own surface, so the error reaches a
+  p95 of 1.59mm. Exactly, membership is one equation — `n . zrot(-theta(u)) X = u*d`, with
+  `theta(u)` closed form from the law of cosines on the cutter circle — and **transcendental** in
+  `u`, because `theta` sits inside a cosine. The spiral is the whole obstacle: `theta` swings
+  14.47° across the default gear's face width. Nothing you build changes; what changes is that a
+  reader can now check the limit instead of taking it.
 
 ### Internals
 

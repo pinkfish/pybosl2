@@ -26,12 +26,17 @@ station does not recover a section: keying the interpolation on the sphere that 
 them misplaces the surface by a median of 0.09mm and up to 0.55mm, where this backend's other
 forms agree with their meshes to 1e-15.
 
-The route that would work follows from the same measurement, and is recorded rather than taken:
-**one loft per tooth**, each between genuinely planar sections, unioned. That is a new primitive
-(a loft whose sections lie in arbitrary planes rather than at heights) and `teeth` times the field,
-so it is a decision about cost, not a question about whether it can be done. E-8's second clause
-asks for the limit to be recorded where no check is possible; this file is that record, and these
-tests fail if any of the four facts it rests on stops being true.
+The route that follows from the same measurement was recorded here rather than taken: **one loft
+per tooth**, each between genuinely planar sections, unioned -- a new primitive (a loft whose
+sections lie in arbitrary planes rather than at heights) and `teeth` times the field. **T156
+measured that route and it is priced wrong in both directions**, so read this file with
+`tests/test_a_bevel_tooth_is_a_cone_scaling.py` beside it: the `teeth` lofts turn out to be
+unnecessary (a ring is one profile under `u * zrot(theta)` about the cone apex, turned `teeth`
+times, at 7e-15), and what is left is not an algebraic solve but a transcendental one. The
+measurements below all stand; it is the conclusion drawn from them that T156 corrects.
+
+E-8's second clause asks for the limit to be recorded where no check is possible; this file is
+part of that record, and these tests fail if any of the four facts it rests on stops being true.
 """
 
 from __future__ import annotations
@@ -182,7 +187,9 @@ def test_both_gears_still_refuse_and_say_why() -> None:
             _ = part(**kwargs).shape  # type: ignore[operator,arg-type]
         message = str(excinfo.value)
         assert part.__name__ in message
-        assert "not a section" in message, f"{part.__name__}: the message no longer names the obstacle"
+        # The wording moved on in T156: what the message must name is the obstacle that is
+        # actually binding, which is the station solve rather than the shape of a ring.
+        assert "transcendental" in message, f"{part.__name__}: the message no longer names the obstacle"
 
 
 def test_a_worm_gear_ring_is_not_a_section_either() -> None:
