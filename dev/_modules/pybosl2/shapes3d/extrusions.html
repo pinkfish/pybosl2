@@ -2585,6 +2585,61 @@
     <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_box3</span><span class="p">(</span><span class="n">sz3d</span><span class="p">,</span> <span class="n">use_anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish3</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">orient</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">sz3d</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">use_anchor</span><span class="p">)</span></div>
 
+
+
+<div class="viewcode-block" id="lofted_prism">
+<a class="viewcode-back" href="../../../foundational/shapes3d/extrusions.html#pybosl2.shapes3d.extrusions.lofted_prism">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">lofted_prism</span><span class="p">(</span>
+    <span class="n">sections</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[Sequence[float]]]"</span><span class="p">,</span>
+    <span class="n">heights</span><span class="p">:</span> <span class="s2">"Sequence[float]"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Bosl2Solid</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the solid between stacked 2-D sections (SPEC PAR-1).</span>
+
+<span class="sd">    The CSG half of a loft, and the short half: a stack of corresponding rings *is* a vertex grid,</span>
+<span class="sd">    so :meth:`~pybosl2.vnf.VNF.vertex_array` builds the surface and the caps, and the solid is that</span>
+<span class="sd">    mesh. The SDF half reads the same sections as a field, interpolating each vertex at the point's</span>
+<span class="sd">    own height, which is where the work is (:func:`pybosl2.sdf.shapes3d.lofted_prism`); what both</span>
+<span class="sd">    share is the rule for what makes a loft -- one check, in `plan_lofted_prism` (PAR-4).</span>
+
+<span class="sd">    Every vertex corresponds across sections, which is what makes the interpolation on the other</span>
+<span class="sd">    backend mean anything: the rings carry equal counts, and a vertex that disappears between two</span>
+<span class="sd">    rings is given as a duplicate of the one it merges into.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        sections: one closed ring of ``[x, y]`` points per station, all the same length and each</span>
+<span class="sd">            with at least three points.</span>
+<span class="sd">        heights: each section's ``z``, strictly increasing and one per section. The solid is built</span>
+<span class="sd">            *where those heights put it*, as the rest of the extrusion family is</span>
+<span class="sd">            (``linear_extrude`` runs from 0 to its height): the sections carry coordinates, so</span>
+<span class="sd">            moving them under the caller would be answering a question they did not ask.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The lofted solid.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If the sections cannot be lofted -- fewer than two, mismatched counts,</span>
+<span class="sd">            fewer than three points, or heights that do not increase -- naming which.</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        .. pythonscad-example::</span>
+
+<span class="sd">            from pybosl2 import lofted_prism</span>
+
+<span class="sd">            square = [[-10, -10], [10, -10], [10, 10], [-10, 10]]</span>
+<span class="sd">            waist = [[-4, -4], [4, -4], [4, 4], [-4, 4]]</span>
+<span class="sd">            lofted_prism([square, waist, square], [0, 10, 20]).show()</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">plan_lofted_prism</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.caps</span><span class="w"> </span><span class="kn">import</span> <span class="n">CapType</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path3D</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.vnf</span><span class="w"> </span><span class="kn">import</span> <span class="n">VNF</span>
+
+    <span class="n">rings</span><span class="p">,</span> <span class="n">levels</span><span class="p">,</span> <span class="n">_reference</span> <span class="o">=</span> <span class="n">plan_lofted_prism</span><span class="p">(</span><span class="n">sections</span><span class="p">,</span> <span class="n">heights</span><span class="p">)</span>
+    <span class="n">grid</span> <span class="o">=</span> <span class="p">[</span><span class="n">Path3D</span><span class="p">([[</span><span class="n">point</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">level</span><span class="p">]</span> <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="n">ring</span><span class="p">])</span> <span class="k">for</span> <span class="n">ring</span><span class="p">,</span> <span class="n">level</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">rings</span><span class="p">,</span> <span class="n">levels</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+    <span class="n">mesh</span> <span class="o">=</span> <span class="n">VNF</span><span class="o">.</span><span class="n">vertex_array</span><span class="p">(</span><span class="n">grid</span><span class="p">,</span> <span class="n">caps</span><span class="o">=</span><span class="n">CapType</span><span class="o">.</span><span class="n">BUTT</span><span class="p">,</span> <span class="n">col_wrap</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span><span class="s2">"Bosl2Solid"</span><span class="p">,</span> <span class="n">mesh</span><span class="o">.</span><span class="n">polyhedron</span><span class="p">())</span></div>
+
 </code></pre></div>
 
 

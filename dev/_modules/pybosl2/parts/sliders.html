@@ -2171,17 +2171,15 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">csg_part</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">Anchor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">union</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">BOTTOM</span><span class="p">,</span> <span class="n">LEFT</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.distributors</span><span class="w"> </span><span class="kn">import</span> <span class="n">DistributableMatrix</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.solid</span><span class="w"> </span><span class="kn">import</span> <span class="n">cuboid</span><span class="p">,</span> <span class="n">prismoid</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.solid</span><span class="w"> </span><span class="kn">import</span> <span class="n">cuboid</span><span class="p">,</span> <span class="n">lofted_prism</span><span class="p">,</span> <span class="n">prismoid</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Solid</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.parts._buildable</span><span class="w"> </span><span class="kn">import</span> <span class="n">Buildable</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.vnf</span><span class="w"> </span><span class="kn">import</span> <span class="n">VNF</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"Slider"</span><span class="p">,</span> <span class="s2">"Rail"</span><span class="p">]</span>
 
@@ -2372,7 +2370,25 @@
         <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span><span class="p">:</span> <span class="s2">"Solid | None"</span> <span class="o">=</span> <span class="kc">None</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_build</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Build the geometry. Called once, on the first access to `shape`."""</span>
+<span class="w">        </span><span class="sd">"""Build the geometry. Called once, on the first access to `shape`.</span>
+
+<span class="sd">        **Four sections and a loft, not 28 vertices and 52 faces.** This was the last of T14's</span>
+<span class="sd">        parts to be given by hand, and the reason it stayed that way is real: its side faces are</span>
+<span class="sd">        **0.4423 out of plane** where the profile pinches, because the pinch moves outward toward</span>
+<span class="sd">        the tapered ends, so the plane cuts that served `ThinningWall` cannot describe it; and the</span>
+<span class="sd">        profile is **reflex** at that waist, so eroding the profile's own field rounds what a loft</span>
+<span class="sd">        mitres. What it needed was a loft that interpolates its sections, which both backends now</span>
+<span class="sd">        have (`lofted_prism`, T154).</span>
+
+<span class="sd">        The profile is a dovetail: wide at the base, pinched at mid-height where a slider grips it,</span>
+<span class="sd">        and wide again under the top chamfer.</span>
+
+<span class="sd">        The body profile and the end profile are the same ring, the end one inset by the attack</span>
+<span class="sd">        taper, with the two chamfer vertices **collapsed onto the top corners** -- which is what</span>
+<span class="sd">        makes the vertex correspondence the interpolation needs. The loft runs along its own z, so</span>
+<span class="sd">        the sections are built in (width, -height) and the result is turned a quarter turn to put</span>
+<span class="sd">        the length along y, where this part has always had it.</span>
+<span class="sd">        """</span>
         <span class="p">(</span>
             <span class="n">l</span><span class="p">,</span>  <span class="c1"># noqa: E741</span>
             <span class="n">w</span><span class="p">,</span>
@@ -2403,91 +2419,27 @@
         <span class="n">y1</span> <span class="o">=</span> <span class="n">l</span> <span class="o">/</span> <span class="mi">2</span>
         <span class="n">y2</span> <span class="o">=</span> <span class="n">y1</span> <span class="o">-</span> <span class="n">attack_len</span> <span class="o">*</span> <span class="n">caa</span>
 
-        <span class="n">pts</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="n">z3</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="n">z3</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x7</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x4</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x4</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x7</span><span class="p">,</span> <span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x3</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z1</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x3</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z1</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x2</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z2</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x6</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x1</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x1</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x6</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x2</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">z2</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x5</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="n">z3</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x5</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="n">z3</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x7</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x4</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x4</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x7</span><span class="p">,</span> <span class="n">y1</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x3</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z1</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x3</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z1</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x2</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z2</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x6</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">x1</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x1</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x6</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z4</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">x2</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">z2</span><span class="p">],</span>
-        <span class="p">]</span>
-        <span class="n">faces</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">13</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">9</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">11</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">12</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">13</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">13</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">16</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="mi">19</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">17</span><span class="p">,</span> <span class="mi">18</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">18</span><span class="p">,</span> <span class="mi">19</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">27</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">21</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">14</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">15</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">22</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">22</span><span class="p">,</span> <span class="mi">23</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">23</span><span class="p">,</span> <span class="mi">16</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">23</span><span class="p">,</span> <span class="mi">24</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">16</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mi">17</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">17</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mi">25</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">17</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">18</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">18</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">26</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">18</span><span class="p">,</span> <span class="mi">26</span><span class="p">,</span> <span class="mi">19</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">19</span><span class="p">,</span> <span class="mi">26</span><span class="p">,</span> <span class="mi">27</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">19</span><span class="p">,</span> <span class="mi">27</span><span class="p">,</span> <span class="mi">14</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">27</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">27</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">27</span><span class="p">,</span> <span class="mi">26</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">26</span><span class="p">,</span> <span class="mi">9</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">9</span><span class="p">,</span> <span class="mi">26</span><span class="p">,</span> <span class="mi">25</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">9</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">24</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mi">11</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">11</span><span class="p">,</span> <span class="mi">24</span><span class="p">,</span> <span class="mi">23</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">11</span><span class="p">,</span> <span class="mi">23</span><span class="p">,</span> <span class="mi">12</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">23</span><span class="p">,</span> <span class="mi">22</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">22</span><span class="p">,</span> <span class="mi">13</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">13</span><span class="p">,</span> <span class="mi">22</span><span class="p">,</span> <span class="mi">21</span><span class="p">],</span>
-            <span class="p">[</span><span class="mi">13</span><span class="p">,</span> <span class="mi">21</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span>
-        <span class="p">]</span>
-        <span class="k">return</span> <span class="n">VNF</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">faces</span><span class="p">)</span><span class="o">.</span><span class="n">polyhedron</span><span class="p">()</span><span class="o">.</span><span class="n">with_nominal_size</span><span class="p">([</span><span class="n">w</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">h</span><span class="p">])</span>
+        <span class="n">base</span> <span class="o">=</span> <span class="o">-</span><span class="n">z1</span> <span class="o">-</span> <span class="mf">0.05</span>
+        <span class="c1"># THE POLYHEDRON'S OWN RING ORDER, which is not the order the points sort into: the waist</span>
+        <span class="c1"># vertices join the *bottom corners*, so the profile is pinched at mid-height and wide at</span>
+        <span class="c1"># both ends -- a dovetail the slider grips -- rather than a notch cut into the top. Both</span>
+        <span class="c1"># readings use the same eight points, so every mesh vertex lies on both and only the volume</span>
+        <span class="c1"># tells them apart: 6861.199 against 6192.609 for the notch (T154).</span>
+        <span class="c1">#</span>
+        <span class="c1"># Top-left, top-right, chamfer, waist, bottom-right, bottom-left, waist, chamfer. The end</span>
+        <span class="c1"># ring repeats its top corner where the body ring has a chamfer vertex, because the attack</span>
+        <span class="c1"># taper passes that vertex -- a vertex that disappears is given as a duplicate of the one</span>
+        <span class="c1"># it merges into, which is what makes the correspondence the interpolation needs.</span>
+        <span class="n">body</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">[</span><span class="o">-</span><span class="n">x3</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span><span class="p">],</span> <span class="p">[</span><span class="n">x3</span><span class="p">,</span> <span class="o">-</span><span class="n">z1</span><span class="p">],</span> <span class="p">[</span><span class="n">x2</span><span class="p">,</span> <span class="o">-</span><span class="n">z2</span><span class="p">],</span> <span class="p">[</span><span class="n">x6</span><span class="p">,</span> <span class="o">-</span><span class="n">z4</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">x1</span><span class="p">,</span> <span class="o">-</span><span class="n">base</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x1</span><span class="p">,</span> <span class="o">-</span><span class="n">base</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x6</span><span class="p">,</span> <span class="o">-</span><span class="n">z4</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x2</span><span class="p">,</span> <span class="o">-</span><span class="n">z2</span><span class="p">],</span>
+        <span class="p">]</span>  <span class="c1"># fmt: skip</span>
+        <span class="n">tapered</span> <span class="o">=</span> <span class="p">[</span>
+            <span class="p">[</span><span class="o">-</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">z3</span><span class="p">],</span> <span class="p">[</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">z3</span><span class="p">],</span> <span class="p">[</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">z3</span><span class="p">],</span> <span class="p">[</span><span class="n">x7</span><span class="p">,</span> <span class="o">-</span><span class="n">z4</span><span class="p">],</span>
+            <span class="p">[</span><span class="n">x4</span><span class="p">,</span> <span class="o">-</span><span class="n">base</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x4</span><span class="p">,</span> <span class="o">-</span><span class="n">base</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x7</span><span class="p">,</span> <span class="o">-</span><span class="n">z4</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">x5</span><span class="p">,</span> <span class="o">-</span><span class="n">z3</span><span class="p">],</span>
+        <span class="p">]</span>  <span class="c1"># fmt: skip</span>
+        <span class="n">loft</span> <span class="o">=</span> <span class="n">lofted_prism</span><span class="p">([</span><span class="n">tapered</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">body</span><span class="p">,</span> <span class="n">tapered</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">y1</span><span class="p">,</span> <span class="o">-</span><span class="n">y2</span><span class="p">,</span> <span class="n">y2</span><span class="p">,</span> <span class="n">y1</span><span class="p">])</span>
+        <span class="k">return</span> <span class="n">loft</span><span class="o">.</span><span class="n">rotate</span><span class="p">([</span><span class="o">-</span><span class="mi">90</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">with_nominal_size</span><span class="p">([</span><span class="n">w</span><span class="p">,</span> <span class="n">l</span><span class="p">,</span> <span class="n">h</span><span class="p">])</span>
 
     <span class="nd">@property</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">length</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -2505,13 +2457,6 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_height</span>
 
     <span class="nd">@property</span>
-    <span class="nd">@csg_part</span><span class="p">(</span>
-        <span class="s2">"is a hand-written 52-face polyhedron whose ends taper into its body, so it is neither a "</span>
-        <span class="s2">"prism nor a loft of similar sections -- one end profile's vertices move 0.40mm in x where "</span>
-        <span class="s2">"others move 1.00mm in z, which no single similarity does. A field reads a loft by "</span>
-        <span class="s2">"recovering which station a point belongs to and then undoing that station's transform, "</span>
-        <span class="s2">"and here there is no station transform to undo (T142)"</span>
-    <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the rail geometry."""</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_solid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

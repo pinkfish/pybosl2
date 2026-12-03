@@ -3024,6 +3024,58 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">lofted_prism</span><span class="p">(</span>
+    <span class="n">sections</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[Sequence[float]]]"</span><span class="p">,</span>
+    <span class="n">heights</span><span class="p">:</span> <span class="s2">"Sequence[float]"</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Solid</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the solid between stacked 2-D sections, on the active backend (SPEC PAR-1).</span>
+
+<span class="sd">    The loft T14 recorded as needing a new primitive, and it needed one on exactly one side. On</span>
+<span class="sd">    the CSG backend a stack of corresponding rings *is* a vertex grid, so the surface and its caps</span>
+<span class="sd">    come from :meth:`~pybosl2.vnf.VNF.vertex_array`. On the SDF backend there is no transform to</span>
+<span class="sd">    undo -- the sections are related by none -- so the field recovers the **interpolation** from</span>
+<span class="sd">    ``z`` and rebuilds the section at the point's own height, every vertex an expression. What the</span>
+<span class="sd">    two share is the rule for what makes a loft, checked once in `plan_lofted_prism` (PAR-4).</span>
+
+<span class="sd">    Every vertex corresponds across sections: the rings carry equal counts, and a vertex that</span>
+<span class="sd">    disappears between two of them is given as a duplicate of the one it merges into. That is the</span>
+<span class="sd">    ruled surface the CSG side triangulates, so the two backends describe the same solid rather</span>
+<span class="sd">    than two readings of a stack of outlines.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        sections: one closed ring of ``[x, y]`` points per station, all the same length and each</span>
+<span class="sd">            with at least three points.</span>
+<span class="sd">        heights: each section's ``z``, strictly increasing and one per section. The solid is built</span>
+<span class="sd">            where those heights put it, as the rest of the extrusion family is.</span>
+<span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient</span>
+<span class="sd">            ``use_defaults(res=...)`` value applies.</span>
+<span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The solid, built by whichever backend is active.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If the sections cannot be lofted -- fewer than two, mismatched vertex</span>
+<span class="sd">            counts, fewer than three points, or heights that do not increase -- naming which.</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        .. pythonscad-example::</span>
+
+<span class="sd">            from pybosl2 import lofted_prism</span>
+
+<span class="sd">            square = [[-10, -10], [10, -10], [10, 10], [-10, 10]]</span>
+<span class="sd">            waist = [[-4, -4], [4, -4], [4, 4], [-4, 4]]</span>
+<span class="sd">            lofted_prism([square, waist, square], [0, 10, 20]).show()</span>
+
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">get_backend</span><span class="p">()</span><span class="o">.</span><span class="n">construct</span><span class="p">(</span>
+        <span class="s2">"lofted_prism"</span><span class="p">,</span>
+        <span class="n">_forward</span><span class="p">({</span><span class="s2">"sections"</span><span class="p">:</span> <span class="n">sections</span><span class="p">,</span> <span class="s2">"heights"</span><span class="p">:</span> <span class="n">heights</span><span class="p">,</span> <span class="s2">"res"</span><span class="p">:</span> <span class="n">res</span><span class="p">}),</span>
+    <span class="p">)</span>
+
+
 <div class="viewcode-block" id="octahedron">
 <a class="viewcode-back" href="../../foundational/solid.html#pybosl2.solid.octahedron">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">octahedron</span><span class="p">(</span>

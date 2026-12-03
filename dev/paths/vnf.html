@@ -4159,11 +4159,16 @@ assume: counter-clockwise seen from outside, positive volume for a solid.</p>
 column-wrapped ends with <a class="reference internal" href="../foundational/caps.html#pybosl2.caps.CapType" title="pybosl2.caps.CapType (Python class) — Bases: Enum"><code class="xref py py-class docutils literal notranslate"><span class="pre">CapType</span></code></a> or
 <a class="reference internal" href="../foundational/caps.html#pybosl2.caps.CapSpec" title="pybosl2.caps.CapSpec (Python class) — Bases: object"><code class="xref py py-class docutils literal notranslate"><span class="pre">CapSpec</span></code></a> styles (see <a class="reference internal" href="../foundational/caps.html#pybosl2.caps.CapsSpec" title="pybosl2.caps.CapsSpec (Python data) — A cap specification used by sweep/skin entry points. Can be:"><code class="xref py py-data docutils literal notranslate"><span class="pre">CapsSpec</span></code></a>).
 <em>reverse</em> flips face winding. Degenerate (zero-area) faces are dropped.</p>
+<p><strong>A row may name the same point twice</strong>, which is how a vertex that <em>disappears</em> between
+two sections of a loft is given: the twins are welded to one vertex, so the cap and the
+side cells agree about the boundary between them and the mesh closes. Without that weld
+the result had the right volume and the right bounding box and was not watertight.</p>
 <dl class="field-list simple">
 <dt class="field-odd" id="pybosl2.vnf.VNF.vertex_array-parameters">Parameters<span class="colon">:</span><a class="headerlink" href="#pybosl2.vnf.VNF.vertex_array-parameters" title="Permalink to this headline">¶</a></dt>
 <dd class="field-odd"><dl class="simple api-field highlight">
 <dt id="pybosl2.vnf.VNF.vertex_array.points"><span class="sig-name descname">points</span><span class="p"> : </span><span class="desctype"><span class="desctype">Sequence[Path3D]</span></span><a class="headerlink" href="#pybosl2.vnf.VNF.vertex_array.points" title="Permalink to this definition">¶</a></dt><dd><p>The grid, one <code class="xref py py-class docutils literal notranslate"><span class="pre">Path3D</span></code> per row (SPEC C-7a). A grid is a
-sequence of rows and a row is an ordered set of points, so each row is a path.</p>
+sequence of rows and a row is an ordered set of points, so each row is a path.
+Consecutive points in a row may repeat; see above.</p>
 </dd>
 <dt id="pybosl2.vnf.VNF.vertex_array.caps"><span class="sig-name descname">caps</span><span class="p"> : </span><span class="desctype"><span class="desctype"><a class="reference internal" href="../foundational/caps.html#pybosl2.caps.CapsSpec" title="pybosl2.caps.CapsSpec (Python data) — A cap specification used by sweep/skin entry points. Can be:">CapsSpec</a> | None</span></span><a class="headerlink" href="#pybosl2.vnf.VNF.vertex_array.caps" title="Permalink to this definition">¶</a></dt><dd><p>Cap specification for both ends: a single <code class="xref py py-class docutils literal notranslate"><span class="pre">CapType</span></code>,
 <code class="xref py py-class docutils literal notranslate"><span class="pre">CapSpec</span></code>, or a two-element pair <code class="docutils literal notranslate"><span class="pre">[cap_start,</span> <span class="pre">cap_end]</span></code>.
