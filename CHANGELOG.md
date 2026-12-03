@@ -362,6 +362,13 @@ upgrading a model that uses one.
 
 ### Internals
 
+- **The SDF backend can loft between corresponding sections** (`pybosl2.sdf.skin.lofted_prism_sdf`).
+  A field recovers which station a point belongs to and then undoes the *interpolation* rather than
+  a transform, so a stack of sections related by no single transform has an exact field for the
+  first time -- including a concave section, whose decomposition is the one the module already uses
+  for fixed outlines, emitted against expressions. Not public API yet: `Rail`, the part that needs
+  it, still builds CSG-only until its counterpart and a facade entry land.
+
 - **One frame implementation for sweeps, not two.** `pybosl2.sdf.shapes3d.swept_profile` takes a
   list of 4x4 stations and `path_sweep` asks `Sweepable.path_sweep_transforms` for them;
   `_rmf_frames` is gone. Both routes ran Wang's double-reflection algorithm and still disagreed,
