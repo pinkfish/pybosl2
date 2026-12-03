@@ -8719,3 +8719,65 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T154 — The loft interpolates its sections ✅ (the primitive; `Rail` not yet converted)
+
+**Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend),
+S-46a (a refusal names a reason the spec accepts), PAR-4 (one rule, not two spellings of it).
+
+**The primitive T14 named, built and measured.** Two of its last four parts were recorded as
+needing *"a lofted prism whose cross-section is interpolated per point from tree-valued vertices
+— a new primitive either way, not a route."* T153 found one of them (`ThinningWall`) needed no such
+thing. `Rail` does, and this task establishes why with two measurements rather than an assertion:
+
+| Measurement | Result |
+|---|---|
+| `Rail`'s side faces, out of plane | **0.4423** at the V-groove walls |
+| why | the notch gets shallower toward the ends, so those faces are genuinely ruled |
+| its profile at the groove's top corners | **reflex**, so eroding the profile's field rounds what the loft mitres |
+
+So no number of plane cuts describes it — which is what T153's route was — and the interpolation
+is unavoidable.
+
+### What the field does
+
+The station comes from `z`, as it does for every other loft in the module; what is undone is not a
+transform but the **interpolation**. Each vertex of the section is the linear interpolation of two
+rings' corresponding vertices, so every coordinate is an expression, and the section's own field is
+the decomposition `pybosl2/sdf/paths.py` already uses for a fixed outline — its convex hull minus
+the pockets between hull and boundary — emitted against those expressions.
+
+**The decomposition is now computed once and emitted twice**, which is the shape PAR-4 asks for:
+`_decomposition_plan` answers *which* convex pieces a polygon is, in indices; the float emitter
+folds each edge's coefficients at build time as it always did, and the new one builds them as
+expressions. Routing the existing path through the expression emitter would have cost every part a
+tree node per edge where it now has a constant, which is why there are two emitters and one plan.
+
+| Check | Result |
+|---|---|
+| a two-section loft against this backend's own `prismoid`, 567 points | **0 sign disagreements**, values identical inside to 1e-9 |
+| identical sections | an exact prism (−5.0 at the centre of a 10mm cube) |
+| `Rail`'s 28 mesh vertices, through the field | worst **3e-5**, which is the 4-decimal sections this test types in |
+| the V-groove | empty: +2.0 at its middle, +0.5 at its mouth, −2.05 in the web below |
+
+### The bug it nearly shipped with
+
+The plan was first taken from the loft's **first** section — for a rail, the end ring, where two
+chamfer vertices have merged into their neighbours. `_is_convex` sees a convex polygon there, so
+the decomposition became the section's convex hull and **filled the V-groove**: the notch read 2.44
+inside the material and one mesh vertex sat 1.05 outside the field. Nothing else in the suite would
+have noticed a rail with no groove in it.
+
+The plan comes from the section with the most distinct vertices now, and **that section's winding
+orders every ring**: normalising each ring's winding independently is the other way to break this,
+since it would reverse one ring and not another and destroy the vertex correspondence the whole
+construction rests on.
+
+### What is left
+
+* **`Rail` is not converted.** This is the field; the CSG twin (the same sections as a `VNF`), a
+  façade entry so one build serves both backends, and the part's own rebuild are the next step.
+* **A degenerate edge is floored, not skipped.** The float emitter drops a zero-length edge at
+  build time; an expression's length is only zero at some stations, so it is floored at 1e-9 of the
+  section's scale instead. That matters within a nanometre of a station where two vertices meet,
+  and at such a station the edge lies in the end cap, where reading zero is the right answer.

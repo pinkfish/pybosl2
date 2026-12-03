@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 
@@ -1329,3 +1329,126 @@ def _balanced_max(terms: "list[LVTree]") -> LVTree:
     while len(terms) > 1:
         terms = [lv.max(terms[i], terms[i + 1]) if i + 1 < len(terms) else terms[i] for i in range(0, len(terms), 2)]
     return terms[0]
+
+
+# -- The same decomposition, for sections whose vertices are expressions (SPEC PAR-4) ----------
+#
+# `_convex_deficiency_sdf` above decides *which* convex pieces a polygon is -- its hull, and the
+# pockets between the hull and the boundary -- from the polygon's own float coordinates, and emits
+# the half-planes with the coefficients folded at build time. A lofted prism needs the same
+# decision with vertices that are *trees*: its section is interpolated between two rings, so every
+# coordinate is a function of z. The decision is combinatorial and the emission is not, so the two
+# are separated here rather than written twice: `_decomposition_plan` records the indices, and
+# either emitter walks it. Folding the float path into the tree one would have cost every existing
+# part a tree node per edge where it now has a constant.
+
+
+class _Piece(NamedTuple):
+    """One convex piece of a decomposed polygon, with the pockets subtracted from it.
+
+    Attributes:
+        indices: the polygon's own vertex indices, in counter-clockwise order.
+        pockets: pieces to subtract, each decomposed the same way.
+    """
+
+    indices: tuple[int, ...]
+    pockets: tuple[_Piece, ...]
+
+
+def _decomposition_plan(
+    points: "NDArray[np.float64]", indices: "Sequence[int]", depth: int = 0, budget: int | None = None
+) -> _Piece:
+    """Return which convex pieces *points* decomposes into, as indices rather than coordinates.
+
+    The geometry here is `_convex_deficiency_sdf`'s, in the same order and with the same depth
+    allowance; what differs is that it answers with a plan instead of a field, so a caller whose
+    vertices are expressions can emit the same decomposition (T154).
+
+    Args:
+        points: the polygon, counter-clockwise.
+        indices: each point's index in the section the caller will interpolate.
+        depth: the recursion depth, for the allowance below.
+        budget: the deepest recursion the outline's size allows; derived when None.
+
+    Returns:
+        The outermost :class:`_Piece`.
+
+    Raises:
+        Bosl2ValueError: If the recursion outruns what the outline's size allows, which means the
+            outline is probably self-intersecting -- the same guard, and the same reason, as the
+            float path's (T121).
+
+    """
+    if budget is None:
+        budget = len(points) + 8
+    if depth > budget:
+        raise Bosl2ValueError(
+            f"polygon decomposition recursed {depth} deep on an outline of {len(points)} points, "
+            f"past the {budget} its size allows -- so this outline is probably self-intersecting."
+        )
+    if _is_convex(points):
+        return _Piece(tuple(indices), ())
+    hull = _convex_hull_indices(points)
+    pockets: list[_Piece] = []
+    n = len(points)
+    for k in range(len(hull)):
+        i0, i1 = hull[k], hull[(k + 1) % len(hull)]
+        chain = [i0]
+        j = (i0 + 1) % n
+        while j != i1:
+            chain.append(j)
+            j = (j + 1) % n
+        chain.append(i1)
+        if len(chain) < 3:
+            continue
+        pocket = np.asarray([points[c] for c in chain])
+        nxt = np.roll(pocket, -1, axis=0)
+        area2 = float(np.sum(pocket[:, 0] * nxt[:, 1] - nxt[:, 0] * pocket[:, 1]))
+        order = chain if area2 > 0 else chain[::-1]
+        pockets.append(
+            _decomposition_plan(np.asarray([points[c] for c in order]), [indices[c] for c in order], depth + 1, budget)
+        )
+    return _Piece(tuple(indices[h] for h in hull), tuple(pockets))
+
+
+def _halfplane_max_trees(x: LVTree, y: LVTree, corners: "Sequence[tuple[LVTree, LVTree]]", floor: float) -> LVTree:
+    """Max of signed half-plane distances over a counter-clockwise convex polygon of expressions.
+
+    The float twin folds each edge's length at build time and skips a degenerate edge outright.
+    Neither is available here: an edge's length is an expression, and whether it is zero depends on
+    where along the loft the point is. So the length is floored instead, which matters only within
+    *floor* of a station where two vertices meet -- and at such a station that edge lies in the end
+    cap, where reading zero is the right answer anyway (T154).
+
+    Args:
+        x: the query point's first coordinate.
+        y: its second.
+        corners: the polygon's vertices, counter-clockwise.
+        floor: the smallest edge length to divide by.
+
+    Returns:
+        The field.
+
+    """
+    distance: LVTree | None = None
+    count = len(corners)
+    for i in range(count):
+        x0, y0 = corners[i]
+        x1, y1 = corners[(i + 1) % count]
+        edge_x, edge_y = x1 - x0, y1 - y0
+        length = lv.max(lv.sqrt(edge_x * edge_x + edge_y * edge_y), floor)
+        term = (edge_y / length) * (x - x0) - (edge_x / length) * (y - y0)
+        distance = term if distance is None else lv.max(distance, term)
+    if distance is None:  # pragma: no cover - a piece always has at least three corners
+        raise Bosl2ValueError("a decomposed polygon piece has no edges")
+    return distance
+
+
+def _piece_sdf_trees(
+    x: LVTree, y: LVTree, corners: "Sequence[tuple[LVTree, LVTree]]", piece: _Piece, floor: float
+) -> LVTree:
+    """Evaluate a :class:`_Piece` plan against vertices that are expressions."""
+    distance = _halfplane_max_trees(x, y, [corners[i] for i in piece.indices], floor)
+    for pocket in piece.pockets:
+        distance = lv.max(distance, -_piece_sdf_trees(x, y, corners, pocket, floor))
+    return distance
