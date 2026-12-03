@@ -1930,15 +1930,27 @@ class BevelGear(Buildable):
         return self._teeth
 
     @property
-    # Not "2-D geometry" -- the same copy-paste that mislabelled Worm. A bevel gear's teeth are
-    # built with `VNF.vertex_array`, and a non-convex mesh has no distance-field form. Both wrong
-    # reasons were invisible while the refusal fired generically at construction.
+    # Not "2-D geometry" -- the same copy-paste that mislabelled Worm. The reason after that one
+    # said a cone-swept tooth's station is not recoverable from a point; T155 measured it and it
+    # is, from the spherical radius about the analytic cone apex, monotonically, on six argument
+    # sets. T155 then said a ring is not a section, which is true and is not the binding
+    # obstacle: T156 found the cheaper description below, under which `teeth` and `slices` both
+    # leave the cost and a single transcendental solve is what is left. See
+    # `tests/test_the_gear_ring_is_not_a_section.py` and
+    # `tests/test_a_bevel_tooth_is_a_cone_scaling.py`, which fail if any of it stops being true.
     @csg_part(
-        "lofts its 3,440-face tooth surface down a cone between sections that are **scaled** as "
-        "well as turned. A field reads a loft pointwise by recovering which station a point "
-        "belongs to -- `z` for a twisted prism, `atan2` for a helix -- and then undoing that "
-        "station's transform. A cone-swept tooth's station is recoverable from neither, so there "
-        "is no pointwise test to write (T142)"
+        "is one planar profile under `u * zrot(theta(u))` about its own cone apex, turned `teeth` "
+        "times, which makes the station a **transcendental** root rather than an algebraic one. "
+        "`theta(u)` is closed form -- the law of cosines on the cutter circle -- but it enters the "
+        "membership equation `n . zrot(-theta(u)) X = u*d` inside a cosine, which has no "
+        "closed-form inverse. The spiral is the whole obstacle: `theta` swings 14.47 degrees "
+        "across the default face width, and were it constant the apex projection would read the "
+        "station off directly. The loft route recorded in T155 is an approximation rather than a "
+        "form -- keyed on the section-plane pencil it leaves 0.0142mm of crack where the "
+        "flat-section blank meets each tilted tooth, and on a 60-degree cone the two section "
+        "planes of a slab stand 36.11 degrees apart and meet 0.003mm from its own surface, so the "
+        "pencil is singular inside the slab and its p95 error is 1.59mm. This backend's other "
+        "forms agree with their meshes to 1e-15 (T155, T156)"
     )
     def shape(self) -> "Solid":
         """Return the bevel gear geometry."""
@@ -2311,9 +2323,17 @@ class WormGear(Buildable):
 
     @property
     @csg_part(
-        "lofts its 11,016-face throat around an arc between sections that are **scaled**, turned "
-        "about X and moved -- so, like BevelGear, which station a point belongs to is not "
-        "recoverable from the point, and a field has no pointwise test for it (T142)"
+        "carries one planar profile by a turn about the hob axis composed with the per-tooth turn, "
+        "so its station is the same **transcendental** root as BevelGear's: the turn sits inside a "
+        "cosine in the membership equation and does not come back out. Its sections are planar and "
+        "stand 6.00 degrees apart, and keying a per-tooth loft on their pencil -- the route "
+        "recorded in T155 -- leaves 0.0094mm of crack where the flat-section blank meets each "
+        "tilted tooth: better than the bevel gear, still an approximation, in a backend whose "
+        "other forms agree with their meshes to 1e-15. It is also the worse of the two for a "
+        "separating station, because `_m_xrot` carries each section about the hob's axis *before* "
+        "the per-tooth turn, so every tooth's station turns about a different axis -- a scan over "
+        "one such axis leaves the sections overlapping by about 4 degrees against bands 3.7 "
+        "degrees wide (T155, T156)"
     )
     def shape(self) -> "Solid":
         """Return the worm gear geometry."""

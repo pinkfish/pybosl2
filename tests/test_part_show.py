@@ -121,7 +121,8 @@ def test_every_part_refuses_on_another_backend() -> None:
 #: a pocket in each face, and a pocket is bounded by planes that both backends cut exactly. `Rail`
 #: went in with T154 and **did** need one -- the lofted prism with interpolated sections, the only
 #: primitive this campaign has had to build. **Two parts refuse now**, both lofts whose sections
-#: are scaled as well as turned; see `tests/test_parts_backend_coverage.py`.
+#: each loft a ring that is not a section -- `teeth` copies of a flat profile in as many planes
+#: (T155); see `tests/test_parts_backend_coverage.py`.
 BACKEND_NEUTRAL_PARTS = frozenset(
     {
         "CorrugatedWall",
@@ -287,7 +288,7 @@ def test_the_named_reason_reaches_the_message() -> None:
         _ = parts.BevelGear(mod=5, teeth=20).shape
     message = str(excinfo.value)
     assert "BevelGear" in message
-    assert "scaled" in message  # the obstacle that is actually in the way
+    assert "transcendental" in message  # the obstacle that is actually in the way (T156)
 
 
 def test_a_dispatched_operation_refuses_before_a_part_guard_would() -> None:

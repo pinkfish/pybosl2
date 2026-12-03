@@ -35,9 +35,34 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
    The two that refuse are both **lofts**: a field reads a loft pointwise by recovering which station a
    point belongs to and undoing that station's transform, which the library does for a twisted
    prism (station from `z`), a helical sweep (from `atan2`) and a tapered prism (from `z`, undoing
-   a uniform scale). `BevelGear` and `WormGear` scale their sections as well as turning them, so a
-   point does not say which station it came from, and a field has no pointwise test for which
-   station that is. *`Rail` was the third until T154, and it is the one refusal of the eleven whose
+   a uniform scale). `BevelGear` and `WormGear` loft a ring that **is not a section**: each ring is
+   `teeth` copies of a flat profile, one per tooth, each carried by its own transform, so a whole
+   ring stands 44mm (bevel) or 34mm (worm) out of plane while one tooth's ring is planar to
+   0.000000. No scalar station has level sets coinciding with such rings, so recovering a station
+   does not recover a section — and a bevel gear's station *is* recoverable (the sphere about its
+   analytic cone apex separates every section, gaps +0.20…+3.00mm over six argument sets), which
+   is the eighth of T14's stated reasons not to survive being checked. Keying the interpolation on
+   that sphere still misplaces the surface by a median 0.09mm and up to 0.55mm, where the rest of
+   this backend agrees with its meshes to 1e-15. **T155 recorded the route that would close them
+   as a question of cost — one loft per tooth, between planar sections, unioned — and T156 priced
+   it and it is wrong in both directions**, which makes nine stated reasons in this campaign not
+   to survive measurement, and the first of them ours. *Cheaper:* on the pitch cone's apex a ring
+   is **one** fixed planar profile under `u·zrot(θ)`, matching the part's own transform chain to
+   7e-15, with every tooth the first turned by `360/teeth` to exactly 0.0 — so the azimuth folds,
+   one profile test serves every tooth, and `teeth` and `slices` both leave the cost (B-9).
+   *Dearer:* a tooth's sections are planar but **not parallel** (1.36° on a bevel gear, 6.00° on a
+   worm), so the station is not the pencil ratio between a slab's bounding planes. The gear *is* a
+   flat-section blank — the `2·teeth`-gon of root-land endpoints, which share a height at every
+   station, so `lofted_prism` builds it — unioned with `teeth` tilted-section lofts; but the two
+   share a non-planar chord at every station and key it differently, so the union has a **crack**
+   of 0.0005–0.08mm, reaching a p95 of 1.59mm on a 60° cone whose section planes stand 36.11°
+   apart and meet 0.003mm from the slab's own surface. Three routes that would skip the station
+   are closed by measurement too: the side faces stand 0.043–1.412mm out of plane (so a slab is no
+   intersection of half-spaces), the sections are not scalings about one point (residual
+   0.18–1.03mm), and a tooth section has exactly two reflex corners. Exactly, membership is one
+   equation `n · zrot(−θ(u)) X = u·d` with `θ(u)` closed form from the law of cosines on the
+   cutter circle — and **transcendental** in `u`, because `θ` sits inside a cosine. The spiral is
+   the whole obstacle: `θ` swings 14.47° across the default gear's face width (T155, T156). *`Rail` was the third until T154, and it is the one refusal of the eleven whose
    reason was right: its side faces measure 0.4423 out of plane and its profile is reflex at the
    waist, so neither plane cuts nor eroding the profile's own field describes it. It needed the
    lofted prism with interpolated sections — `lofted_prism`, now a shared constructor — which is

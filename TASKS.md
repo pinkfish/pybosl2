@@ -40,7 +40,7 @@ spec renumbers as items close, and all but S-46a have.
 | — | E-4 follow-up | [T11](docs/tasks-archive.md#t11--cover-the-rejection-paths-) ✅ | L |
 | — | P-8 / coverage | [T12](docs/tasks-archive.md#t12--partitions-cover-it-and-find-out-why-it-was-not-covered-) ✅ | M |
 | — | test quality | [T13](docs/tasks-archive.md#t13--replace-the-existence-only-tests-) ✅ | L |
-| — | S-46a / PAR-1 | [T14](docs/tasks-archive.md#t14--give-parts-an-sdf-form-where-they-have-one-) 🔶 | XL |
+| — | S-46a / PAR-1 | [T14](docs/tasks-archive.md#t14--give-parts-an-sdf-form-where-they-have-one-) ✅ | XL |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8719,6 +8719,181 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T156 — A bevel tooth is not a loft, and the price of pretending it is ✅
+
+**Requirement:** SPEC S-46a (a refusal names a reason the spec accepts), E-8 (where no check is
+possible the limit is recorded), PAR-1.
+
+T155 left a decision rather than a conclusion: it recorded *"one loft per tooth, between planar
+sections, unioned — a loft whose sections lie in arbitrary planes, and `teeth` times the field"*
+as the route that would close `BevelGear` and `WormGear`, and said the choice was about cost.
+**This task measures that route. It is priced wrong in both directions, and the decision closes
+against building it.** That is the ninth stated reason in this campaign not to survive being
+checked, and the first one that was mine.
+
+### Cheaper than recorded: the `teeth` lofts are not needed
+
+Written in coordinates on the pitch cone's apex — `z = pr/tan(pitch_angle) + (pr−rr)·sin(pitch_angle)`,
+the same point T155 derived — a ring is not `teeth` transformed profiles. It is **one** fixed
+planar profile under `u(v) · zrot(θ(v))`, where
+
+```
+P(q) = (q1,  q2·cos(pitch_angle) + pr,  q2·sin(pitch_angle) − pr/tan(pitch_angle))
+```
+
+is the flat tooth outline the part already extrudes. Checked against the part's own transform
+chain — not against the mesh, which would only check the mesh against itself — over the same six
+argument sets T155 used:
+
+| | worst &#124;claim − part's own chain&#124; |
+|---|---|
+| all six argument sets | **7.1e-15 … 1.4e-14 mm** |
+
+And the gear is its own rotational copy: every tooth is the first turned by `360/teeth`, to
+**0.0 mm**. So the azimuth folds modulo `360/teeth` and **one** profile test serves every tooth.
+`slices` leaves with it, as the tessellation of a smooth two-parameter motion (SPEC B-9) — the
+same carve-out `linear_extrude(twist=)` got in T142.
+
+### Dearer than recorded: what is left is not an algebraic solve
+
+One tooth's sections are planar, as T155 measured. They are **not parallel**, which T155 did not
+measure, and a loft field's station is not the pencil ratio between the two bounding planes unless
+they are. Keying it there is a reparametrisation of the ruling, so it misplaces the surface:
+
+| Argument set | planes apart | closest plane separation inside the slab | crack at the blank/tooth seam | p95 |
+|---|---|---|---|---|
+| `mod=5, teeth=20` | 1.36° | 1.644 mm | 0.0142 mm | 0.0128 |
+| `mod=5, teeth=30, pitch_angle=30` | 0.66° | 1.692 | 0.0067 | 0.0063 |
+| `mod=5, teeth=20, spiral_angle=0` | 0.26° | 1.962 | 0.0005 | 0.0004 |
+| `mod=5, teeth=20, slices=12` | 0.57° | 0.676 | 0.0026 | 0.0022 |
+| `mod=3, teeth=40, face_width=20` | 2.74° | 2.870 | 0.0796 | 0.0702 |
+| **`mod=2, teeth=12, pitch_angle=60`** | **36.11°** | **0.003** | **singular** | **1.585** |
+| `WormGear mod=5, teeth=30` | 6.00° | 1.152 | 0.0094 | 0.0055 |
+| `WormGear mod=3, teeth=20` | 6.00° | 0.838 | 0.0059 | 0.0030 |
+
+The last bevel row is the one that settles it. On a 60° cone a slab's two section planes stand
+36° apart and their line of intersection passes **0.003 mm** from the slab's own surface, so the
+pencil ratio is singular *inside* the solid it is supposed to describe.
+
+"Crack" is the right word rather than "error", and that is the second half of the finding. The
+decomposition T155's route needs does hold, and it is held by a test: the gear is a **flat**-section
+blank — the `2·teeth`-gon of root-land endpoints, which do share a height at every station, so the
+existing `lofted_prism` builds it — unioned with `teeth` **tilted**-section lofts, at a volume
+ratio of 1.00 within 2%. But the two pieces share a chord at every station, that chord's ruled
+quad is not planar, and the blank keys it on `z` while the tooth keys it on the pencil. Two
+parametrisations of one interface leave a gap in the solid, not a surface slightly out of place.
+
+Three further facts close off the routes that would have avoided a station altogether:
+
+| If this were true | then | measured |
+|---|---|---|
+| side faces planar | a slab is a polyhedron: an intersection of half-spaces | **0.043 … 1.412 mm out of plane** |
+| sections are scalings about one point | the apex projection reads the station off directly | residual **0.18 … 1.03 mm** |
+| a tooth section is convex | the slab is a hull of two convex sections | **exactly two reflex corners**, where each flank meets the root land |
+
+### What exactness would actually require
+
+With the structure known, membership is **one scalar equation** in **one** unknown:
+
+```
+n · zrot(−θ(u)) X = u·d          for the fixed profile's own plane (n, d)
+```
+
+and `θ(u)` is closed form — the station's distance from the gear centre is `u·ocone_rad`, the
+cutter arc is a circle of known radius about a known centre, so the law of cosines gives the arc
+angle and with it the station point (checked to 1e-9 over all six sets). It is still
+**transcendental** in `u`, because `θ(u)` enters inside a cosine and does not come back out.
+
+**The spiral is the whole obstacle.** `θ` swings **14.47°** across the default gear's face width;
+were it constant the apex projection above would be exact, cheap, and per *gear* rather than per
+tooth. So the limit is not "a loft is hard" but "this gear's station is the root of a
+transcendental equation", which is a sentence a reader can check and act on.
+
+### What changed
+
+Nothing about the built geometry: both parts refuse exactly as before. What changed is the stated
+reason on both, the fourth narrowing of
+`test_each_refusal_names_a_reason_the_spec_accepts` — its vocabulary is now the single word
+*transcendental*, and the three wordings it has retired were each retired by measurement — and
+`tests/test_a_bevel_tooth_is_a_cone_scaling.py` (49 tests), which fails if any of the facts above
+stops being true. Four negative controls were run against it: perturbing the apex by 0.001 mm,
+putting `sin` where the profile needs `tan`, dropping the `/sin(pitch_angle)` from `θ`, and
+folding on `360/(teeth+1)`. The first one **passed** on the first attempt, which was the test's
+fault and not the gear's — the apex appeared on both sides of the comparison and cancelled. It is
+built from `pitchoff` on one side and the apex on the other now, and the control bites.
+
+**T14 closes here**, at 49 of 51, with its last two refusals characterised rather than estimated.
+
+## T155 — A gear's ring is not a section ✅
+
+**Requirement:** SPEC S-46a (a refusal names a reason the spec accepts), E-8 (where no check is
+possible the limit is recorded), PAR-1.
+
+**What this task does is measure the last two refusals, and it does not close them.** `BevelGear`
+and `WormGear` are what is left of T14's eleven. Both carried: *"a field reads a loft pointwise by
+recovering which station a point belongs to — `z` for a twisted prism, `atan2` for a helix — and
+then undoing that station's transform. A cone-swept tooth's station is recoverable from neither."*
+
+### Half of that is false, which makes eight of eleven
+
+A bevel gear's station **is** recoverable from the point, and analytically rather than by fitting.
+A ring's profile origin lands at radius `u·pr` and height `(1−u)·pr/tan(pitch_angle) + pitchoff`,
+so measured from `z = pr/tan(pitch_angle) + pitchoff` its distance is `u·pr/sin(pitch_angle)` — a
+function of the station alone. The spherical radius about that apex separates every section:
+
+| Argument set | min gap between sections | widest section band |
+|---|---|---|
+| `mod=5, teeth=20` | +1.28 mm | 0.56 |
+| `mod=5, teeth=30, pitch_angle=30` | +1.51 | 0.27 |
+| `mod=2, teeth=12, pitch_angle=60` | +0.69 | 0.42 |
+| `mod=5, teeth=20, slices=12` | +0.20 | 0.56 |
+| `mod=3, teeth=40, face_width=20` | +3.00 | 0.18 |
+
+### What is actually in the way, and it is checkable
+
+**A ring of these lofts is not a section.** Each ring is `teeth` copies of a flat profile, one per
+tooth, each carried by its own transform — so measured against its own best-fit plane:
+
+| | whole ring | one tooth |
+|---|---|---|
+| `BevelGear` | **44.13 mm out of plane** | **0.000000** |
+| `WormGear` | **34.32 mm out of plane** | **0.000000** |
+
+No scalar station has level sets coinciding with such rings, so *recovering a station does not
+recover a section*. Keying the interpolation on the sphere that does separate them misplaces the
+surface by a median **0.09 mm** and a worst **0.55 mm** over the default gear's 1,680 vertices,
+where the rest of this backend agrees with its meshes to about 1e-15. That is not a small
+discrepancy of the same kind; it is a different solid, which is why nothing shipped.
+
+`WormGear` is the worse of the two: `_m_xrot` carries each section about the hob's axis *before*
+the per-tooth turn, so every tooth's station turns about a **different axis**, and a scan over
+offsets of a single such axis leaves the sections overlapping by about 4° against bands 3.7° wide.
+There is not even a separating station there to approximate with.
+
+### The route that would close them, priced rather than taken
+
+The same measurement names it: **one loft per tooth**, each between genuinely planar sections,
+unioned. One tooth's ring is planar to 0.000000, so a loft whose sections lie in *arbitrary
+planes* — rather than at heights, which is what `lofted_prism` does — has an exact station per
+tooth. The cost is that primitive plus `teeth` times the field: 20 to 40 unioned lofts of six
+sections each. **So this is a decision about cost, not a question about whether it can be done**,
+and it is recorded here in those terms rather than settled.
+
+> **T156 settled it, and this paragraph is wrong in both directions.** The `teeth` lofts are not
+> needed — a ring is one profile under `u·zrot(θ)` about the cone apex, turned `teeth` times — and
+> the per-tooth station is not exact either, because consecutive sections are planar but *not
+> parallel*. See [T156](#t156--a-bevel-tooth-is-not-a-loft-and-the-price-of-pretending-it-is-).
+> Every measurement above still stands; it is the conclusion drawn from them that moved.
+
+The third narrowing of `test_each_refusal_names_a_reason_the_spec_accepts` goes with it. Its
+vocabulary has now been narrowed three times and every time by a reason that turned out to be
+false: "non-convex" (wrong about five parts, T142), "a station that cannot be recovered from the
+point" (wrong about this one), and what it accepts now is the ring that is not a section.
+
+**Nothing about the built geometry changes in this task.** The two parts refuse exactly as before,
+for a reason that is now measured, with `tests/test_the_gear_ring_is_not_a_section.py` failing if
+any of the four facts it rests on stops being true.
 
 ## T154 — The loft interpolates its sections, and `Rail` is four of them ✅
 
