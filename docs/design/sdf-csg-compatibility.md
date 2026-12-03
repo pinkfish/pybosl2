@@ -35,9 +35,17 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
    The two that refuse are both **lofts**: a field reads a loft pointwise by recovering which station a
    point belongs to and undoing that station's transform, which the library does for a twisted
    prism (station from `z`), a helical sweep (from `atan2`) and a tapered prism (from `z`, undoing
-   a uniform scale). `BevelGear` and `WormGear` scale their sections as well as turning them, so a
-   point does not say which station it came from, and a field has no pointwise test for which
-   station that is. *`Rail` was the third until T154, and it is the one refusal of the eleven whose
+   a uniform scale). `BevelGear` and `WormGear` loft a ring that **is not a section**: each ring is
+   `teeth` copies of a flat profile, one per tooth, each carried by its own transform, so a whole
+   ring stands 44mm (bevel) or 34mm (worm) out of plane while one tooth's ring is planar to
+   0.000000. No scalar station has level sets coinciding with such rings, so recovering a station
+   does not recover a section — and a bevel gear's station *is* recoverable (the sphere about its
+   analytic cone apex separates every section, gaps +0.20…+3.00mm over six argument sets), which
+   is the eighth of T14's stated reasons not to survive being checked. Keying the interpolation on
+   that sphere still misplaces the surface by a median 0.09mm and up to 0.55mm, where the rest of
+   this backend agrees with its meshes to 1e-15. The exact route follows from the same measurement
+   and is a question of cost: **one loft per tooth**, between genuinely planar sections, unioned —
+   a loft whose sections lie in arbitrary planes, and `teeth` times the field (T155). *`Rail` was the third until T154, and it is the one refusal of the eleven whose
    reason was right: its side faces measure 0.4423 out of plane and its profile is reflex at the
    waist, so neither plane cuts nor eroding the profile's own field describes it. It needed the
    lofted prism with interpolated sections — `lofted_prism`, now a shared constructor — which is

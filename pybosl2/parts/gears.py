@@ -1930,15 +1930,22 @@ class BevelGear(Buildable):
         return self._teeth
 
     @property
-    # Not "2-D geometry" -- the same copy-paste that mislabelled Worm. A bevel gear's teeth are
-    # built with `VNF.vertex_array`, and a non-convex mesh has no distance-field form. Both wrong
-    # reasons were invisible while the refusal fired generically at construction.
+    # Not "2-D geometry" -- the same copy-paste that mislabelled Worm. The reason after that one
+    # said a cone-swept tooth's station is not recoverable from a point; T155 measured it and it
+    # is, from the spherical radius about the analytic cone apex, monotonically, on six argument
+    # sets. What is in the way is one step further in and is stated below. See
+    # `tests/test_the_gear_ring_is_not_a_section.py`, which fails if any of it stops being true.
     @csg_part(
-        "lofts its 3,440-face tooth surface down a cone between sections that are **scaled** as "
-        "well as turned. A field reads a loft pointwise by recovering which station a point "
-        "belongs to -- `z` for a twisted prism, `atan2` for a helix -- and then undoing that "
-        "station's transform. A cone-swept tooth's station is recoverable from neither, so there "
-        "is no pointwise test to write (T142)"
+        "lofts a ring that is not a section: each ring is `teeth` copies of a flat profile, one "
+        "per tooth, each carried by its own transform, so the ring stands **44mm out of plane** "
+        "while one tooth's ring is planar to 0.000000. No scalar station has level sets that "
+        "coincide with such rings, so recovering a station does not recover a section -- the "
+        "sphere that *does* separate them (gaps +0.20..+3.00mm over six argument sets) misplaces "
+        "the surface by a median 0.09mm and up to 0.55mm, where this backend's other forms agree "
+        "with their meshes to 1e-15. The exact route follows from the same measurement and is a "
+        "question of cost rather than of possibility: one loft per tooth, between planar sections, "
+        "unioned -- a loft whose sections lie in arbitrary planes, and `teeth` times the field "
+        "(T155)"
     )
     def shape(self) -> "Solid":
         """Return the bevel gear geometry."""
@@ -2311,9 +2318,14 @@ class WormGear(Buildable):
 
     @property
     @csg_part(
-        "lofts its 11,016-face throat around an arc between sections that are **scaled**, turned "
-        "about X and moved -- so, like BevelGear, which station a point belongs to is not "
-        "recoverable from the point, and a field has no pointwise test for it (T142)"
+        "lofts a ring that is not a section, as BevelGear does: each ring is `teeth` copies of a "
+        "flat profile and stands **34mm out of plane**, while one tooth's ring is planar to "
+        "0.000000. It is the worse of the two for a station, because `_m_xrot` carries each "
+        "section about the hob's axis *before* the per-tooth turn, so every tooth's station turns "
+        "about a different axis: a scan over one such axis leaves the sections overlapping by "
+        "about 4 degrees against bands 3.7 degrees wide, so unlike the bevel gear there is not "
+        "even a separating station to approximate with. The exact route is the same one, and the "
+        "same question of cost: one loft per tooth, between planar sections, unioned (T155)"
     )
     def shape(self) -> "Solid":
         """Return the worm gear geometry."""
