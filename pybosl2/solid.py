@@ -861,6 +861,58 @@ def cylinder(
     )
 
 
+def lofted_prism(
+    sections: "Sequence[Sequence[Sequence[float]]]",
+    heights: "Sequence[float]",
+    *,
+    res: int | None = None,
+) -> Solid:
+    """Return the solid between stacked 2-D sections, on the active backend (SPEC PAR-1).
+
+    The loft T14 recorded as needing a new primitive, and it needed one on exactly one side. On
+    the CSG backend a stack of corresponding rings *is* a vertex grid, so the surface and its caps
+    come from :meth:`~pybosl2.vnf.VNF.vertex_array`. On the SDF backend there is no transform to
+    undo -- the sections are related by none -- so the field recovers the **interpolation** from
+    ``z`` and rebuilds the section at the point's own height, every vertex an expression. What the
+    two share is the rule for what makes a loft, checked once in `plan_lofted_prism` (PAR-4).
+
+    Every vertex corresponds across sections: the rings carry equal counts, and a vertex that
+    disappears between two of them is given as a duplicate of the one it merges into. That is the
+    ruled surface the CSG side triangulates, so the two backends describe the same solid rather
+    than two readings of a stack of outlines.
+
+    Args:
+        sections: one closed ring of ``[x, y]`` points per station, all the same length and each
+            with at least three points.
+        heights: each section's ``z``, strictly increasing and one per section. The solid is built
+            where those heights put it, as the rest of the extrusion family is.
+        res: Sampling resolution (SDF backend only). Omitted, the ambient
+            ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
+
+    Returns:
+        The solid, built by whichever backend is active.
+
+    Raises:
+        Bosl2ValueError: If the sections cannot be lofted -- fewer than two, mismatched vertex
+            counts, fewer than three points, or heights that do not increase -- naming which.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import lofted_prism
+
+            square = [[-10, -10], [10, -10], [10, 10], [-10, 10]]
+            waist = [[-4, -4], [4, -4], [4, 4], [-4, 4]]
+            lofted_prism([square, waist, square], [0, 10, 20]).show()
+
+    """
+    return get_backend().construct(
+        "lofted_prism",
+        _forward({"sections": sections, "heights": heights, "res": res}),
+    )
+
+
 def octahedron(
     size: float | None = 1,
     *,

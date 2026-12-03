@@ -425,3 +425,55 @@ def cross(
     body = profile.linear_extrude(height=float(h), center=use_center)
     offset = _anchor_offset_box3(sz3d, use_anchor)
     return _finish3(body.shape, offset, spin, orient, size=sz3d, anchor=use_anchor)
+
+
+def lofted_prism(
+    sections: "Sequence[Sequence[Sequence[float]]]",
+    heights: "Sequence[float]",
+) -> Bosl2Solid:
+    """Return the solid between stacked 2-D sections (SPEC PAR-1).
+
+    The CSG half of a loft, and the short half: a stack of corresponding rings *is* a vertex grid,
+    so :meth:`~pybosl2.vnf.VNF.vertex_array` builds the surface and the caps, and the solid is that
+    mesh. The SDF half reads the same sections as a field, interpolating each vertex at the point's
+    own height, which is where the work is (:func:`pybosl2.sdf.shapes3d.lofted_prism`); what both
+    share is the rule for what makes a loft -- one check, in `plan_lofted_prism` (PAR-4).
+
+    Every vertex corresponds across sections, which is what makes the interpolation on the other
+    backend mean anything: the rings carry equal counts, and a vertex that disappears between two
+    rings is given as a duplicate of the one it merges into.
+
+    Args:
+        sections: one closed ring of ``[x, y]`` points per station, all the same length and each
+            with at least three points.
+        heights: each section's ``z``, strictly increasing and one per section. The solid is built
+            *where those heights put it*, as the rest of the extrusion family is
+            (``linear_extrude`` runs from 0 to its height): the sections carry coordinates, so
+            moving them under the caller would be answering a question they did not ask.
+
+    Returns:
+        The lofted solid.
+
+    Raises:
+        Bosl2ValueError: If the sections cannot be lofted -- fewer than two, mismatched counts,
+            fewer than three points, or heights that do not increase -- naming which.
+
+    Examples:
+        .. pythonscad-example::
+
+            from pybosl2 import lofted_prism
+
+            square = [[-10, -10], [10, -10], [10, 10], [-10, 10]]
+            waist = [[-4, -4], [4, -4], [4, 4], [-4, 4]]
+            lofted_prism([square, waist, square], [0, 10, 20]).show()
+
+    """
+    from pybosl2._helpers import plan_lofted_prism
+    from pybosl2.caps import CapType
+    from pybosl2.path3d import Path3D
+    from pybosl2.vnf import VNF
+
+    rings, levels, _reference = plan_lofted_prism(sections, heights)
+    grid = [Path3D([[point[0], point[1], level] for point in ring]) for ring, level in zip(rings, levels, strict=True)]
+    mesh = VNF.vertex_array(grid, caps=CapType.BUTT, col_wrap=True)
+    return cast("Bosl2Solid", mesh.polyhedron())

@@ -31,16 +31,17 @@ transforms, exact `bounds()` with no meshing, `bounding_box`, `inside`, `hull`, 
 1. **Distribution on 2-D SDF shapes.** `SdfSolid` has `_distribute` and the whole copier surface
    (`xcopies`, `ycopies`, `distribute_on_path`, …); `PyShape2D` has none of it, so a 2-D field
    cannot be laid out the way a 2-D CSG shape can.
-2. **Three parts have no SDF form.** 48 of the 51 build on either backend (T14, T142, T153). The
-   three that refuse are all **lofts**: a field reads a loft pointwise by recovering which station a
+2. **Two parts have no SDF form.** 49 of the 51 build on either backend (T14, T142, T153, T154).
+   The two that refuse are both **lofts**: a field reads a loft pointwise by recovering which station a
    point belongs to and undoing that station's transform, which the library does for a twisted
    prism (station from `z`), a helical sweep (from `atan2`) and a tapered prism (from `z`, undoing
    a uniform scale). `BevelGear` and `WormGear` scale their sections as well as turning them, so a
-   point does not say which station it came from; `Rail` is a hand-written triangle list whose
-   sections are related by no single transform, and whose profile has a **reflex** vertex (the
-   V-groove's waist), so the inset its end sections describe cannot be had by eroding the profile's
-   own field — erosion rounds a reflex corner where the polyhedron mitres it. Closing that needs a
-   lofted prism whose cross-section is interpolated per point — a new primitive, not a route. The refusal is tracked rather than a silent CSG shape, which is what S-46a asks for
+   point does not say which station it came from, and a field has no pointwise test for which
+   station that is. *`Rail` was the third until T154, and it is the one refusal of the eleven whose
+   reason was right: its side faces measure 0.4423 out of plane and its profile is reflex at the
+   waist, so neither plane cuts nor eroding the profile's own field describes it. It needed the
+   lofted prism with interpolated sections — `lofted_prism`, now a shared constructor — which is
+   the only primitive this campaign has had to build.* The refusal is tracked rather than a silent CSG shape, which is what S-46a asks for
    (SPEC §12.2 item 2).
    *This entry said "all 53 build CSG directly" until T40, then "eleven parts, all needing a
    non-convex mesh" until T142 — which re-measured all eleven and found **seven** refusing for a

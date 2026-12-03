@@ -56,12 +56,13 @@ from pybosl2.exceptions import UnsupportedByBackendError
 #: (T142), a helical sweep recovers its station from `atan2` and undoes a rotation and a radius
 #: (T14), a tapered prism recovers its station from `z` and undoes a uniform scale (T14).
 #:
-#: These three have neither. `BevelGear` and `WormGear` scale their sections as well as turning
-#: them, around a cone and a throat arc, so a point does not say which station it came from;
-#: `Rail` is a hand-written triangle list whose sections are not related by any single transform,
-#: and its profile has a **reflex** vertex -- the V-groove's waist -- so the taper its end sections
-#: describe cannot be had by eroding the profile's own field: erosion rounds a reflex corner where
-#: the polyhedron mitres it. That one needs the lofted prism with interpolated sections.
+#: These two have neither: `BevelGear` and `WormGear` scale their sections as well as turning them,
+#: around a cone and a throat arc, so a point does not say which station it came from.
+#:
+#: *`Rail` was the third, and it is the one refusal in this campaign whose reason was right. Its
+#: side faces are 0.4423 out of plane and its profile is reflex at the waist, so neither plane cuts
+#: nor eroding the profile's own field describes it -- it needed the lofted prism with interpolated
+#: sections, which is what T154 built. It is the only one of the eleven that cost a primitive.*
 #:
 #: *`ThinningWall` was the fourth, and its reason did not survive being checked (T153). "A
 #: hand-written triangle list" described the implementation, not the shape: the wall is a
@@ -71,7 +72,6 @@ from pybosl2.exceptions import UnsupportedByBackendError
 CSG_ONLY_PARTS = frozenset(
     {
         "BevelGear",  # 3,440-face loft down a cone, sections scaled as well as turned
-        "Rail",  # 52-face hand-written polyhedron, a reflex profile tapering into the body
         "WormGear",  # 11,016-face loft around a throat arc, sections scaled, turned and moved
     }
 )

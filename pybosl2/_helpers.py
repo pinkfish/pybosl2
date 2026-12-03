@@ -1303,6 +1303,82 @@ def text_placement(
 
 
 # ---------------------------------------------------------------------------
+# Lofted prisms: the sections both backends read, checked once (SPEC PAR-4)
+# ---------------------------------------------------------------------------
+#
+# A loft between corresponding sections is two very different constructions -- a vertex array on
+# the CSG side, an interpolated field on the SDF side -- over one set of numbers. What the numbers
+# have to satisfy is neither backend's business: the sections correspond vertex by vertex, each is
+# a closed ring of at least three points, and the stations increase. Checking that twice would be
+# two chances to disagree about what a loft is, which is what PAR-4 is about (T154).
+
+
+def plan_lofted_prism(
+    sections: "Sequence[Sequence[Sequence[float]]]", heights: "Sequence[float]"
+) -> tuple[list[list[list[float]]], list[float], int]:
+    """Return the sections and stations a loft is built from, checked and consistently wound.
+
+    Args:
+        sections: one closed ring of ``[x, y]`` points per station.
+        heights: each section's ``z``.
+
+    Returns:
+        ``(rings, levels, reference)`` -- the rings all wound the same way, their heights, and the
+        index of the section with the most distinct vertices. That one is the *reference*: a ring
+        where vertices have merged understates the shape, so anything deciding the section's form
+        from coordinates has to decide it there, and its winding is the one every ring takes. Each
+        ring's winding cannot be normalised on its own, because reversing one and not another
+        destroys the correspondence the loft is built on.
+
+    Raises:
+        Bosl2ValueError: If there are fewer than two sections, the counts disagree, a section has
+            fewer than three points, there is not one height per section, or the heights do not
+            increase -- naming which (SPEC E-4).
+
+    """
+    from pybosl2.path2d import Path2D  # deferred: path2d imports this module (PLAN M-5)
+
+    rings = [[[float(point[0]), float(point[1])] for point in section] for section in sections]
+    levels = [float(height) for height in heights]
+    if len(rings) < 2:
+        raise Bosl2ValueError(f"lofted_prism(): a loft needs at least two sections, got {len(rings)}.")
+    if len(rings) != len(levels):
+        raise Bosl2ValueError(
+            f"lofted_prism(): {len(rings)} sections against {len(levels)} heights; each section sits at one height."
+        )
+    counts = {len(ring) for ring in rings}
+    if len(counts) != 1:
+        raise Bosl2ValueError(
+            f"lofted_prism(): the sections have {sorted(counts)} points. They are interpolated "
+            f"vertex by vertex, so the counts must match -- repeat a vertex where one disappears."
+        )
+    if min(counts) < 3:
+        raise Bosl2ValueError(f"lofted_prism(): a section needs at least three points, got {min(counts)}.")
+    for low, high in zip(levels, levels[1:], strict=False):
+        if not high > low:
+            raise Bosl2ValueError(f"lofted_prism(): the heights must increase, and {low:g} is followed by {high:g}.")
+    # A SECTION THAT CROSSES ITSELF IS NOT A SECTION, and both backends would read it differently
+    # -- a mesh happily triangulates a bow tie while a field decomposes it into something else, so
+    # the two would describe different solids from the same numbers. It is detectable, so it is an
+    # error (SPEC E-8): `Rail` built a self-intersecting polyhedron for any tall, narrow rail,
+    # where its waist vertices cross the centreline, and nothing noticed for the whole campaign.
+    for index, ring in enumerate(rings):
+        distinct = [point for i, point in enumerate(ring) if point != ring[i - 1]]
+        if len(distinct) >= 3 and not Path2D(distinct, closed=True).is_simple():
+            raise Bosl2ValueError(
+                f"lofted_prism(): section {index} crosses itself, so it encloses no single area -- "
+                f"a loft needs simple sections. Its points are {[[round(c, 4) for c in p] for p in ring]}."
+            )
+    reference = max(range(len(rings)), key=lambda i: len({(p[0], p[1]) for p in rings[i]}))
+    points = np.asarray(rings[reference])
+    nxt = np.roll(points, -1, axis=0)
+    clockwise = float(np.sum(points[:, 0] * nxt[:, 1] - nxt[:, 0] * points[:, 1])) <= 0
+    if clockwise:
+        rings = [list(reversed(ring)) for ring in rings]
+    return rings, levels, reference
+
+
+# ---------------------------------------------------------------------------
 # Text along a path: the layout both backends place their glyphs by (SPEC PAR-4)
 # ---------------------------------------------------------------------------
 #

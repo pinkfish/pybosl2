@@ -20,17 +20,15 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-from pybosl2._backend import csg_part
 from pybosl2._edges_lang import Anchor
 from pybosl2._helpers import union
 from pybosl2.constants import BOTTOM, LEFT
 from pybosl2.distributors import DistributableMatrix
-from pybosl2.solid import cuboid, prismoid
+from pybosl2.solid import cuboid, lofted_prism, prismoid
 
 if TYPE_CHECKING:
     from pybosl2._backend import Solid
 from pybosl2.parts._buildable import Buildable
-from pybosl2.vnf import VNF
 
 __all__ = ["Slider", "Rail"]
 
@@ -216,7 +214,25 @@ class Rail(Buildable):
         self._solid: "Solid | None" = None
 
     def _build(self) -> "Solid":
-        """Build the geometry. Called once, on the first access to `shape`."""
+        """Build the geometry. Called once, on the first access to `shape`.
+
+        **Four sections and a loft, not 28 vertices and 52 faces.** This was the last of T14's
+        parts to be given by hand, and the reason it stayed that way is real: its side faces are
+        **0.4423 out of plane** where the profile pinches, because the pinch moves outward toward
+        the tapered ends, so the plane cuts that served `ThinningWall` cannot describe it; and the
+        profile is **reflex** at that waist, so eroding the profile's own field rounds what a loft
+        mitres. What it needed was a loft that interpolates its sections, which both backends now
+        have (`lofted_prism`, T154).
+
+        The profile is a dovetail: wide at the base, pinched at mid-height where a slider grips it,
+        and wide again under the top chamfer.
+
+        The body profile and the end profile are the same ring, the end one inset by the attack
+        taper, with the two chamfer vertices **collapsed onto the top corners** -- which is what
+        makes the vertex correspondence the interpolation needs. The loft runs along its own z, so
+        the sections are built in (width, -height) and the result is turned a quarter turn to put
+        the length along y, where this part has always had it.
+        """
         (
             l,  # noqa: E741
             w,
@@ -247,91 +263,27 @@ class Rail(Buildable):
         y1 = l / 2
         y2 = y1 - attack_len * caa
 
-        pts = [
-            [-x5, -y1, z3],
-            [x5, -y1, z3],
-            [x7, -y1, z4],
-            [x4, -y1, -z1 - 0.05],
-            [-x4, -y1, -z1 - 0.05],
-            [-x7, -y1, z4],
-            [-x3, -y2, z1],
-            [x3, -y2, z1],
-            [x2, -y2, z2],
-            [x6, -y2, z4],
-            [x1, -y2, -z1 - 0.05],
-            [-x1, -y2, -z1 - 0.05],
-            [-x6, -y2, z4],
-            [-x2, -y2, z2],
-            [x5, y1, z3],
-            [-x5, y1, z3],
-            [-x7, y1, z4],
-            [-x4, y1, -z1 - 0.05],
-            [x4, y1, -z1 - 0.05],
-            [x7, y1, z4],
-            [x3, y2, z1],
-            [-x3, y2, z1],
-            [-x2, y2, z2],
-            [-x6, y2, z4],
-            [-x1, y2, -z1 - 0.05],
-            [x1, y2, -z1 - 0.05],
-            [x6, y2, z4],
-            [x2, y2, z2],
-        ]
-        faces = [
-            [0, 1, 2],
-            [0, 2, 5],
-            [2, 3, 4],
-            [2, 4, 5],
-            [0, 13, 6],
-            [0, 6, 7],
-            [0, 7, 1],
-            [1, 7, 8],
-            [1, 8, 9],
-            [1, 9, 2],
-            [2, 9, 10],
-            [2, 10, 3],
-            [3, 10, 11],
-            [3, 11, 4],
-            [4, 11, 12],
-            [4, 12, 5],
-            [5, 12, 13],
-            [5, 13, 0],
-            [14, 15, 16],
-            [14, 16, 19],
-            [16, 17, 18],
-            [16, 18, 19],
-            [14, 27, 20],
-            [14, 20, 21],
-            [14, 21, 15],
-            [15, 21, 22],
-            [15, 22, 23],
-            [15, 23, 16],
-            [16, 23, 24],
-            [16, 24, 17],
-            [17, 24, 25],
-            [17, 25, 18],
-            [18, 25, 26],
-            [18, 26, 19],
-            [19, 26, 27],
-            [19, 27, 14],
-            [6, 21, 20],
-            [6, 20, 7],
-            [7, 20, 27],
-            [7, 27, 8],
-            [8, 27, 26],
-            [8, 26, 9],
-            [9, 26, 25],
-            [9, 25, 10],
-            [10, 25, 24],
-            [10, 24, 11],
-            [11, 24, 23],
-            [11, 23, 12],
-            [12, 23, 22],
-            [12, 22, 13],
-            [13, 22, 21],
-            [13, 21, 6],
-        ]
-        return VNF(pts, faces).polyhedron().with_nominal_size([w, l, h])
+        base = -z1 - 0.05
+        # THE POLYHEDRON'S OWN RING ORDER, which is not the order the points sort into: the waist
+        # vertices join the *bottom corners*, so the profile is pinched at mid-height and wide at
+        # both ends -- a dovetail the slider grips -- rather than a notch cut into the top. Both
+        # readings use the same eight points, so every mesh vertex lies on both and only the volume
+        # tells them apart: 6861.199 against 6192.609 for the notch (T154).
+        #
+        # Top-left, top-right, chamfer, waist, bottom-right, bottom-left, waist, chamfer. The end
+        # ring repeats its top corner where the body ring has a chamfer vertex, because the attack
+        # taper passes that vertex -- a vertex that disappears is given as a duplicate of the one
+        # it merges into, which is what makes the correspondence the interpolation needs.
+        body = [
+            [-x3, -z1], [x3, -z1], [x2, -z2], [x6, -z4],
+            [x1, -base], [-x1, -base], [-x6, -z4], [-x2, -z2],
+        ]  # fmt: skip
+        tapered = [
+            [-x5, -z3], [x5, -z3], [x5, -z3], [x7, -z4],
+            [x4, -base], [-x4, -base], [-x7, -z4], [-x5, -z3],
+        ]  # fmt: skip
+        loft = lofted_prism([tapered, body, body, tapered], [-y1, -y2, y2, y1])
+        return loft.rotate([-90, 0, 0]).with_nominal_size([w, l, h])
 
     @property
     def length(self) -> float:
@@ -349,13 +301,6 @@ class Rail(Buildable):
         return self._height
 
     @property
-    @csg_part(
-        "is a hand-written 52-face polyhedron whose ends taper into its body, so it is neither a "
-        "prism nor a loft of similar sections -- one end profile's vertices move 0.40mm in x where "
-        "others move 1.00mm in z, which no single similarity does. A field reads a loft by "
-        "recovering which station a point belongs to and then undoing that station's transform, "
-        "and here there is no station transform to undo (T142)"
-    )
     def shape(self) -> "Solid":
         """Return the rail geometry."""
         if self._solid is None:

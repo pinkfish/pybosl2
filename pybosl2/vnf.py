@@ -598,6 +598,36 @@ def _count(sides: int, s: int = 0, reverse: bool = False) -> list[int]:
     return radius[::-1] if reverse else radius
 
 
+def _distinct_cycle(indices: list[int], points: NDArray[np.float64]) -> list[int]:
+    """Drop each index whose point repeats the one kept before it, around the cycle.
+
+    A grid row may name the same point twice, and that is not a mistake: it is how a vertex that
+    *disappears* between two sections of a loft is given, so the vertex correspondence the loft
+    runs on survives the merge. The side cells there are degenerate and `_keep_real_faces` drops
+    them -- so a cap built from the raw row would be the only face left holding the zero-length
+    edge between the twins, and an edge with one face is a hole. The mesh measured 12 such edges
+    before this, which is how `Rail` came out of its conversion no longer watertight (T154).
+
+    Args:
+        indices: the ring's vertex indices, in the order the cap will wind them.
+        points: the vertex coordinates the indices refer to.
+
+    Returns:
+        The same ring with consecutive repeats removed, closing edge included. Fewer than three
+        survivors means the whole row collapsed to a point or a segment and there is no cap to
+        build; the caller checks for that.
+
+    """
+    kept: list[int] = []
+    for index in indices:
+        if kept and (index == kept[-1] or np.array_equal(points[index], points[kept[-1]])):
+            continue
+        kept.append(index)
+    while len(kept) > 1 and (kept[-1] == kept[0] or np.array_equal(points[kept[-1]], points[kept[0]])):
+        kept.pop()
+    return kept
+
+
 def _lofttri(
     p1: np.ndarray,
     p2: np.ndarray,
@@ -1181,9 +1211,15 @@ class VNF:
         :class:`~pybosl2.caps.CapSpec` styles (see :data:`~pybosl2.caps.CapsSpec`).
         *reverse* flips face winding. Degenerate (zero-area) faces are dropped.
 
+        **A row may name the same point twice**, which is how a vertex that *disappears* between
+        two sections of a loft is given: the twins are welded to one vertex, so the cap and the
+        side cells agree about the boundary between them and the mesh closes. Without that weld
+        the result had the right volume and the right bounding box and was not watertight.
+
         Args:
             points: The grid, one :class:`~pybosl2.path3d.Path3D` per row (SPEC C-7a). A grid is a
                 sequence of rows and a row is an ordered set of points, so each row is a path.
+                Consecutive points in a row may repeat; see above.
             caps: Cap specification for both ends: a single :class:`CapType`,
                   :class:`CapSpec`, or a two-element pair ``[cap_start, cap_end]``.
                   Pass ``None`` (the default) for no caps.
@@ -1230,16 +1266,35 @@ class VNF:
         colcnt = cols - (0 if col_wrap else 1)
         rowcnt = rows - (0 if row_wrap else 1)
 
+        # A ROW MAY NAME THE SAME POINT TWICE, and that is the loft idiom, not a mistake: it is
+        # how a vertex that disappears between two sections is given, so the correspondence the
+        # loft runs on survives the merge. Those twins have to be ONE index, or the cap (which
+        # cannot wind a zero-length edge) and the sides (which can) each hold a boundary the other
+        # does not match, and the mesh has holes where it looks closed. `Rail` came out of its
+        # conversion with 12 such edges (T154).
+        weld = np.arange(rows * cols)
+        for r in range(rows):
+            anchor = r * cols
+            for c in range(1, cols):
+                here = r * cols + c
+                if np.array_equal(parr[here], parr[anchor]):
+                    weld[here] = anchor
+                else:
+                    anchor = here
+            closing = r * cols
+            if col_wrap and np.array_equal(parr[anchor], parr[closing]):
+                weld[weld == anchor] = closing
+
         def idx(r: int, c: int) -> int:
-            return (r % rows) * cols + (c % cols)
+            return int(weld[(r % rows) * cols + (c % cols)])
 
         # the four corner indices of every cell, in row-major cell order
         cell_r = np.repeat(np.arange(rowcnt), colcnt)
         cell_c = np.tile(np.arange(colcnt), rowcnt)
-        i1 = (cell_r % rows) * cols + (cell_c % cols)
-        i2 = ((cell_r + 1) % rows) * cols + (cell_c % cols)
-        i3 = ((cell_r + 1) % rows) * cols + ((cell_c + 1) % cols)
-        i4 = (cell_r % rows) * cols + ((cell_c + 1) % cols)
+        i1 = weld[(cell_r % rows) * cols + (cell_c % cols)]
+        i2 = weld[((cell_r + 1) % rows) * cols + (cell_c % cols)]
+        i3 = weld[((cell_r + 1) % rows) * cols + ((cell_c + 1) % cols)]
+        i4 = weld[(cell_r % rows) * cols + ((cell_c + 1) % cols)]
 
         verts = parr.tolist()
         if style == VNFStyle.QUINCUNX:
@@ -1259,9 +1314,13 @@ class VNF:
                 verts.append(apex)
                 for i in range(cols):
                     j = (i + 1) % cols
+                    if np.array_equal(parr[idx(0, i)], parr[idx(0, j)]):
+                        continue  # a merged vertex: the fan triangle there has no area
                     faces.append([apex_idx, idx(0, i), idx(0, j)] if reverse else [idx(0, i), apex_idx, idx(0, j)])
             else:
-                faces.append(_count(cols, 0, reverse=not reverse))
+                ring = _distinct_cycle([idx(0, c) for c in _count(cols, 0, reverse=not reverse)], parr)
+                if len(ring) >= 3:
+                    faces.append(ring)
         if make_cap2:
             if cap2_round:
                 row_last = parr[(rows - 1) * cols : rows * cols]
@@ -1273,13 +1332,17 @@ class VNF:
                 verts.append(apex)
                 for i in range(cols):
                     j = (i + 1) % cols
+                    if np.array_equal(parr[idx(rows - 1, i)], parr[idx(rows - 1, j)]):
+                        continue  # a merged vertex: the fan triangle there has no area
                     faces.append(
                         [apex_idx, idx(rows - 1, i), idx(rows - 1, j)]
                         if not reverse
                         else [idx(rows - 1, i), apex_idx, idx(rows - 1, j)]
                     )
             else:
-                faces.append(_count(cols, (rows - 1) * cols, reverse=reverse))
+                ring = _distinct_cycle([idx(rows - 1, c) for c in _count(cols, 0, reverse=reverse)], parr)
+                if len(ring) >= 3:
+                    faces.append(ring)
 
         cells = VNF._cell_faces(style, parr, i1, i2, i3, i4, cell_r, cell_c, pcnt, colcnt, reverse)
         faces.extend(VNF._keep_real_faces(cells, vertsarr, reverse))

@@ -35,6 +35,7 @@ from .cylinder import (
 )
 from .extrusions import (
     cross,
+    lofted_prism,
     path_text,
     text3d,
 )
@@ -98,6 +99,7 @@ __all__ = [
     "pie_slice",
     "cross",
     "text3d",
+    "lofted_prism",
     "path_text",
     # Lazily re-exported from surfaces3d
     "interior_fillet",

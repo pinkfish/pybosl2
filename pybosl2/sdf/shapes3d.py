@@ -65,7 +65,9 @@ from pybosl2.sdf.paths import (
     _SQRT2,
     _ccw,
     _convex_deficiency_sdf,
+    _decomposition_plan,
     _lv_hypot,
+    _piece_sdf_trees,
     _polygon_dist2_xy,
     _polygon_sdf_xy,
     _radius,
@@ -5875,6 +5877,84 @@ def text3d(
     shape = flat.linear_extrude(height=height, center=True, res=res)
     offset = _anchor_offset_box3([size, size, height], [0, 0, vector[2]])
     return _place(shape, offset, spin, orient)
+
+
+def lofted_prism(
+    sections: "Sequence[Sequence[Sequence[float]]]",
+    heights: "Sequence[float]",
+    *,
+    res: int = 10,
+) -> PyShape:
+    """Return the solid between stacked 2-D sections as a field (SPEC PAR-1).
+
+    The loft T14 recorded as needing a new primitive: *"a lofted prism whose cross-section is
+    interpolated per point from tree-valued vertices"*. A field reads it the way it reads every
+    other loft in this module -- recover which station a point belongs to, then undo that station's
+    transform -- except that here the sections are related by no transform at all, so what is
+    recovered is the **interpolation parameter** and the section itself is rebuilt at it:
+
+    * the station comes from ``z``, clamped to each interval, because the sections are parallel and
+      stacked along it;
+    * each vertex of the section is the linear interpolation of the two rings' corresponding
+      vertices, which makes every coordinate an expression rather than a number;
+    * the section's own field is the decomposition `pybosl2.sdf.paths` already uses for a fixed
+      outline -- its convex hull minus the pockets between hull and boundary -- emitted against
+      those expressions (`_decomposition_plan`), so a concave section is handled exactly and
+      without the branch cut a winding-number test would put on the boundary.
+
+    Every vertex must correspond across sections, which is what makes the interpolation meaningful:
+    the rings carry equal counts, and a vertex that disappears between two rings is given as a
+    duplicate of the one it merges into. That is the ruled surface the CSG side triangulates, so
+    the two agree to the digit rather than to a tolerance.
+
+    Args:
+        sections: one closed ring of ``[x, y]`` points per station, all the same length, each with
+            at least three points.
+        heights: each section's ``z``, strictly increasing and the same length as *sections*. The
+            solid is built *where those heights put it*, as the rest of the extrusion family is
+            (``linear_extrude`` runs from 0 to its height): the sections carry coordinates, so
+            moving them under the caller would be answering a question they did not ask.
+        res: the sampling resolution. Omitted, the ambient ``use_defaults(res=...)`` value applies.
+            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
+
+    Returns:
+        The lofted solid.
+
+    Raises:
+        Bosl2ValueError: If there are fewer than two sections, their vertex counts differ, a
+            section has fewer than three points, or the heights do not increase.
+
+    """
+    from pybosl2._helpers import plan_lofted_prism
+
+    plan_rings, levels, reference = plan_lofted_prism(sections, heights)
+    # The decomposition is decided on the reference section -- the one with the most distinct
+    # vertices -- because a ring where vertices have merged understates the shape: a rail's end
+    # ring has its two chamfer vertices collapsed, `_is_convex` sees a convex polygon there, and a
+    # plan taken from it is the section's convex hull. That fills the V-groove, measured: the notch
+    # read 2.44 inside the material and a mesh vertex sat 1.05 outside the field (T154).
+    plan = _decomposition_plan(np.asarray(plan_rings[reference]), list(range(len(plan_rings[reference]))))
+    floor = 1e-9 * max(1.0, max(abs(c) for ring in plan_rings for point in ring for c in point))
+
+    def sdf_fn(x: LVTree, y: LVTree, z: LVTree) -> LVTree:
+        chunks: list[LVTree] = []
+        for i in range(len(plan_rings) - 1):
+            low, high = levels[i], levels[i + 1]
+            fraction = lv.min(lv.max((z - low) / (high - low), 0.0), 1.0)
+            corners = [
+                (
+                    a[0] + (b[0] - a[0]) * fraction,
+                    a[1] + (b[1] - a[1]) * fraction,
+                )
+                for a, b in zip(plan_rings[i], plan_rings[i + 1], strict=True)
+            ]
+            section = _piece_sdf_trees(x, y, corners, plan, floor)
+            chunks.append(lv.max(section, lv.max(low - z, z - high)))
+        return _balanced(lv.min, chunks)  # SPEC B-11: a balanced fold, not a chain
+
+    xs = [p[0] for ring in plan_rings for p in ring]
+    ys = [p[1] for ring in plan_rings for p in ring]
+    return PyShape(sdf_fn, [min(xs), min(ys), levels[0]], [max(xs), max(ys), levels[-1]], res)
 
 
 def path_text(

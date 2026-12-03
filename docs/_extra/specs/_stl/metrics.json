@@ -113,7 +113,7 @@
    ]
   },
   "thinning-wall": {
-   "tris": 44,
+   "tris": 40,
    "vol": "9,422.6",
    "bbox": "4\u00d780\u00d750",
    "wt": true,

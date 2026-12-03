@@ -38,8 +38,8 @@ import pytest
 from pybosl2 import use_backend
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.sdf._libfive import lv
+from pybosl2.sdf.shapes3d import lofted_prism as lofted_prism_sdf
 from pybosl2.sdf.shapes3d import prismoid as sdf_prismoid
-from pybosl2.sdf.skin import lofted_prism_sdf
 
 #: `Rail`'s own cross-sections, measured from the polyhedron it is built as: the body profile, and
 #: the end profile with its two chamfer vertices collapsed onto their neighbours.
@@ -163,3 +163,53 @@ def test_the_winding_of_the_sections_does_not_matter() -> None:
         other = lofted_prism_sdf([anticlockwise, anticlockwise], [0.0, 10.0])
     for point in ((0.0, 0.0, 5.0), (4.0, 4.0, 1.0), (6.0, 0.0, 5.0)):
         assert _at(one, *point) == pytest.approx(_at(other, *point), abs=1e-9), f"at {point}"
+
+
+def test_a_capped_grid_with_merged_vertices_is_closed() -> None:
+    """`VNF.vertex_array` welds a row's twins to one index, or the mesh has holes (T154).
+
+    A row that names the same point twice is the loft idiom -- it is how a vertex that disappears
+    between two sections is given, so the correspondence the interpolation runs on survives the
+    merge. Before the weld the cap could not wind the zero-length edge between the twins while the
+    side cells could, so each held a boundary the other did not match: `Rail` came out of its
+    conversion with **12 edges used once**, measured, and `is_watertight` was the only gate that
+    noticed -- its volume and bounding box were already exact.
+    """
+    from pybosl2.caps import CapType
+    from pybosl2.path3d import Path3D
+    from pybosl2.vnf import VNF
+
+    merged = [[-2.0, -1.0], [2.0, -1.0], [2.0, -1.0], [0.0, 2.0]]  # a vertex given twice
+    distinct = [[-3.0, -2.0], [3.0, -2.0], [1.0, 1.0], [0.0, 3.0]]
+    grid = [Path3D([[x, y, z] for x, y in ring]) for ring, z in ((merged, 0.0), (distinct, 4.0), (merged, 8.0))]
+    mesh = VNF.vertex_array(grid, caps=CapType.BUTT, col_wrap=True)
+    assert mesh.is_watertight(), "a merged vertex left the cap and the sides on different indices"
+    assert mesh.volume() > 0
+
+
+def test_a_section_that_collapses_to_a_point_is_an_apex() -> None:
+    """A whole section may be one repeated point: that is a cone tip, not a degenerate loft.
+
+    It is the extreme of the merged-vertex rule -- every vertex of the top ring merges into one --
+    and it falls out of the weld rather than needing a case: the side cells each keep their one
+    real triangle, and the cap is skipped because a ring of one point has no area to close. A
+    square to a point is a pyramid, so its volume is a third of base times height exactly.
+    """
+    from pybosl2 import lofted_prism, use_backend
+
+    base = [[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]]
+    apex = [[0.0, 0.0]] * 4
+    with use_backend("csg"):
+        mesh = lofted_prism([base, apex], [0.0, 10.0]).vnf()
+    assert mesh.is_watertight(), "the apex left the mesh open"
+    assert mesh.volume() == pytest.approx(100.0 * 10.0 / 3.0), "not a pyramid"
+    assert len(mesh.faces) == 5, f"a square pyramid is five faces, got {len(mesh.faces)}"
+
+    # and the field tapers with it, exactly: the section's half-width at height z is 5*(1 - z/10),
+    # so the distance to its wall is that minus x, and all four of these are the taper to 1e-12.
+    with use_backend("sdf"):
+        field = lofted_prism_sdf([base, apex], [0.0, 10.0])
+    assert _at(field, 0.0, 0.0, 5.0) == pytest.approx(-2.5, abs=1e-12), "the mid-height half-width"
+    assert _at(field, 2.5, 0.0, 5.0) == pytest.approx(0.0, abs=1e-12), "its wall at mid-height"
+    assert _at(field, 4.5, 0.0, 1.0) == pytest.approx(0.0, abs=1e-12), "its wall a tenth of the way"
+    assert _at(field, 0.0, 0.0, 9.9) == pytest.approx(-0.05, abs=1e-12), "0.05 below the apex"
