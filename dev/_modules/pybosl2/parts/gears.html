@@ -4134,15 +4134,27 @@
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_teeth</span>
 
     <span class="nd">@property</span>
-    <span class="c1"># Not "2-D geometry" -- the same copy-paste that mislabelled Worm. A bevel gear's teeth are</span>
-    <span class="c1"># built with `VNF.vertex_array`, and a non-convex mesh has no distance-field form. Both wrong</span>
-    <span class="c1"># reasons were invisible while the refusal fired generically at construction.</span>
+    <span class="c1"># Not "2-D geometry" -- the same copy-paste that mislabelled Worm. The reason after that one</span>
+    <span class="c1"># said a cone-swept tooth's station is not recoverable from a point; T155 measured it and it</span>
+    <span class="c1"># is, from the spherical radius about the analytic cone apex, monotonically, on six argument</span>
+    <span class="c1"># sets. T155 then said a ring is not a section, which is true and is not the binding</span>
+    <span class="c1"># obstacle: T156 found the cheaper description below, under which `teeth` and `slices` both</span>
+    <span class="c1"># leave the cost and a single transcendental solve is what is left. See</span>
+    <span class="c1"># `tests/test_the_gear_ring_is_not_a_section.py` and</span>
+    <span class="c1"># `tests/test_a_bevel_tooth_is_a_cone_scaling.py`, which fail if any of it stops being true.</span>
     <span class="nd">@csg_part</span><span class="p">(</span>
-        <span class="s2">"lofts its 3,440-face tooth surface down a cone between sections that are **scaled** as "</span>
-        <span class="s2">"well as turned. A field reads a loft pointwise by recovering which station a point "</span>
-        <span class="s2">"belongs to -- `z` for a twisted prism, `atan2` for a helix -- and then undoing that "</span>
-        <span class="s2">"station's transform. A cone-swept tooth's station is recoverable from neither, so there "</span>
-        <span class="s2">"is no pointwise test to write (T142)"</span>
+        <span class="s2">"is one planar profile under `u * zrot(theta(u))` about its own cone apex, turned `teeth` "</span>
+        <span class="s2">"times, which makes the station a **transcendental** root rather than an algebraic one. "</span>
+        <span class="s2">"`theta(u)` is closed form -- the law of cosines on the cutter circle -- but it enters the "</span>
+        <span class="s2">"membership equation `n . zrot(-theta(u)) X = u*d` inside a cosine, which has no "</span>
+        <span class="s2">"closed-form inverse. The spiral is the whole obstacle: `theta` swings 14.47 degrees "</span>
+        <span class="s2">"across the default face width, and were it constant the apex projection would read the "</span>
+        <span class="s2">"station off directly. The loft route recorded in T155 is an approximation rather than a "</span>
+        <span class="s2">"form -- keyed on the section-plane pencil it leaves 0.0142mm of crack where the "</span>
+        <span class="s2">"flat-section blank meets each tilted tooth, and on a 60-degree cone the two section "</span>
+        <span class="s2">"planes of a slab stand 36.11 degrees apart and meet 0.003mm from its own surface, so the "</span>
+        <span class="s2">"pencil is singular inside the slab and its p95 error is 1.59mm. This backend's other "</span>
+        <span class="s2">"forms agree with their meshes to 1e-15 (T155, T156)"</span>
     <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the bevel gear geometry."""</span>
@@ -4521,9 +4533,17 @@
 
     <span class="nd">@property</span>
     <span class="nd">@csg_part</span><span class="p">(</span>
-        <span class="s2">"lofts its 11,016-face throat around an arc between sections that are **scaled**, turned "</span>
-        <span class="s2">"about X and moved -- so, like BevelGear, which station a point belongs to is not "</span>
-        <span class="s2">"recoverable from the point, and a field has no pointwise test for it (T142)"</span>
+        <span class="s2">"carries one planar profile by a turn about the hob axis composed with the per-tooth turn, "</span>
+        <span class="s2">"so its station is the same **transcendental** root as BevelGear's: the turn sits inside a "</span>
+        <span class="s2">"cosine in the membership equation and does not come back out. Its sections are planar and "</span>
+        <span class="s2">"stand 6.00 degrees apart, and keying a per-tooth loft on their pencil -- the route "</span>
+        <span class="s2">"recorded in T155 -- leaves 0.0094mm of crack where the flat-section blank meets each "</span>
+        <span class="s2">"tilted tooth: better than the bevel gear, still an approximation, in a backend whose "</span>
+        <span class="s2">"other forms agree with their meshes to 1e-15. It is also the worse of the two for a "</span>
+        <span class="s2">"separating station, because `_m_xrot` carries each section about the hob's axis *before* "</span>
+        <span class="s2">"the per-tooth turn, so every tooth's station turns about a different axis -- a scan over "</span>
+        <span class="s2">"one such axis leaves the sections overlapping by about 4 degrees against bands 3.7 "</span>
+        <span class="s2">"degrees wide (T155, T156)"</span>
     <span class="p">)</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">shape</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the worm gear geometry."""</span>
