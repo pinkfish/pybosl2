@@ -56,8 +56,15 @@ from pybosl2.exceptions import UnsupportedByBackendError
 #: (T142), a helical sweep recovers its station from `atan2` and undoes a rotation and a radius
 #: (T14), a tapered prism recovers its station from `z` and undoes a uniform scale (T14).
 #:
-#: These two have neither: `BevelGear` and `WormGear` scale their sections as well as turning them,
-#: around a cone and a throat arc, so a point does not say which station it came from.
+#: These two have neither, and T155 measured why: **a ring of their lofts is not a section.** Each
+#: ring is `teeth` copies of a flat profile, one per tooth, each carried by its own transform, so a
+#: whole ring stands 44mm (bevel) or 34mm (worm) out of plane while *one tooth's ring is planar to
+#: 0.000000*. No scalar station has level sets coinciding with such rings, so recovering a station
+#: does not recover a section. The reason they carried before this -- that a point does not say
+#: which station it came from -- was the eighth of T14's eleven not to survive being checked: a
+#: bevel gear's station *is* recoverable, from the sphere about its analytic cone apex, and keying
+#: the interpolation on it still misplaces the surface by up to 0.55mm.
+#: See `tests/test_the_gear_ring_is_not_a_section.py`.
 #:
 #: *`Rail` was the third, and it is the one refusal in this campaign whose reason was right. Its
 #: side faces are 0.4423 out of plane and its profile is reflex at the waist, so neither plane cuts
@@ -71,7 +78,7 @@ from pybosl2.exceptions import UnsupportedByBackendError
 #: primitive -- at a volume ratio of 1.00000000 over five argument sets.*
 CSG_ONLY_PARTS = frozenset(
     {
-        "BevelGear",  # 3,440-face loft down a cone, sections scaled as well as turned
+        "BevelGear",  # 3,440-face loft whose every ring is 20 teeth in 20 different planes
         "WormGear",  # 11,016-face loft around a throat arc, sections scaled, turned and moved
     }
 )
@@ -124,10 +131,18 @@ def test_each_refusal_names_a_reason_the_spec_accepts(name: str) -> None:
     with it the first category's wording: "a non-convex mesh has no distance-field form" was the
     reason `Worm` carried, and a worm is a twisted prism with an exact field.
 
-    So what is accepted now is the *specific* obstacle, stated as a property of the loft: a
-    station that cannot be recovered from the point, or sections not related by any one transform.
+    **It has now been narrowed a third time, by the same thing.** What it accepted next was "a
+    station that cannot be recovered from the point", and T155 measured that claim for the two
+    parts still carrying it: a bevel gear's station *is* recoverable, from the sphere about its
+    analytic cone apex, which separates every section on six argument sets. So that wording is
+    gone too, and what is accepted is the obstacle one step further in -- **a ring that is not a
+    section**: `teeth` copies of a flat profile in as many planes, 44mm out of plane as a ring and
+    planar to 0.000000 one tooth at a time, so that no scalar station's level sets coincide with
+    the sections and recovering a station does not recover one.
+
     A refusal falling back to "non-convex" alone fails here, because that sentence has been wrong
-    about five parts.
+    about five parts; one falling back to an unrecoverable station fails too, because that one has
+    been wrong about this part.
     """
     failure = _build_on_sdf(PARTS[name])
     assert isinstance(failure, UnsupportedByBackendError), (
@@ -137,18 +152,16 @@ def test_each_refusal_names_a_reason_the_spec_accepts(name: str) -> None:
     # `shape` with its own wording rather than from a generic guard at construction, and pinning a
     # literal substring made the *better*, more specific message look like a different reason.
     accepted = (
-        "not recoverable from the point",
-        "recoverable from neither",
-        "no station transform to undo",
-        "not related by any",
-        "given vertex by vertex",
+        "not a section",
+        "does not recover a section",
     )
     message = str(failure)
     assert any(reason in message for reason in accepted), (
-        f"{name} refuses for a reason SPEC §12.2 does not accept. The accepted reason names what "
-        f"about this loft a field cannot read -- which station a point belongs to, or what "
-        f"transform to undo. 'A non-convex mesh has no distance-field form' is not it: that "
-        f"sentence was the stated reason for five parts that now build (T142). Got: {failure}"
+        f"{name} refuses for a reason SPEC §12.2 does not accept. The accepted reason names the "
+        f"measured obstacle: a ring of this loft is not a section, so recovering a station does "
+        f"not recover one. 'A non-convex mesh has no distance-field form' is not it (wrong about "
+        f"five parts, T142), and neither is an unrecoverable station (wrong about this one, "
+        f"T155). Got: {failure}"
     )
 
 
