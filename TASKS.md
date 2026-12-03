@@ -8657,3 +8657,65 @@ the comment and the new enum's docstring carry the rule now.
 * **Ink-exact centring is not offered.** Centring is typographic — by advance — which is BOSL2's
   behaviour and almost always what a caller wants. Shifting by the measured ink box instead would
   need `textmetrics` and would make a line of text move when its letters changed.
+## T153 — The wall thins on the field ✅
+
+**Requirement:** SPEC S-46a (a part that refuses a backend names a reason the spec accepts),
+PAR-1 (anything expressible as a field is available on the SDF backend), B2-1 (feature compatible
+with BOSL2 — and a claim nothing measures is a wish).
+
+**Asked to do Rail and ThinningWall, two of T14's last four. One of them did not need the
+primitive its refusal named.** `ThinningWall` was 24 hand-written vertices and 44 faces, recorded
+as needing *"a convex decomposition of a 3-D mesh, or a lofted prism whose cross-section is
+interpolated per point from tree-valued vertices — a new primitive either way, not a route."*
+
+That described the implementation. The shape is a **trapezoidal prism with a pocket in each
+face**: a pocket is the region bounded by the four shoulder planes and the middle plane, a plane
+cut is `half_of`, and both backends cut a plane exactly. So the part is `prismoid`, five `half_of`
+cuts per side, and a difference — **no new primitive**, and the sixth task running in which a
+refusal's stated reason has not survived being checked.
+
+| Measure | Result |
+|---|---|
+| volume against the 44-face polyhedron, 5 argument sets | **1.00000000** (worst 1.00000002) |
+| the old mesh's 24 vertices, read by the new field | worst escape **0.0**, worst inside 4e-14 |
+| what the part reports as its bounds | unchanged, including `with_nominal_size` |
+| what came out of the module with it | `VNF`, `csg_part` and two helper imports, now unused |
+
+### Two errors the volume caught, and one it could not
+
+* **Insetting each length by `d` instead of each edge by `d` perpendicular.** On a trapezoidal
+  wall that is a ratio of 0.997 rather than 1.000: a slanted edge moves `d/cos θ` horizontally
+  *and* its corner slides along by the slope. The polyhedron's own corner at −36.3406 for a 3mm
+  inset is `-40 + 3/cos θ + 0.2·3` exactly, which is how the formula was confirmed rather than
+  guessed.
+* **Reading `prismoid` as centred when it anchors at the bottom.** Every shoulder plane was half a
+  wall out, and the pocket came out at *exactly half* its volume. This is the one that matters as
+  a lesson: I derived the planes twice, by hand and by fitting three points, and the two agreed —
+  because both were right. The error was in the frame they were expressed in, which no amount of
+  re-deriving the planes could surface. The measurement that found it was dumping the built
+  pocket's own sections and seeing `z` start at 0.000 instead of −21.268.
+* **What neither caught**: the first construction used `hull(face plate, middle plate)` and was
+  *exact on CSG* — ratio 1.00000000 on all five cases. It cannot be used, for two reasons found
+  only by running it on the field: `SdfSolid.hull` is a 64-direction support approximation, and it
+  meshes its operands, so the 0.01mm middle plate is refused by T149's resolution guard. **Without
+  that guard the hull would have silently hulled an empty mesh** — E-8 catching a defect in my own
+  construction is the best evidence it was worth writing.
+
+### Rail is a different kind of gap, and now the reason says why
+
+`Rail` stays CSG-only, with a sharper reason than "a hand-written triangle list". Its 52-face
+polyhedron is four rings along the length — 6, 8, 8, 6 points — whose end rings are the body
+profile **inset**, which is exactly what eroding a field by a distance does. The obstacle is that
+the profile has a **reflex** vertex, the V-groove's waist: eroding rounds a reflex corner where
+the loft mitres it. So the taper cannot be had from the profile's own field, and the interpolated-
+section loft really is the primitive it needs. That is a statement about the profile, which is
+checkable, rather than about triangle lists, which is not.
+
+### Found and not fixed
+
+* **`Rail` is not done**, and this task deliberately did not start the primitive: the measurement
+  above is what it would be built against, and it is a larger piece of work than the two parts
+  together were assumed to be.
+* **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
+  docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
+  wants, which is a documentation gap rather than a defect.

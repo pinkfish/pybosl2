@@ -134,6 +134,13 @@ upgrading a model that uses one.
 
 ### New features
 
+- **`ThinningWall` builds on the SDF backend.** It was one of the four parts that refused -- 24
+  hand-written vertices and 44 faces, recorded as needing a new primitive. It did not: the wall is
+  a trapezoidal prism with a pocket in each face, a pocket is bounded by planes, and both backends
+  cut a plane exactly. 48 of the 51 parts now build on either backend. The geometry is unchanged --
+  the volume matches the polyhedron it replaces to 1.00000000 over five argument sets, and every
+  vertex of the old mesh lies on the new field.
+
 - **Text can be centred.** `text3d("AB", size=10, anchor=CENTER)` left the letters 5.354mm above
   the origin and nothing would move them -- BOSL2's own behaviour (its `atype` defaults to
   `"baseline"`, so a zero Y anchor means *sit on the baseline*), but BOSL2's two ways to ask for

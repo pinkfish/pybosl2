@@ -28,15 +28,14 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from pybosl2._backend import csg_part
 from pybosl2._helpers import frag_count as _segs
 from pybosl2._helpers import union as _union
 from pybosl2._native import native
+from pybosl2.constants import CENTER
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.parts._buildable import Buildable
 from pybosl2.path2d import Path2D
-from pybosl2.solid import cuboid
-from pybosl2.vnf import VNF
+from pybosl2.solid import cuboid, prismoid
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -67,6 +66,67 @@ class SparseAxis(StrEnum):
 def _rect(x0: float, x1: float, y0: float, y1: float) -> list[list[float]]:
     """Return an axis-aligned rectangle outline from two opposite corners."""
     return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+
+
+def _inset_trapezoid(l1: float, l2: float, height: float, d: float) -> list[tuple[float, float]]:
+    """Return the trapezoid's corners after insetting every edge *d* perpendicular to itself.
+
+    The outline is *l1* long at the bottom, *l2* at the top and *height* tall, centred on the
+    origin. Insetting it is what the thinning wall's shoulders are built from, and it is **not**
+    taking *d* off each length: a slanted edge moves ``d / cos(theta)`` horizontally, and the
+    corner where it meets the bottom edge slides along by the slope as well. Measured against the
+    polyhedron this replaced, that correction is the difference between a volume ratio of 0.997
+    and one of 1.000 (T153).
+
+    Args:
+        l1: the bottom length.
+        l2: the top length.
+        height: the outline's height.
+        d: the perpendicular inset distance.
+
+    Returns:
+        The four corners, anticlockwise from the bottom left, as ``(along, up)`` pairs.
+
+    """
+    slope = (l1 - l2) / (2 * height)
+    secant = math.sqrt(1 + slope * slope)
+    bottom = l1 / 2 - (slope * d + d * secant)
+    top = l2 / 2 - (d * secant - slope * d)
+    half = height / 2 - d
+    return [(-bottom, -half), (bottom, -half), (top, half), (-top, half)]
+
+
+def _plane_normal(
+    a: "Sequence[float]", b: "Sequence[float]", c: "Sequence[float]", *, towards: "Sequence[float]"
+) -> list[float]:
+    """Return the unit normal of the plane through *a*, *b* and *c*, pointing at *towards*.
+
+    Fitting the plane from three points it has to contain, rather than deriving its coefficients,
+    is what finally made the shoulder planes right -- two hand-derived attempts agreed with each
+    other and with this one, and all three described the wrong solid until the prism underneath
+    them was centred rather than bottom-anchored (T153).
+
+    Args:
+        a: a point on the plane, and the one the caller cuts through.
+        b: a second point on it.
+        c: a third.
+        towards: a point on the side to keep.
+
+    Returns:
+        The unit normal, as a plain list.
+
+    Raises:
+        Bosl2ValueError: If the three points are collinear, so they name no plane.
+
+    """
+    normal = np.cross(np.subtract(b, a), np.subtract(c, a))
+    length = float(np.linalg.norm(normal))
+    if length == 0.0:  # pragma: no cover - the callers' points are corners of a real outline
+        raise Bosl2ValueError(f"_plane_normal(): {list(a)}, {list(b)} and {list(c)} are collinear.")
+    normal = normal / length
+    if float(np.dot(normal, np.subtract(towards, a))) < 0:
+        normal = -normal
+    return [float(v) for v in normal]
 
 
 def _circle_2tangents(r: float, p1: list[float], p2: list[float], p3: list[float]) -> list[float]:
@@ -526,7 +586,17 @@ class ThinningWall(Buildable):
         self._solid: "Solid | None" = None
 
     def _build(self) -> "Solid":
-        """Build the geometry. Called once, on the first access to `shape`."""
+        """Build the geometry. Called once, on the first access to `shape`.
+
+        **A plate with two pockets, not a polyhedron.** This was 24 hand-written vertices and 44
+        faces, which is why it was recorded as needing a new primitive to reach the SDF backend:
+        a triangle list has no form a field can read. The shape itself needs nothing of the kind.
+        The wall is a trapezoidal prism whose middle is thinner, so each face carries a *pocket* --
+        a region bounded by the four shoulder planes and the middle plane -- and a plane cut is
+        something both backends do exactly (`half_of`). Measured against the polyhedron it
+        replaces: the volume agrees to **1.00000000** over five argument sets, and every one of the
+        old mesh's 24 vertices lies on the new field, worst 4e-14 (T153).
+        """
         (
             height,
             length,
@@ -540,107 +610,25 @@ class ThinningWall(Buildable):
         l2 = length[1] if isinstance(length, (list, tuple)) else length
         strut_val = strut if strut is not None else min(height, l1, l2, thick) / 2
         wall_val = wall if wall is not None else thick / 2
+        bevel = strut_val + (thick - wall_val) / 2 / math.tan(math.radians(angle))
 
-        bevel_h = strut_val + (thick - wall_val) / 2 / math.tan(math.radians(angle))
-        cp1 = _circle_2tangents(strut_val, [0, 0, height / 2], [l2 / 2, 0, height / 2], [l1 / 2, 0, -height / 2])
-        cp2 = _circle_2tangents(
-            bevel_h,
-            [0, 0, height / 2],
-            [l2 / 2, 0, height / 2],
-            [l1 / 2, 0, -height / 2],
-        )
-        cp3 = _circle_2tangents(
-            bevel_h,
-            [0, 0, -height / 2],
-            [l1 / 2, 0, -height / 2],
-            [l2 / 2, 0, height / 2],
-        )
-        cp4 = _circle_2tangents(
-            strut_val,
-            [0, 0, -height / 2],
-            [l1 / 2, 0, -height / 2],
-            [l2 / 2, 0, height / 2],
-        )
-
-        z1, z2, z3 = height / 2, cp1[2], cp2[2]
-        x1, x2, x3, x4, x5, x6 = l2 / 2, cp1[0], cp2[0], l1 / 2, cp4[0], cp3[0]
-        y1, y2 = thick / 2, wall_val / 2
-
-        pts = [
-            [-x4, -y1, -z1],
-            [x4, -y1, -z1],
-            [x1, -y1, z1],
-            [-x1, -y1, z1],
-            [-x5, -y1, -z2],
-            [x5, -y1, -z2],
-            [x2, -y1, z2],
-            [-x2, -y1, z2],
-            [-x6, -y2, -z3],
-            [x6, -y2, -z3],
-            [x3, -y2, z3],
-            [-x3, -y2, z3],
-            [-x4, y1, -z1],
-            [x4, y1, -z1],
-            [x1, y1, z1],
-            [-x1, y1, z1],
-            [-x5, y1, -z2],
-            [x5, y1, -z2],
-            [x2, y1, z2],
-            [-x2, y1, z2],
-            [-x6, y2, -z3],
-            [x6, y2, -z3],
-            [x3, y2, z3],
-            [-x3, y2, z3],
-        ]
-        faces = [
-            [4, 5, 1],
-            [5, 6, 2],
-            [6, 7, 3],
-            [7, 4, 0],
-            [4, 1, 0],
-            [5, 2, 1],
-            [6, 3, 2],
-            [7, 0, 3],
-            [8, 9, 5],
-            [9, 10, 6],
-            [10, 11, 7],
-            [11, 8, 4],
-            [8, 5, 4],
-            [9, 6, 5],
-            [10, 7, 6],
-            [11, 4, 7],
-            [11, 10, 9],
-            [20, 21, 22],
-            [11, 9, 8],
-            [20, 22, 23],
-            [16, 17, 21],
-            [17, 18, 22],
-            [18, 19, 23],
-            [19, 16, 20],
-            [16, 21, 20],
-            [17, 22, 21],
-            [18, 23, 22],
-            [19, 20, 23],
-            [12, 13, 17],
-            [13, 14, 18],
-            [14, 15, 19],
-            [15, 12, 16],
-            [12, 17, 16],
-            [13, 18, 17],
-            [14, 19, 18],
-            [15, 16, 19],
-            [0, 1, 13],
-            [1, 2, 14],
-            [2, 3, 15],
-            [3, 0, 12],
-            [0, 13, 12],
-            [1, 14, 13],
-            [2, 15, 14],
-            [3, 12, 15],
-        ]
-        pts = [[-y, x, z] for x, y, z in pts]
-        shape = VNF(pts, faces).polyhedron()
-        return shape.with_nominal_size([thick, l1, height])
+        # x is the thickness, y the length, z the height: the frame the polyhedron ended up in.
+        outer = prismoid([thick, l1], [thick, l2], height=height, anchor=CENTER)
+        face = _inset_trapezoid(l1, l2, height, strut_val)
+        middle = _inset_trapezoid(l1, l2, height, bevel)
+        result = outer
+        for side in (1.0, -1.0):
+            # The pocket reaches no deeper than the middle plane; each shoulder plane then carries
+            # one edge of the face outline down to the matching edge of the middle outline.
+            pocket = outer.half_of([side, 0, 0], center=[side * wall_val / 2, 0, 0])
+            inward = [side * (thick / 2 + wall_val / 2) / 2, 0.0, 0.0]
+            for corner, next_corner, deep in zip(face, face[1:] + face[:1], middle, strict=True):
+                on_face = [side * thick / 2, corner[0], corner[1]]
+                along = [side * thick / 2, next_corner[0], next_corner[1]]
+                on_middle = [side * wall_val / 2, deep[0], deep[1]]
+                pocket = pocket.half_of(_plane_normal(on_face, along, on_middle, towards=inward), center=on_face)
+            result = result - pocket
+        return result.with_nominal_size([thick, l1, height])
 
     @property
     def height(self) -> float:
@@ -658,12 +646,6 @@ class ThinningWall(Buildable):
         return self._thick
 
     @property
-    @csg_part(
-        "is a hand-written 44-face polyhedron -- a tapered web between two rims, given vertex by "
-        "vertex rather than built from an operation a field has a form for. Closing it needs "
-        "either a convex decomposition of the mesh or a lofted prism whose cross-section is "
-        "interpolated per point, which is a new primitive rather than a route (T142)"
-    )
     def shape(self) -> "Solid":
         """Return the wall geometry."""
         if self._solid is None:
