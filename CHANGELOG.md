@@ -393,6 +393,18 @@ upgrading a model that uses one.
   the self-intersecting result anyway. If you were building one of those, the solid you got was
   not the one the parameters describe.
 
+### Documentation
+
+- **The last two parts without an SDF form say why in measured terms.** `BevelGear` and `WormGear`
+  refuse exactly as before, but their stated reason — that a cone-swept tooth's station is not
+  recoverable from the point — was wrong: it is recoverable, from the sphere about the gear's
+  analytic cone apex, which separates every section on six argument sets. What is in the way is
+  that **a ring of these lofts is not a section**: `teeth` copies of a flat profile in as many
+  planes, 44mm out of plane as a ring and planar to 0.000000 one tooth at a time. So recovering a
+  station does not recover a section, and keying the interpolation on that sphere misplaces the
+  surface by up to 0.55mm. The route that would close them is recorded with its cost: one loft per
+  tooth, between planar sections, unioned.
+
 ### Internals
 
 - **One frame implementation for sweeps, not two.** `pybosl2.sdf.shapes3d.swept_profile` takes a

@@ -8720,6 +8720,70 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T155 — A gear's ring is not a section ✅
+
+**Requirement:** SPEC S-46a (a refusal names a reason the spec accepts), E-8 (where no check is
+possible the limit is recorded), PAR-1.
+
+**What this task does is measure the last two refusals, and it does not close them.** `BevelGear`
+and `WormGear` are what is left of T14's eleven. Both carried: *"a field reads a loft pointwise by
+recovering which station a point belongs to — `z` for a twisted prism, `atan2` for a helix — and
+then undoing that station's transform. A cone-swept tooth's station is recoverable from neither."*
+
+### Half of that is false, which makes eight of eleven
+
+A bevel gear's station **is** recoverable from the point, and analytically rather than by fitting.
+A ring's profile origin lands at radius `u·pr` and height `(1−u)·pr/tan(pitch_angle) + pitchoff`,
+so measured from `z = pr/tan(pitch_angle) + pitchoff` its distance is `u·pr/sin(pitch_angle)` — a
+function of the station alone. The spherical radius about that apex separates every section:
+
+| Argument set | min gap between sections | widest section band |
+|---|---|---|
+| `mod=5, teeth=20` | +1.28 mm | 0.56 |
+| `mod=5, teeth=30, pitch_angle=30` | +1.51 | 0.27 |
+| `mod=2, teeth=12, pitch_angle=60` | +0.69 | 0.42 |
+| `mod=5, teeth=20, slices=12` | +0.20 | 0.56 |
+| `mod=3, teeth=40, face_width=20` | +3.00 | 0.18 |
+
+### What is actually in the way, and it is checkable
+
+**A ring of these lofts is not a section.** Each ring is `teeth` copies of a flat profile, one per
+tooth, each carried by its own transform — so measured against its own best-fit plane:
+
+| | whole ring | one tooth |
+|---|---|---|
+| `BevelGear` | **44.13 mm out of plane** | **0.000000** |
+| `WormGear` | **34.32 mm out of plane** | **0.000000** |
+
+No scalar station has level sets coinciding with such rings, so *recovering a station does not
+recover a section*. Keying the interpolation on the sphere that does separate them misplaces the
+surface by a median **0.09 mm** and a worst **0.55 mm** over the default gear's 1,680 vertices,
+where the rest of this backend agrees with its meshes to about 1e-15. That is not a small
+discrepancy of the same kind; it is a different solid, which is why nothing shipped.
+
+`WormGear` is the worse of the two: `_m_xrot` carries each section about the hob's axis *before*
+the per-tooth turn, so every tooth's station turns about a **different axis**, and a scan over
+offsets of a single such axis leaves the sections overlapping by about 4° against bands 3.7° wide.
+There is not even a separating station there to approximate with.
+
+### The route that would close them, priced rather than taken
+
+The same measurement names it: **one loft per tooth**, each between genuinely planar sections,
+unioned. One tooth's ring is planar to 0.000000, so a loft whose sections lie in *arbitrary
+planes* — rather than at heights, which is what `lofted_prism` does — has an exact station per
+tooth. The cost is that primitive plus `teeth` times the field: 20 to 40 unioned lofts of six
+sections each. **So this is a decision about cost, not a question about whether it can be done**,
+and it is recorded here in those terms rather than settled.
+
+The third narrowing of `test_each_refusal_names_a_reason_the_spec_accepts` goes with it. Its
+vocabulary has now been narrowed three times and every time by a reason that turned out to be
+false: "non-convex" (wrong about five parts, T142), "a station that cannot be recovered from the
+point" (wrong about this one), and what it accepts now is the ring that is not a section.
+
+**Nothing about the built geometry changes in this task.** The two parts refuse exactly as before,
+for a reason that is now measured, with `tests/test_the_gear_ring_is_not_a_section.py` failing if
+any of the four facts it rests on stops being true.
+
 ## T154 — The loft interpolates its sections, and `Rail` is four of them ✅
 
 **Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend),
