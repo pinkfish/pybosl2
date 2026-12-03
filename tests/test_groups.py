@@ -298,10 +298,13 @@ class TestFacets:
 class TestEdgeTreatmentKindsAShapeCanApply:
     """Where a shape has a form for one treatment and not the other (SPEC G-6, G-7, E-5).
 
-    `teardrop` takes `chamfer`/`chamfer1`/`chamfer2` and no `rounding`; `regular_ngon` takes
-    `rounding` and no `chamfer`. Both took their loose member and no group at all, so a caller
-    holding an `EdgeTreatment` had to unpack it -- which means asking "is this a rounding or a
-    chamfer?", the one question the group exists to answer for them (T131).
+    `teardrop` takes `chamfer`/`chamfer1`/`chamfer2` and no `rounding`. `regular_ngon` was the
+    mirror of it -- `rounding` and no `chamfer` -- until T157, which found that the shape chamfers
+    perfectly well and the façade simply had not exposed BOSL2's `chamfer=`: the restriction
+    described the signature, not the polygon. It takes both kinds now, so the surviving one-sided
+    case is the teardrop's. Both took their loose member and no group at all, so a caller holding
+    an `EdgeTreatment` had to unpack it -- which means asking "is this a rounding or a chamfer?",
+    the one question the group exists to answer for them (T131).
 
     The group they now accept carries *either* kind, so the half-measure to avoid is honouring the
     kind the shape does have a form for and quietly ignoring the other. That is the silent wrong
@@ -330,7 +333,22 @@ class TestEdgeTreatmentKindsAShapeCanApply:
         assert [float(v) for v in grouped] == pytest.approx([float(v) for v in loose])
         assert float(loose[0]) < float(plain[0]), "rounding=2 did not pull the corners in"
 
-    def test_a_chamfer_handed_to_a_regular_ngon_is_refused_not_rounded(self) -> None:
-        """A polygon's corners round and do not chamfer, so the chamfer kind has nowhere to go."""
-        with pytest.raises(Bosl2ValueError, match=r"applies only a rounding"):
-            regular_ngon(sides=6, radius=10, treatment=EdgeTreatment.chamfer(2))
+    def test_a_chamfer_handed_to_a_regular_ngon_is_honoured_now_that_it_has_one(self) -> None:
+        """The refusal this replaces was about the signature, not the shape (T157).
+
+        It read "a polygon's corners round and do not chamfer, so the chamfer kind has nowhere to
+        go" -- true of the façade, which did not forward BOSL2's `chamfer=`, and false of the
+        polygon. The group carries either kind, and now so does the shape, so what is left to
+        check is that the group and the loose argument agree and that the chamfer does something.
+        """
+        plain = regular_ngon(sides=6, radius=10).bounds().size
+        loose = regular_ngon(sides=6, radius=10, chamfer=2).bounds().size
+        grouped = regular_ngon(sides=6, radius=10, treatment=EdgeTreatment.chamfer(2)).bounds().size
+        assert [float(v) for v in grouped] == pytest.approx([float(v) for v in loose])
+        assert float(loose[0]) < float(plain[0]), "chamfer=2 did not cut the corners off"
+        # and the two kinds are still different shapes, which is what keeps the group honest
+        rounded = regular_ngon(sides=6, radius=10, rounding=2).bounds().size
+        assert float(loose[0]) != pytest.approx(float(rounded[0])), (
+            "a chamfer and a rounding of the same size now give the same box, so one of them is "
+            "being honoured as the other -- the silent wrong answer this class exists to prevent"
+        )

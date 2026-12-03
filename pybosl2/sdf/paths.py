@@ -229,6 +229,202 @@ def _halfplane_max_sdf(x: LVTree, y: LVTree, ccw_pts: NDArray[np.float64]) -> LV
     return d
 
 
+def _segment_sdf(x: LVTree, y: LVTree, a: "Sequence[float]", b: "Sequence[float]") -> LVTree:
+    """Return the exact unsigned distance from (x, y) to the segment *a*--*b*.
+
+    The usual clamped projection, written in the ops libfive has: the projection parameter is
+    clamped to the segment with `min(max(t, 0), 1)`, so the nearest feature is the foot of the
+    perpendicular in the middle and an endpoint past either end. No branch, and exact everywhere
+    -- which is what :func:`_dilated_polygon_sdf` needs and what the half-plane field cannot give.
+
+    Args:
+        x: the sample point's x, as an expression.
+        y: the sample point's y, as an expression.
+        a: one end of the segment.
+        b: the other end.
+
+    Returns:
+        The distance, as an expression.
+
+    Raises:
+        Bosl2ValueError: if the segment has no length, which has no nearest-point parameter.
+
+    """
+    edge = (float(b[0]) - float(a[0]), float(b[1]) - float(a[1]))
+    length2 = edge[0] * edge[0] + edge[1] * edge[1]
+    if length2 < 1e-24:
+        raise Bosl2ValueError("a zero-length segment has no distance function; drop it first")
+    px, py = x - float(a[0]), y - float(a[1])
+    along = lv.min(lv.max((px * edge[0] + py * edge[1]) / length2, 0.0), 1.0)
+    return _lv_hypot(px - along * edge[0], py - along * edge[1])
+
+
+def _dilated_polygon_sdf(x: LVTree, y: LVTree, pts: ArrayLike, radius: float) -> LVTree:
+    """Return the field of a **convex** polygon grown by *radius* with round corners -- exactly.
+
+    This is the shape BOSL2 draws for `rounding=` on a convex outline: `rect`, `regular_ngon` and
+    `trapezoid` all inset the outline by `rounding/sin(half_angle)` and put an arc of that radius
+    at each corner, which is precisely the Minkowski sum of the inset polygon and a disc. (For a
+    regular n-gon the identity is worth stating: `sin((180 - 360/n)/2) = cos(180/n)`, so the
+    inset-then-dilate lands back on the original apothem.)
+
+    **`PyShape2D.offset` cannot build it, and that is not obvious.** Growing a field is `f - r`,
+    which is the dilation only where `f` is a true Euclidean distance. The convex polygon field is
+    `max` over the edges' half-planes, and :func:`_polygon_sdf_xy` says what that costs: exact
+    near every face, and *an underestimate out past the vertices*. Dilating an underestimate
+    rounds the corners by too little -- measured against BOSL2's own outline at **0.02mm on a
+    12-gon, 0.40mm on a hexagon and 1.91mm on a triangle** of rounding 4, worst where the corner
+    is sharpest, because that is where the underestimate is (T157). The SDF `regular_ngon`
+    refused `rounding=` and its hint recommended exactly this route.
+
+    What does work is a union rather than a growth. Every point within *radius* of a convex `P`
+    has its nearest point of `P` on some edge, so the dilation is `P` together with one stadium
+    per edge -- and a stadium is `_segment_sdf - radius`, which is exact. `min` of exact fields is
+    the exact distance outside the union and the module's usual underestimate inside, so the zero
+    set -- the surface, and the sign -- is exact. Measured at **5.3e-15** against BOSL2's outline
+    over six n-gons.
+
+    Args:
+        x: the sample point's x, as an expression.
+        y: the sample point's y, as an expression.
+        pts: the polygon to grow, which must be convex.
+        radius: how far to grow it. Must be positive; 0 has no stadiums and is the polygon itself.
+
+    Returns:
+        The field of the grown polygon, as an expression.
+
+    Raises:
+        Bosl2ValueError: if *radius* is negative, which shrinks rather than grows and is not this
+            construction -- the nearest point of a shrunken polygon is not on the original's edge.
+
+    """
+    if radius < 0:
+        raise Bosl2ValueError(
+            f"_dilated_polygon_sdf() grows a polygon, so radius must be >= 0, got {radius}. "
+            f"Shrinking is `offset(-r)`, which is exact inside, where this construction is not."
+        )
+    points = _ccw(as_points(pts))
+    terms = [_halfplane_max_sdf(x, y, points)]
+    if radius > 0:
+        count = len(points)
+        terms += [
+            _segment_sdf(x, y, points[i], points[(i + 1) % count]) - radius
+            for i in range(count)
+            if math.hypot(*(points[(i + 1) % count] - points[i])) > 1e-12
+        ]
+    return _balanced_min(terms)
+
+
+def _corner_circle_centres(pts: ArrayLike, radius: float) -> "NDArray[np.float64]":
+    """Return the centre of the *radius* circle tucked into each corner of a convex polygon.
+
+    This is the inward offset of the outline by *radius*: every edge moved in by that much, and
+    the centres are where consecutive offset edges meet. It is what BOSL2's `rounding=` turns on
+    -- the arcs it draws are arcs of these circles -- so dilating this polygon by *radius*
+    reproduces the rounded outline exactly (:func:`_dilated_polygon_sdf`).
+
+    Args:
+        pts: the outline, which must be convex.
+        radius: the corner radius. Must be positive and small enough to fit.
+
+    Returns:
+        One centre per input corner, in the same order as the counter-clockwise outline.
+
+    Raises:
+        Bosl2ValueError: if *radius* does not fit -- the offset outline has turned inside out,
+            which is BOSL2's "too large for" rejection arriving from the other side.
+
+    """
+    points = _ccw(as_points(pts))
+    count = len(points)
+    out: list[list[float]] = []
+    for index in range(count):
+        back = points[index] - points[index - 1]
+        on = points[(index + 1) % count] - points[index]
+        unit_back = back / np.linalg.norm(back)
+        unit_on = on / np.linalg.norm(on)
+        # the inward normal of a CCW edge is its left normal, and the bisector of the two is the
+        # direction the centre sits along; the sine is how far along it has to go.
+        normals = np.array([-unit_back[1], unit_back[0]]) + np.array([-unit_on[1], unit_on[0]])
+        bisector = normals / np.linalg.norm(normals)
+        sine = float(np.dot(bisector, [-unit_back[1], unit_back[0]]))
+        out.append(list(points[index] + bisector * (radius / sine)))
+    centres = np.asarray(out, dtype=float)
+    # Each centre sits exactly *radius* inside its own two edges by construction, so whether the
+    # radius fits is a question about the *other* edges: if any of them is nearer than that, the
+    # circle pokes out through a side it does not belong to and the offset outline has turned
+    # inside out. `_is_convex` does not see this -- a diamond offset past its own incircle is
+    # still a convex diamond, just inverted, which is how a radius of 20 on a 10 one got through.
+    for centre in centres:
+        nearest = max(
+            _signed_edge_distance(centre, points[index], points[(index + 1) % count]) for index in range(count)
+        )
+        if nearest > -radius * (1 - 1e-9) + 1e-12:
+            raise Bosl2ValueError(
+                f"a corner treatment of {radius} does not fit this outline: its circle would "
+                f"reach {nearest + radius:.6g} past a side it is not tucked into, so offsetting "
+                f"inward by that much turns the outline inside out. Use a smaller one."
+            )
+    return centres
+
+
+def _signed_edge_distance(
+    point: "NDArray[np.float64]", start: "NDArray[np.float64]", end: "NDArray[np.float64]"
+) -> float:
+    """Return *point*'s signed distance to a CCW edge's line: negative inside, positive outside."""
+    edge = end - start
+    length = float(np.linalg.norm(edge))
+    if length < 1e-12:  # pragma: no cover - callers drop degenerate edges first
+        return -math.inf
+    return float((edge[1] * (point[0] - start[0]) - edge[0] * (point[1] - start[1])) / length)
+
+
+def _corner_cut_points(pts: ArrayLike, radius: float) -> "NDArray[np.float64]":
+    """Return the outline with each corner cut back to its *radius* circle's two tangent points.
+
+    BOSL2 draws a chamfer as the **chord** of the same corner circle a rounding would arc around
+    (`trapezoid`/`rect`: the arc sampled at two points), so the chamfered outline is this polygon,
+    convex where the input was, and exact through the ordinary convex-polygon field -- no dilation
+    and no new machinery.
+
+    Note this is one of **two** chamfer conventions in BOSL2, and the other is not this: a
+    `regular_ngon`'s chamfer is cut *perpendicular to the vertex axis*, which for a regular polygon
+    is a different line from the tangent chord (measured at 0.40mm on a hexagon, 2.0mm on a
+    triangle, T157). `regular_ngon2d` builds its own; this one serves the outlines whose corners
+    are not all alike.
+
+    Args:
+        pts: the outline, which must be convex.
+        radius: the chamfer's corner radius, in the same sense as a rounding of the same size.
+
+    Returns:
+        Two points per input corner, counter-clockwise.
+
+    """
+    points = _ccw(as_points(pts))
+    count = len(points)
+    out: list[list[float]] = []
+    for index in range(count):
+        back = points[index - 1] - points[index]
+        on = points[(index + 1) % count] - points[index]
+        unit_back = back / np.linalg.norm(back)
+        unit_on = on / np.linalg.norm(on)
+        half = math.acos(float(np.clip(np.dot(unit_back, unit_on), -1.0, 1.0))) / 2
+        along = radius / math.tan(half)
+        out.append(list(points[index] + unit_back * along))
+        out.append(list(points[index] + unit_on * along))
+    return np.asarray(out, dtype=float)
+
+
+def _balanced_min(terms: "list[LVTree]") -> LVTree:
+    """`min` of *terms* as a balanced tree -- :func:`_balanced_max`'s other half, same reason."""
+    if not terms:  # pragma: no cover - callers always have the polygon itself
+        raise Bosl2ValueError("nothing to take the minimum of")
+    while len(terms) > 1:
+        terms = [lv.min(terms[i], terms[i + 1]) if i + 1 < len(terms) else terms[i] for i in range(0, len(terms), 2)]
+    return terms[0]
+
+
 def _convex_deficiency_sdf(
     x: LVTree,
     y: LVTree,

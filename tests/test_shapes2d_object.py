@@ -839,7 +839,10 @@ CORNER_TREATMENTS = [
     ),
     ("pentagon_chamfer", lambda: s2.pentagon(radius=12), lambda: s2.pentagon(radius=12, chamfer=2), "span"),
     ("hexagon_chamfer", lambda: s2.hexagon(radius=12), lambda: s2.hexagon(radius=12, chamfer=1.5), "span"),
-    ("octagon_chamfer", lambda: s2.octagon(radius=12), lambda: s2.octagon(radius=12, chamfer=2), "span"),
+    # 1.5 rather than 2: an octagon of radius 12 self-intersects above a chamfer of 1.736, and
+    # the 2 that stood here built a crossed outline that nothing rejected until T157 measured the
+    # limit. The case is kept -- with a chamfer the shape can actually take.
+    ("octagon_chamfer", lambda: s2.octagon(radius=12), lambda: s2.octagon(radius=12, chamfer=1.5), "span"),
     (
         "right_triangle_rounding",
         lambda: s2.right_triangle([15, 10]),
