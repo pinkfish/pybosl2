@@ -14,12 +14,10 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from pybosl2.exceptions import Bosl2ValueError
-from pybosl2.sdf._libfive import LVTree, lv
-from pybosl2.sdf.paths import _decomposition_plan, _lv_hypot, _piece_sdf_trees
-from pybosl2.sdf.shapes3d import PyShape, _balanced
+from pybosl2.sdf._libfive import lv
+from pybosl2.sdf.paths import _lv_hypot
+from pybosl2.sdf.shapes3d import PyShape
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -269,118 +267,3 @@ def mesh_to_vnf(shape: PyShape) -> tuple[list[list[float]], list[list[int]]]:
         [[float(v[0]), float(v[1]), float(v[2])] for v in verts],
         [[int(i) for i in f] for f in faces],
     )
-
-
-def lofted_prism_sdf(
-    sections: "Sequence[Sequence[Sequence[float]]]", heights: "Sequence[float]", res: int = 10
-) -> PyShape:
-    """Return the solid between stacked 2-D sections as a field (SPEC PAR-1).
-
-    The loft T14 recorded as needing a new primitive: *"a lofted prism whose cross-section is
-    interpolated per point from tree-valued vertices"*. A field reads it the way it reads every
-    other loft in this module -- recover which station a point belongs to, then undo that station's
-    transform -- except that here the sections are related by no transform at all, so what is
-    recovered is the **interpolation parameter** and the section itself is rebuilt at it:
-
-    * the station comes from ``z``, clamped to each interval, because the sections are parallel and
-      stacked along it;
-    * each vertex of the section is the linear interpolation of the two rings' corresponding
-      vertices, which makes every coordinate an expression rather than a number;
-    * the section's own field is the decomposition `pybosl2.sdf.paths` already uses for a fixed
-      outline -- its convex hull minus the pockets between hull and boundary -- emitted against
-      those expressions (`_decomposition_plan`), so a concave section is handled exactly and
-      without the branch cut a winding-number test would put on the boundary.
-
-    Every vertex must correspond across sections, which is what makes the interpolation meaningful:
-    the rings carry equal counts, and a vertex that disappears between two rings is given as a
-    duplicate of the one it merges into. That is the ruled surface the CSG side triangulates, so
-    the two agree to the digit rather than to a tolerance.
-
-    Args:
-        sections: one closed ring of ``[x, y]`` points per station, all the same length, each with
-            at least three points.
-        heights: each section's ``z``, strictly increasing and the same length as *sections*.
-        res: the sampling resolution. Omitted, the ambient ``use_defaults(res=...)`` value applies.
-            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
-
-    Returns:
-        The lofted solid.
-
-    Raises:
-        Bosl2ValueError: If there are fewer than two sections, their vertex counts differ, a
-            section has fewer than three points, or the heights do not increase.
-
-    """
-    rings = [[[float(p[0]), float(p[1])] for p in section] for section in sections]
-    levels = [float(h) for h in heights]
-    _refuse_bad_loft(rings, levels)
-    # ONE DECOMPOSITION FOR THE WHOLE LOFT, FROM THE RICHEST SECTION. The rings correspond vertex
-    # by vertex, so they share their combinatorics -- but a ring where vertices have *merged*
-    # understates the shape: the end ring of a rail has its two chamfer vertices collapsed onto
-    # their neighbours, which makes `_is_convex` see a convex polygon, and a plan taken from it is
-    # the section's convex hull. That fills the V-groove, measured: the notch read 2.44 inside the
-    # material and one mesh vertex sat 1.05 outside the field (T154). So the reference is the
-    # section with the most distinct vertices, and its winding orders every ring: reversing them
-    # independently would break the correspondence that makes the interpolation mean anything.
-    reference = max(range(len(rings)), key=lambda i: len({(p[0], p[1]) for p in rings[i]}))
-    flip = _is_clockwise(rings[reference])
-    plan_rings = [list(reversed(ring)) if flip else list(ring) for ring in rings]
-    plan = _decomposition_plan(np.asarray(plan_rings[reference]), list(range(len(plan_rings[reference]))))
-    floor = 1e-9 * max(1.0, max(abs(c) for ring in plan_rings for point in ring for c in point))
-
-    def sdf_fn(x: LVTree, y: LVTree, z: LVTree) -> LVTree:
-        chunks: list[LVTree] = []
-        for i in range(len(plan_rings) - 1):
-            low, high = levels[i], levels[i + 1]
-            fraction = lv.min(lv.max((z - low) / (high - low), 0.0), 1.0)
-            corners = [
-                (
-                    a[0] + (b[0] - a[0]) * fraction,
-                    a[1] + (b[1] - a[1]) * fraction,
-                )
-                for a, b in zip(plan_rings[i], plan_rings[i + 1], strict=True)
-            ]
-            section = _piece_sdf_trees(x, y, corners, plan, floor)
-            chunks.append(lv.max(section, lv.max(low - z, z - high)))
-        return _balanced(lv.min, chunks)  # SPEC B-11: a balanced fold, not a chain
-
-    xs = [p[0] for ring in plan_rings for p in ring]
-    ys = [p[1] for ring in plan_rings for p in ring]
-    return PyShape(sdf_fn, [min(xs), min(ys), levels[0]], [max(xs), max(ys), levels[-1]], res)
-
-
-def _is_clockwise(ring: "Sequence[Sequence[float]]") -> bool:
-    """Return True if *ring*'s signed area says it is wound clockwise."""
-    points = np.asarray(ring, dtype=float)
-    nxt = np.roll(points, -1, axis=0)
-    return float(np.sum(points[:, 0] * nxt[:, 1] - nxt[:, 0] * points[:, 1])) <= 0
-
-
-def _refuse_bad_loft(rings: "Sequence[Sequence[Sequence[float]]]", levels: "Sequence[float]") -> None:
-    """Raise unless the sections can be lofted: corresponding, closed and stacked (SPEC E-4).
-
-    Args:
-        rings: the sections.
-        levels: their heights.
-
-    Raises:
-        Bosl2ValueError: If any of the four conditions fails, naming which.
-
-    """
-    if len(rings) < 2:
-        raise Bosl2ValueError(f"lofted_prism(): a loft needs at least two sections, got {len(rings)}.")
-    if len(rings) != len(levels):
-        raise Bosl2ValueError(
-            f"lofted_prism(): {len(rings)} sections against {len(levels)} heights; each section sits at one height."
-        )
-    counts = {len(ring) for ring in rings}
-    if len(counts) != 1:
-        raise Bosl2ValueError(
-            f"lofted_prism(): the sections have {sorted(counts)} points. They are interpolated "
-            f"vertex by vertex, so the counts must match -- repeat a vertex where one disappears."
-        )
-    if min(counts) < 3:
-        raise Bosl2ValueError(f"lofted_prism(): a section needs at least three points, got {min(counts)}.")
-    for low, high in zip(levels, levels[1:], strict=False):
-        if not high > low:
-            raise Bosl2ValueError(f"lofted_prism(): the heights must increase, and {low:g} is followed by {high:g}.")

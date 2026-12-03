@@ -183,6 +183,7 @@ from pybosl2.solid import cylinder as cylinder
 from pybosl2.solid import difference as difference
 from pybosl2.solid import effective_defaults as effective_defaults
 from pybosl2.solid import intersection as intersection
+from pybosl2.solid import lofted_prism as lofted_prism
 from pybosl2.solid import octahedron as octahedron
 from pybosl2.solid import onion as onion
 from pybosl2.solid import path_text as path_text

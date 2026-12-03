@@ -8720,7 +8720,7 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
-## T154 — The loft interpolates its sections ✅ (the primitive; `Rail` not yet converted)
+## T154 — The loft interpolates its sections, and `Rail` is four of them ✅
 
 **Requirement:** SPEC PAR-1 (anything expressible as a field is available on the SDF backend),
 S-46a (a refusal names a reason the spec accepts), PAR-4 (one rule, not two spellings of it).
@@ -8732,9 +8732,9 @@ thing. `Rail` does, and this task establishes why with two measurements rather t
 
 | Measurement | Result |
 |---|---|
-| `Rail`'s side faces, out of plane | **0.4423** at the V-groove walls |
-| why | the notch gets shallower toward the ends, so those faces are genuinely ruled |
-| its profile at the groove's top corners | **reflex**, so eroding the profile's field rounds what the loft mitres |
+| `Rail`'s side faces, out of plane | **0.4423** where the profile pinches |
+| why | the pinch moves outward toward the tapered ends, so those faces are genuinely ruled |
+| its profile at the waist | **reflex**, so eroding the profile's field rounds what a loft mitres |
 
 So no number of plane cuts describes it — which is what T153's route was — and the interpolation
 is unavoidable.
@@ -8773,10 +8773,56 @@ orders every ring**: normalising each ring's winding independently is the other 
 since it would reverse one ring and not another and destroy the vertex correspondence the whole
 construction rests on.
 
-### What is left
+### And `Rail` is four sections
 
-* **`Rail` is not converted.** This is the field; the CSG twin (the same sections as a `VNF`), a
-  façade entry so one build serves both backends, and the part's own rebuild are the next step.
+`lofted_prism` is a shared constructor now. The CSG half is the short half, because a stack of
+corresponding rings *is* a vertex grid: `VNF.vertex_array(grid, caps=BUTT, col_wrap=True)` builds
+the surface and its caps, and BOSL2's own `vnf_vertex_array` was already in the library. The rule
+for what makes a loft is checked once, in `plan_lofted_prism`, so the two backends cannot disagree
+about what they were given (PAR-4). Neither side anchors: the sections carry coordinates and the
+heights say where they go, which is how the rest of the extrusion family behaves.
+
+`Rail` is its four rings — tapered, body, body, tapered — turned a quarter turn to put the length
+along y. **Volume ratio 1.00000000** against the 52-face polyhedron on three argument sets, with
+every mesh vertex on the field (worst 2.7e-15). 49 of the 51 parts build on either backend now, and
+the two that refuse are both lofts whose sections are scaled as well as turned.
+
+**It is the one refusal of the eleven whose stated reason was right.** T142 found seven were wrong
+and T153 found `ThinningWall`'s was too; this one measured out as recorded, and cost the only
+primitive the campaign has had to build.
+
+### Two errors, and only one of them was catchable by the check I had
+
+* **The ring order.** The sections were first written in the order the measured points sort into,
+  which joins the waist vertices to each other and reads the profile as a notch cut into the top.
+  The polyhedron's own order joins them to the **bottom corners** — a dovetail the slider grips.
+  Both readings use the same eight points, so **every mesh vertex lies on both** and the vertex
+  check could not tell them apart: 6192.609 against 6861.199, found only by comparing volumes.
+  *A vertex set does not pin a connectivity*, which is the lesson worth keeping: "every vertex
+  lies on the field" is necessary and not sufficient, and the volume is what discriminates.
+* **The anchoring.** Both constructors first re-centred the loft by an anchor, which moves the
+  solid away from the heights the caller gave. The extrusion family here is absolute —
+  `linear_extrude` runs from 0 to its height — so the loft honours its coordinates and takes no
+  anchor at all.
+
+### And a hole in `VNF.vertex_array` that only one gate could see
+
+The first loft build had Rail's exact volume and exact bounding box and was **not watertight**: 12
+edges used once. A row that names the same point twice -- the loft idiom for a vertex that
+disappears -- made two indices for one point, and the cap cannot wind the zero-length edge between
+them while the side cells can, so each held a boundary the other did not match. A row's twins are
+welded to one index now, which is a fix for any capped vertex array, not just this part. *Volume
+and box agreed throughout; `is_watertight` was the only thing that noticed, which is the argument
+for measuring a mesh four ways.*
+
+### Found by converting it: `Rail` built a self-intersecting solid
+
+A tall, narrow rail drives the tapered end ring's waist vertices *past* the centreline —
+`x7 = w/2 - attack_len·sin(30°) - h/2·sin(angle)` goes negative, −0.468 for `l=150, w=8, h=12` —
+so the section crosses itself and encloses no single area. **The polyhedron triangulated it
+anyway**, for the whole campaign, and nothing noticed. A mesh will happily triangulate a bow tie
+while a field decomposes it into something else, so the two backends would describe different
+solids from the same numbers. `plan_lofted_prism` refuses it by name, which is what E-8 is for.
 * **A degenerate edge is floored, not skipped.** The float emitter drops a zero-length edge at
   build time; an expression's length is only zero at some stations, so it is floored at 1e-9 of the
   section's scale instead. That matters within a nanometre of a station where two vertices meet,

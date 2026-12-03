@@ -360,14 +360,40 @@ upgrading a model that uses one.
   geometry is unchanged in every case, and nothing was ever clipped, because the old box was always
   a superset.
 
-### Internals
+### New features
 
-- **The SDF backend can loft between corresponding sections** (`pybosl2.sdf.skin.lofted_prism_sdf`).
-  A field recovers which station a point belongs to and then undoes the *interpolation* rather than
-  a transform, so a stack of sections related by no single transform has an exact field for the
-  first time -- including a concave section, whose decomposition is the one the module already uses
-  for fixed outlines, emitted against expressions. Not public API yet: `Rail`, the part that needs
-  it, still builds CSG-only until its counterpart and a facade entry land.
+- **`lofted_prism()` builds the solid between stacked 2-D sections, on either backend.** A stack of
+  corresponding rings is a vertex grid on the CSG backend and an interpolated field on the SDF one:
+  there is no transform between the sections to undo, so the field recovers the *interpolation*
+  from `z` and rebuilds the section at the point's own height. Concave sections included. Every
+  vertex corresponds across sections -- equal counts, and a vertex that disappears is given as a
+  duplicate of the one it merges into -- and the heights say where the solid is, as with the rest
+  of the extrusion family. A section that crosses itself is refused by name.
+
+- **`Rail` builds on the SDF backend**, which takes the parts to **49 of 51**. It was the last part
+  given vertex by vertex, and the one refusal in eleven whose stated reason was right: its side
+  faces are 0.4423 out of plane and its profile is reflex at the waist, so it genuinely needed the
+  loft above. The geometry is unchanged -- volume ratio 1.00000000 against the polyhedron it
+  replaces over three argument sets.
+
+### Fixes
+
+- **`VNF.vertex_array()` closes a capped grid whose row names the same point twice.** That is the
+  loft idiom -- it is how a vertex that disappears between two sections is given -- and the twins
+  were two indices, so the cap, which cannot wind a zero-length edge, and the side cells, which
+  can, each held a boundary the other did not match. A row's twins are welded to one index now.
+  Found by converting `Rail`: its mesh had **12 edges used once** while its volume and bounding box
+  were already exact, so `is_watertight` was the only thing that noticed.
+
+### Output changes
+
+- **A `Rail` whose profile would cross itself is now refused** rather than built. A tall, narrow
+  rail (`x7 = w/2 - 2*sin(30) - h/2*sin(angle)` negative, e.g. `l=150, w=8, h=12`) drove the
+  tapered end section's waist vertices past the centreline, and the old polyhedron triangulated
+  the self-intersecting result anyway. If you were building one of those, the solid you got was
+  not the one the parameters describe.
+
+### Internals
 
 - **One frame implementation for sweeps, not two.** `pybosl2.sdf.shapes3d.swept_profile` takes a
   list of 4x4 stations and `path_sweep` asks `Sweepable.path_sweep_transforms` for them;

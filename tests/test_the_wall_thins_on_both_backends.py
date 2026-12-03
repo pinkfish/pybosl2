@@ -100,8 +100,11 @@ def test_every_vertex_of_the_old_mesh_lies_on_the_new_field(kwargs: dict[str, ob
 
 
 def test_the_wall_is_no_longer_a_csg_only_part() -> None:
-    """The ratchet this task moves, asserted from the part rather than from the list."""
+    """The ratchet this task moved, asserted from the part rather than from the list.
+
+    The list itself is pinned by whichever task moved it last -- T154 took `Rail` off it -- so this
+    one asks only about its own part, and the count is left to the task that owns it.
+    """
     from test_parts_backend_coverage import CSG_ONLY_PARTS
 
     assert "ThinningWall" not in CSG_ONLY_PARTS
-    assert sorted(CSG_ONLY_PARTS) == ["BevelGear", "Rail", "WormGear"]
