@@ -2441,6 +2441,51 @@
 <span class="c1"># ---------------------------------------------------------------------------</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_ngon_treatment_inset</span><span class="p">(</span><span class="n">sides</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return how far a corner treatment pulls a vertex in, or refuse a size that cannot fit.</span>
+
+<span class="sd">    Both treatments inset the vertex by ``amount / sin(half_angle)`` along its own axis, so the</span>
+<span class="sd">    inset is shared; the limits are **not**, and conflating them is the defect T157 found.</span>
+
+<span class="sd">    * A **rounding**'s arcs meet exactly when ``inset &gt;= radius``, so that is its limit and it is</span>
+<span class="sd">      the one BOSL2 states. Measured exact against the field right up to it.</span>
+<span class="sd">    * A **chamfer**'s face reaches ``chamfer * cot(180/n)`` either side of the inset vertex, which</span>
+<span class="sd">      runs out of room far sooner: it has to stay inside its own half-step, or neighbouring faces</span>
+<span class="sd">      cross and the outline self-intersects. For a 12-gon of radius 10 the two limits are 9.66 and</span>
+<span class="sd">      0.668 -- a factor of 14 -- and every crossed shape in between was built and extruded in</span>
+<span class="sd">      silence, because the rounding's guard was the only one there (SPEC E-8).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        sides: the number of sides.</span>
+<span class="sd">        radius: the circumradius.</span>
+<span class="sd">        rounding: the rounding asked for, or 0.</span>
+<span class="sd">        chamfer: the chamfer asked for, or 0.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The inset, in mm.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if the treatment is too large for this polygon, with the limit named.</span>
+
+<span class="sd">    """</span>
+    <span class="n">half_angle</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">((</span><span class="mi">180</span> <span class="o">-</span> <span class="mf">360.0</span> <span class="o">/</span> <span class="n">sides</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="n">inset</span> <span class="o">=</span> <span class="p">(</span><span class="n">chamfer</span> <span class="ow">or</span> <span class="n">rounding</span><span class="p">)</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">half_angle</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">inset</span> <span class="o">&gt;=</span> <span class="n">radius</span><span class="p">:</span>
+        <span class="n">treatment</span> <span class="o">=</span> <span class="s2">"chamfer"</span> <span class="k">if</span> <span class="n">chamfer</span> <span class="k">else</span> <span class="s2">"rounding"</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">treatment</span><span class="si">}</span><span class="s2"> value </span><span class="si">{</span><span class="n">chamfer</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">rounding</span><span class="si">}</span><span class="s2"> is too large for a </span><span class="si">{</span><span class="n">sides</span><span class="si">}</span><span class="s2">-gon of radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="n">step</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">180.0</span> <span class="o">/</span> <span class="n">sides</span><span class="p">)</span>
+    <span class="n">limit</span> <span class="o">=</span> <span class="n">radius</span> <span class="o">/</span> <span class="p">(</span><span class="mi">1</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">step</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="o">+</span> <span class="mi">1</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">step</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">chamfer</span> <span class="o">&gt;</span> <span class="n">limit</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"chamfer value </span><span class="si">{</span><span class="n">chamfer</span><span class="si">}</span><span class="s2"> is too large for a </span><span class="si">{</span><span class="n">sides</span><span class="si">}</span><span class="s2">-gon of radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2">: "</span>
+            <span class="sa">f</span><span class="s2">"above </span><span class="si">{</span><span class="n">limit</span><span class="si">:</span><span class="s2">.6g</span><span class="si">}</span><span class="s2"> the chamfer faces of neighbouring corners cross each "</span>
+            <span class="sa">f</span><span class="s2">"other. Use a smaller chamfer, or more sides."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">inset</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_regular_ngon_path</span><span class="p">(</span>
     <span class="n">sides</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
@@ -2461,12 +2506,7 @@
             <span class="c1"># the path.</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"Cannot set both rounding and chamfer at the same time on an n-gon."</span><span class="p">)</span>
         <span class="n">half_angle</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">((</span><span class="mi">180</span> <span class="o">-</span> <span class="mf">360.0</span> <span class="o">/</span> <span class="n">sides</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
-        <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">chamfer</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">half_angle</span><span class="p">)</span> <span class="k">if</span> <span class="n">chamfer</span> <span class="k">else</span> <span class="n">rounding</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">half_angle</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">inset</span> <span class="o">&gt;=</span> <span class="n">radius</span><span class="p">:</span>
-            <span class="n">treatment</span> <span class="o">=</span> <span class="s2">"chamfer"</span> <span class="k">if</span> <span class="n">chamfer</span> <span class="k">else</span> <span class="s2">"rounding"</span>
-            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">treatment</span><span class="si">}</span><span class="s2"> value </span><span class="si">{</span><span class="n">chamfer</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="n">rounding</span><span class="si">}</span><span class="s2"> is too large for a </span><span class="si">{</span><span class="n">sides</span><span class="si">}</span><span class="s2">-gon of radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2">."</span>
-            <span class="p">)</span>
+        <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="n">_ngon_treatment_inset</span><span class="p">(</span><span class="n">sides</span><span class="p">,</span> <span class="n">radius</span><span class="p">,</span> <span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">)</span>
         <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span> <span class="o">//</span> <span class="n">sides</span><span class="p">))</span>
         <span class="n">path2</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]</span> <span class="o">=</span> <span class="p">[]</span>
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">sides</span><span class="p">):</span>

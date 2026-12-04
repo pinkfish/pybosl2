@@ -2170,7 +2170,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_anchor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.defaults</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_res</span> <span class="k">as</span> <span class="n">_resolve_res</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatmentKind</span><span class="p">,</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">VAlign</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">RectAnchorType</span><span class="p">,</span> <span class="n">VAlign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnsupportedByBackendError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatment</span><span class="p">,</span> <span class="n">Placement</span><span class="p">,</span> <span class="n">resolve_edge_treatment</span><span class="p">,</span> <span class="n">resolve_placement_2d</span>
 
@@ -2538,6 +2538,44 @@
     <span class="k">return</span> <span class="n">shape</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_refuse_perim_anchor</span><span class="p">(</span>
+    <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
+    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"RectAnchorType | str"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Refuse `atype=PERIM` on the SDF backend, where it would change the answer (SPEC B-9).</span>
+
+<span class="sd">    The field anchors to the bounding box, which is what ``BOX`` asks for -- measured identical to</span>
+<span class="sd">    the CSG backend's, to the last digit. ``PERIM`` measures to where the *treated* edge is</span>
+<span class="sd">    tangent, which needs the outline the rounding was cut from, and a field does not keep one. On</span>
+<span class="sd">    an untreated rectangle the two are the same point, so that case is not refused: a value that</span>
+<span class="sd">    asks for nothing is not a request (SPEC B-9's carve-out, and the hole T40 found in it).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        rounding: the rounding asked for, which is what makes the two differ.</span>
+<span class="sd">        chamfer: the chamfer asked for, likewise.</span>
+<span class="sd">        atype: what the caller asked the anchor to measure against.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        UnsupportedByBackendError: for ``PERIM`` on a rectangle that has a treatment.</span>
+
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">atype</span><span class="p">)</span> <span class="o">!=</span> <span class="n">RectAnchorType</span><span class="o">.</span><span class="n">PERIM</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="n">treated</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">rounding</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rounding</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rounding</span><span class="p">)</span>
+    <span class="n">treated</span> <span class="o">=</span> <span class="n">treated</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">any</span><span class="p">(</span><span class="n">chamfer</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">chamfer</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="nb">bool</span><span class="p">(</span><span class="n">chamfer</span><span class="p">))</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">treated</span><span class="p">:</span>
+        <span class="k">return</span>
+    <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
+        <span class="s2">"rect(atype=PERIM)"</span><span class="p">,</span>
+        <span class="s2">"sdf"</span><span class="p">,</span>
+        <span class="n">hint</span><span class="o">=</span><span class="p">(</span>
+            <span class="s2">"the perimeter anchor measures to where the rounded edge is tangent, which needs the "</span>
+            <span class="s2">"outline and not the field. Anchor to the box, or build it on the csg backend."</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+
 <div class="viewcode-block" id="rect">
 <a class="viewcode-back" href="../../foundational/flat.html#pybosl2.flat.rect">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">rect</span><span class="p">(</span>
@@ -2546,6 +2584,7 @@
     <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">treatment</span><span class="p">:</span> <span class="n">EdgeTreatment</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"RectAnchorType | str"</span> <span class="o">=</span> <span class="n">RectAnchorType</span><span class="o">.</span><span class="n">BOX</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2565,6 +2604,12 @@
 <span class="sd">        treatment: A rounding or a chamfer as one value (SPEC G-1). An edge is rounded or chamfered,</span>
 <span class="sd">            never both, so this makes the pair unrepresentable rather than checked; giving it beside</span>
 <span class="sd">            rounding= or chamfer= raises (SPEC G-3).</span>
+<span class="sd">        atype: What the anchor measures against:</span>
+<span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box, or</span>
+<span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.PERIM`, where the treated edge is tangent. The</span>
+<span class="sd">            two coincide on an untreated rectangle and differ by the treatment otherwise -- a</span>
+<span class="sd">            20x10 rounded by 3 and anchored LEFT centres at y=0 under BOX and y=2 under PERIM.</span>
+<span class="sd">            ``PERIM`` is refused by name on the SDF backend, which anchors to the box (SPEC B-9).</span>
 <span class="sd">        anchor: Anchor point.</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
@@ -2592,6 +2637,8 @@
     <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">rect2d</span>
 
+        <span class="n">_refuse_perim_anchor</span><span class="p">(</span><span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">,</span> <span class="n">atype</span><span class="p">)</span>
+
         <span class="k">try</span><span class="p">:</span>
             <span class="n">resolved_anchor</span> <span class="o">=</span> <span class="n">resolve_anchor</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="s2">"Any"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">))</span><span class="o">.</span><span class="n">vector_2d</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
@@ -2618,6 +2665,7 @@
             <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
             <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
             <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
+            <span class="n">atype</span><span class="o">=</span><span class="n">atype</span><span class="p">,</span>
             <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
             <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
             <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
@@ -2809,6 +2857,8 @@
     <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">circumscribe</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">uniform</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2823,6 +2873,13 @@
 <span class="sd">        radius: Radius, or a per-axis pair.</span>
 <span class="sd">        diameter: Diameter, or a per-axis pair.</span>
 <span class="sd">        realign: Rotate by half a segment so a flat faces +X (CSG backend only).</span>
+<span class="sd">        circumscribe: Draw the polygon *around* the ellipse rather than inside it, so it is never</span>
+<span class="sd">            undersized (CSG backend only). Like *realign*, this describes the tessellation and not</span>
+<span class="sd">            the shape, so a field -- which has no segments to place -- accepts it and ignores it;</span>
+<span class="sd">            SPEC B-9 names this option in its carve-out, and :func:`effective_defaults` says so.</span>
+<span class="sd">        uniform: Space the segments evenly along the perimeter instead of evenly in angle (CSG</span>
+<span class="sd">            backend only), which matters only once there are segments -- accepted and ignored on</span>
+<span class="sd">            the SDF backend for the same reason.</span>
 <span class="sd">        anchor: Anchor point.</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor (CSG backend only).</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
@@ -2861,7 +2918,18 @@
 
     <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
         <span class="s2">"Flat"</span><span class="p">,</span>
-        <span class="n">csg_ellipse</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">,</span> <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">),</span>
+        <span class="n">csg_ellipse</span><span class="p">(</span>
+            <span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span>
+            <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">,</span>
+            <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+            <span class="n">circumscribe</span><span class="o">=</span><span class="n">circumscribe</span><span class="p">,</span>
+            <span class="n">uniform</span><span class="o">=</span><span class="n">uniform</span><span class="p">,</span>
+            <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
+            <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
+            <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
+            <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span>
+            <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span>
+        <span class="p">),</span>
     <span class="p">)</span></div>
 
 
@@ -2877,6 +2945,8 @@
     <span class="n">inner_diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">step</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">align_tip</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">align_pit</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2891,9 +2961,12 @@
 <span class="sd">        diameter: Outer diameter, instead of *radius*.</span>
 <span class="sd">        inner_diameter: Inner diameter, instead of *inner_radius*.</span>
 <span class="sd">        step: Skip-count star form, instead of an inner radius (CSG backend only).</span>
-<span class="sd">        realign: Rotate by half a point (CSG backend only).</span>
+<span class="sd">        realign: Rotate by half a point.</span>
+<span class="sd">        align_tip: Turn the star so tip 0 points this way, before any spin.</span>
+<span class="sd">        align_pit: Turn the star so inner corner 0 points this way, before any spin. Ignored when</span>
+<span class="sd">            *align_tip* is given too, which is BOSL2's own precedence.</span>
 <span class="sd">        anchor: Anchor point.</span>
-<span class="sd">        spin: Z-axis rotation in degrees after anchor (CSG backend only).</span>
+<span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
@@ -2924,6 +2997,8 @@
                     <span class="n">inner_diameter</span><span class="o">=</span><span class="n">inner_diameter</span><span class="p">,</span>
                     <span class="n">step</span><span class="o">=</span><span class="n">step</span><span class="p">,</span>
                     <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+                    <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
+                    <span class="n">align_pit</span><span class="o">=</span><span class="n">align_pit</span><span class="p">,</span>
                     <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">spin</span><span class="p">,</span>
@@ -2943,6 +3018,8 @@
             <span class="n">inner_diameter</span><span class="o">=</span><span class="n">inner_diameter</span><span class="p">,</span>
             <span class="n">step</span><span class="o">=</span><span class="n">step</span><span class="p">,</span>
             <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+            <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
+            <span class="n">align_pit</span><span class="o">=</span><span class="n">align_pit</span><span class="p">,</span>
             <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
             <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
         <span class="p">),</span>
@@ -2961,7 +3038,10 @@
     <span class="n">inner_diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">side</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">align_tip</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span><span class="p">,</span>
+    <span class="n">align_side</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
@@ -2980,8 +3060,11 @@
 <span class="sd">        inner_radius: the apothem, to the face centres.</span>
 <span class="sd">        inner_diameter: twice the apothem.</span>
 <span class="sd">        side: the edge length.</span>
-<span class="sd">        rounding: corner rounding, which this backend refuses.</span>
+<span class="sd">        rounding: corner rounding, exact here since T157.</span>
+<span class="sd">        chamfer: corner chamfer, exact here since T157.</span>
 <span class="sd">        realign: turn the polygon half a step.</span>
+<span class="sd">        align_tip: point vertex 0 this way, before the spin.</span>
+<span class="sd">        align_side: point side 0's normal this way, before the spin.</span>
 <span class="sd">        anchor: the anchor to bring to the origin.</span>
 <span class="sd">        spin: rotation about the origin, after the anchor.</span>
 <span class="sd">        res: sampling resolution.</span>
@@ -2990,17 +3073,13 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        The 2-D field shape.</span>
 
-<span class="sd">    Raises:</span>
-<span class="sd">        UnsupportedByBackendError: if *rounding* is asked for, which an SDF ngon has no form for.</span>
-
 <span class="sd">    """</span>
-    <span class="k">if</span> <span class="n">rounding</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
-            <span class="s2">"regular_ngon(rounding=)"</span><span class="p">,</span>
-            <span class="s2">"sdf"</span><span class="p">,</span>
-            <span class="n">hint</span><span class="o">=</span><span class="s2">"the sdf ngon has no corner rounding; build it on the csg backend, or round "</span>
-            <span class="s2">"the field with .round() afterwards."</span><span class="p">,</span>
-        <span class="p">)</span>
+    <span class="c1"># This refused `rounding=` until T157, on the stated ground that "the sdf ngon has no corner</span>
+    <span class="c1"># rounding", and its hint said to "round the field with .round() afterwards". Both were wrong.</span>
+    <span class="c1"># Growing a field is `f - r`, which rounds corners only where `f` is a true distance, and the</span>
+    <span class="c1"># convex-polygon field is an underestimate out past the vertices -- following the hint missed</span>
+    <span class="c1"># BOSL2's outline by 0.40mm on a hexagon and 1.91mm on a triangle. The dilation is a *union*</span>
+    <span class="c1"># (the outline plus one stadium per edge, `dilated_polygon_sdf`), which is exact to 3.6e-15.</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">regular_ngon2d</span>
 
     <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
@@ -3015,7 +3094,11 @@
                 <span class="n">inner_radius</span><span class="o">=</span><span class="n">inner_radius</span><span class="p">,</span>
                 <span class="n">inner_diameter</span><span class="o">=</span><span class="n">inner_diameter</span><span class="p">,</span>
                 <span class="n">side</span><span class="o">=</span><span class="n">side</span><span class="p">,</span>
+                <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
+                <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
                 <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+                <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
+                <span class="n">align_side</span><span class="o">=</span><span class="n">align_side</span><span class="p">,</span>
                 <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
             <span class="p">),</span>
             <span class="n">spin</span><span class="p">,</span>
@@ -3037,7 +3120,10 @@
     <span class="n">inner_diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">side</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">align_tip</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">align_side</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -3060,13 +3146,19 @@
 <span class="sd">            *radius*, so neither is a spelling of it.</span>
 <span class="sd">        inner_diameter: Diameter of the inscribed circle.</span>
 <span class="sd">        side: Length of each side.</span>
-<span class="sd">        rounding: Corner rounding radius (CSG backend only).</span>
-<span class="sd">        treatment: A rounding as one value (SPEC G-1). A regular polygon's corners round and do not</span>
-<span class="sd">            chamfer, so a chamfer treatment is refused by name rather than rounded instead</span>
-<span class="sd">            (SPEC G-6); giving it beside rounding= raises (SPEC G-3).</span>
-<span class="sd">        realign: Rotate by half a side (CSG backend only).</span>
+<span class="sd">        rounding: Corner rounding radius. Exact on both backends: the outline's inward offset</span>
+<span class="sd">            dilated back out, which is the same shape BOSL2 draws (SPEC PAR-4).</span>
+<span class="sd">        chamfer: Corner chamfer. Cut **perpendicular to each vertex axis**, which is BOSL2's</span>
+<span class="sd">            convention for this shape and not the tangent chord `rect` and `trapezoid` use.</span>
+<span class="sd">        treatment: A rounding or a chamfer as one value (SPEC G-1). An edge is rounded or</span>
+<span class="sd">            chamfered, never both, so this makes the pair unrepresentable rather than checked;</span>
+<span class="sd">            giving it beside rounding= or chamfer= raises (SPEC G-3).</span>
+<span class="sd">        realign: Rotate by half a side.</span>
+<span class="sd">        align_tip: Turn the polygon so vertex 0 points this way, before any spin.</span>
+<span class="sd">        align_side: Turn the polygon so side 0's normal points this way, before any spin. Ignored</span>
+<span class="sd">            when *align_tip* is given too, which is BOSL2's own precedence.</span>
 <span class="sd">        anchor: Anchor point.</span>
-<span class="sd">        spin: Z-axis rotation in degrees after anchor (CSG backend only).</span>
+<span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        fn: Fragment count for the rounded corners; ambient default when omitted. Omitted, the ambient</span>
@@ -3092,7 +3184,7 @@
 <span class="sd">            regular_ngon(sides=7, radius=15).linear_extrude(height=4).show()</span>
 
 <span class="sd">    """</span>
-    <span class="n">rounding</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">resolve_edge_treatment</span><span class="p">(</span><span class="n">treatment</span><span class="p">,</span> <span class="n">rounding</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"regular_ngon"</span><span class="p">,</span> <span class="n">kinds</span><span class="o">=</span><span class="p">(</span><span class="n">EdgeTreatmentKind</span><span class="o">.</span><span class="n">ROUNDING</span><span class="p">,))</span>
+    <span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span> <span class="o">=</span> <span class="n">resolve_edge_treatment</span><span class="p">(</span><span class="n">treatment</span><span class="p">,</span> <span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">,</span> <span class="s2">"regular_ngon"</span><span class="p">)</span>
     <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span> <span class="o">=</span> <span class="n">resolve_placement_2d</span><span class="p">(</span><span class="n">placement</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">function</span><span class="o">=</span><span class="s2">"regular_ngon"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_regular_ngon_sdf</span><span class="p">(</span>
@@ -3105,7 +3197,10 @@
             <span class="n">inner_diameter</span><span class="o">=</span><span class="n">inner_diameter</span><span class="p">,</span>
             <span class="n">side</span><span class="o">=</span><span class="n">side</span><span class="p">,</span>
             <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
+            <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
             <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+            <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
+            <span class="n">align_side</span><span class="o">=</span><span class="n">align_side</span><span class="p">,</span>
             <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
             <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
             <span class="n">res</span><span class="o">=</span><span class="n">res</span><span class="p">,</span>
@@ -3125,7 +3220,10 @@
             <span class="n">inner_diameter</span><span class="o">=</span><span class="n">inner_diameter</span><span class="p">,</span>
             <span class="n">side</span><span class="o">=</span><span class="n">side</span><span class="p">,</span>
             <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
+            <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
             <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
+            <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
+            <span class="n">align_side</span><span class="o">=</span><span class="n">align_side</span><span class="p">,</span>
             <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
             <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
             <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
@@ -3145,9 +3243,16 @@
     <span class="o">*</span><span class="p">,</span>
     <span class="n">angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">shift</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">treatment</span><span class="p">:</span> <span class="n">EdgeTreatment</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">flip</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Flat</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a trapezoid on the active backend.</span>
@@ -3160,10 +3265,27 @@
 <span class="sd">        width2: Width of the top edge.</span>
 <span class="sd">        angle: Base angle in degrees.</span>
 <span class="sd">        shift: Shift of the top edge along X.</span>
+<span class="sd">        rounding: Corner rounding radius, or a per-corner list</span>
+<span class="sd">            ``[X+Y+, X-Y+, X-Y-, X+Y-]``; negative rounds the other way. One positive value is</span>
+<span class="sd">            exact on either backend; a list or a negative value is refused by name on the SDF</span>
+<span class="sd">            backend, which has no form for either (SPEC B-9).</span>
+<span class="sd">        chamfer: Corner chamfer length, with the same spellings and the same restriction.</span>
+<span class="sd">        treatment: A rounding or a chamfer as one value (SPEC G-1). An edge is rounded or</span>
+<span class="sd">            chamfered, never both, so this makes the pair unrepresentable rather than checked;</span>
+<span class="sd">            giving it beside rounding= or chamfer= raises (SPEC G-3).</span>
+<span class="sd">        flip: Point negative roundings and chamfers forward/back instead of left/right. It only</span>
+<span class="sd">            has something to turn where a treatment is negative, so on the SDF backend -- where</span>
+<span class="sd">            those are refused -- it is accepted and inert.</span>
 <span class="sd">        anchor: Anchor point.</span>
-<span class="sd">        spin: Z-axis rotation in degrees after anchor (CSG backend only).</span>
+<span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
+<span class="sd">        fn: Fragment count for the rounded corners (CSG backend only). Omitted, the ambient</span>
+<span class="sd">            ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back out to fa/fs.</span>
+<span class="sd">        fa: Minimum fragment angle for the rounded corners (CSG backend only). Omitted, the</span>
+<span class="sd">            ambient ``use_defaults(fa=...)`` value applies.</span>
+<span class="sd">        fs: Minimum fragment size for the rounded corners (CSG backend only). Omitted, the</span>
+<span class="sd">            ambient ``use_defaults(fs=...)`` value applies.</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
 <span class="sd">            Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).</span>
 
@@ -3180,6 +3302,7 @@
 <span class="sd">            trapezoid(height=10, width1=20, width2=12).linear_extrude(height=4).show()</span>
 
 <span class="sd">    """</span>
+    <span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span> <span class="o">=</span> <span class="n">resolve_edge_treatment</span><span class="p">(</span><span class="n">treatment</span><span class="p">,</span> <span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">,</span> <span class="s2">"trapezoid"</span><span class="p">)</span>
     <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span> <span class="o">=</span> <span class="n">resolve_placement_2d</span><span class="p">(</span><span class="n">placement</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">function</span><span class="o">=</span><span class="s2">"trapezoid"</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">trapezoid2d</span>
@@ -3188,7 +3311,15 @@
             <span class="s2">"Flat"</span><span class="p">,</span>
             <span class="n">_placed_2d</span><span class="p">(</span>
                 <span class="n">trapezoid2d</span><span class="p">(</span>
-                    <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span> <span class="n">width1</span><span class="o">=</span><span class="n">width1</span><span class="p">,</span> <span class="n">width2</span><span class="o">=</span><span class="n">width2</span><span class="p">,</span> <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span> <span class="n">shift</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span> <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span>
+                    <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span>
+                    <span class="n">width1</span><span class="o">=</span><span class="n">width1</span><span class="p">,</span>
+                    <span class="n">width2</span><span class="o">=</span><span class="n">width2</span><span class="p">,</span>
+                    <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span>
+                    <span class="n">shift</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
+                    <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
+                    <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
+                    <span class="n">flip</span><span class="o">=</span><span class="n">flip</span><span class="p">,</span>
+                    <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">spin</span><span class="p">,</span>
                 <span class="n">anchor</span><span class="p">,</span>
@@ -3199,7 +3330,21 @@
 
     <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
         <span class="s2">"Flat"</span><span class="p">,</span>
-        <span class="n">csg_trapezoid</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span> <span class="n">width1</span><span class="o">=</span><span class="n">width1</span><span class="p">,</span> <span class="n">width2</span><span class="o">=</span><span class="n">width2</span><span class="p">,</span> <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span> <span class="n">shift</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">),</span>
+        <span class="n">csg_trapezoid</span><span class="p">(</span>
+            <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span>
+            <span class="n">width1</span><span class="o">=</span><span class="n">width1</span><span class="p">,</span>
+            <span class="n">width2</span><span class="o">=</span><span class="n">width2</span><span class="p">,</span>
+            <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span>
+            <span class="n">shift</span><span class="o">=</span><span class="n">shift</span><span class="p">,</span>
+            <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
+            <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
+            <span class="n">flip</span><span class="o">=</span><span class="n">flip</span><span class="p">,</span>
+            <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
+            <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
+            <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
+            <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span>
+            <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span>
+        <span class="p">),</span>
     <span class="p">)</span></div>
 
 </code></pre></div>
