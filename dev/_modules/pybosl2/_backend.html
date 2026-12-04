@@ -3597,6 +3597,21 @@
 <span class="sd">        """</span>
         <span class="o">...</span>
 
+    <span class="k">def</span><span class="w"> </span><span class="nf">constructor_2d</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">shape</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">/</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Callable[..., Any]"</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Return the callable this backend would use to build the **2-D** *shape*.</span>
+
+<span class="sd">        The 3-D twin above was the only lookup there was until T158, so every instrument built on</span>
+<span class="sd">        it -- the per-option parity scan, :func:`pybosl2.solid.effective_defaults` -- stopped at</span>
+<span class="sd">        `pybosl2.solid` and said nothing at all about the nine shapes in `pybosl2.flat`. That is</span>
+<span class="sd">        how `flat.square(rounding=)` came to be silently dropped on one backend and honoured on</span>
+<span class="sd">        the other with nothing to notice it.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            ValueError: If this backend has no 2-D constructor by that name.</span>
+
+<span class="sd">        """</span>
+        <span class="o">...</span>
+
     <span class="k">def</span><span class="w"> </span><span class="nf">construct</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">shape</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">arguments</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Solid</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Build the named shape constructor (e.g. ``"torus"``) in this backend's idiom.</span>
 

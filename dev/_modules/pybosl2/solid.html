@@ -5146,6 +5146,23 @@
 
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_declared_defaults</span><span class="p">(</span><span class="n">fn</span><span class="p">:</span> <span class="nb">object</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DefaultValue</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the defaults *fn* declares, minus the ambient resolution knobs.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        fn: Any callable whose signature can be inspected.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        Each parameter that has a default, mapped to it.</span>
+
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="n">name</span><span class="p">:</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span>
+        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">parameter</span> <span class="ow">in</span> <span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="s2">"Any"</span><span class="p">,</span> <span class="n">fn</span><span class="p">))</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">inspect</span><span class="o">.</span><span class="n">Parameter</span><span class="o">.</span><span class="n">empty</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_AMBIENT</span>
+    <span class="p">}</span>
+
+
 <div class="viewcode-block" id="effective_defaults">
 <a class="viewcode-back" href="../../foundational/solid.html#pybosl2.solid.effective_defaults">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">effective_defaults</span><span class="p">(</span><span class="n">shape</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">backend</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DefaultValue</span><span class="p">]:</span>
@@ -5159,7 +5176,8 @@
 <span class="sd">    reported, because that is the one that decides.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        shape: BOSL2 shape name, e.g. ``"cuboid"``.</span>
+<span class="sd">        shape: BOSL2 shape name in either dimension, e.g. ``"cuboid"`` or ``"rect"``. No name is</span>
+<span class="sd">            used by both, so there is nothing to disambiguate.</span>
 <span class="sd">        backend: Backend to report for; the active one by default.</span>
 
 <span class="sd">    Returns:</span>
@@ -5169,30 +5187,35 @@
 <span class="sd">        knobs are omitted -- the latter come from :func:`pybosl2.defaults.use_defaults`.</span>
 
 <span class="sd">    Raises:</span>
-<span class="sd">        ValueError: If the backend has no constructor by that name.</span>
+<span class="sd">        ValueError: If the backend has no constructor by that name in either dimension.</span>
 
 <span class="sd">    Examples:</span>
 <span class="sd">        &gt;&gt;&gt; from pybosl2.solid import effective_defaults</span>
 <span class="sd">        &gt;&gt;&gt; effective_defaults("cuboid")["size"]</span>
 <span class="sd">        (1, 1, 1)</span>
+<span class="sd">        &gt;&gt;&gt; effective_defaults("rect")["rounding"]</span>
+<span class="sd">        0</span>
 
 <span class="sd">    """</span>
-    <span class="n">facade</span> <span class="o">=</span> <span class="nb">globals</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span>
-    <span class="n">owned</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DefaultValue</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
-    <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isfunction</span><span class="p">(</span><span class="n">facade</span><span class="p">):</span>
-        <span class="c1"># the façade owns the default for everything both backends understand (SPEC B-3)</span>
-        <span class="n">owned</span> <span class="o">=</span> <span class="p">{</span>
-            <span class="n">name</span><span class="p">:</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span>
-            <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">parameter</span> <span class="ow">in</span> <span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">facade</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-            <span class="k">if</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">inspect</span><span class="o">.</span><span class="n">Parameter</span><span class="o">.</span><span class="n">empty</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_AMBIENT</span>
-        <span class="p">}</span>
-    <span class="n">constructor</span> <span class="o">=</span> <span class="n">get_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span><span class="o">.</span><span class="n">constructor</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span>
-    <span class="n">parameters</span> <span class="o">=</span> <span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">constructor</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span>
-    <span class="n">backend_own</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">DefaultValue</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
-        <span class="n">name</span><span class="p">:</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span>
-        <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">parameter</span> <span class="ow">in</span> <span class="n">parameters</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">parameter</span><span class="o">.</span><span class="n">default</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">inspect</span><span class="o">.</span><span class="n">Parameter</span><span class="o">.</span><span class="n">empty</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_AMBIENT</span> <span class="ow">and</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">owned</span>
-    <span class="p">}</span>
+    <span class="n">engine</span> <span class="o">=</span> <span class="n">get_backend</span><span class="p">(</span><span class="n">backend</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">constructor</span><span class="p">,</span> <span class="n">facade</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">constructor</span><span class="p">(</span><span class="n">shape</span><span class="p">),</span> <span class="nb">globals</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">shape</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">Bosl2ValueError</span><span class="p">:</span>
+        <span class="c1"># Not a 3-D shape; ask the plane. This used to be the end of the road -- every 2-D name</span>
+        <span class="c1"># came back as `the sdf backend has no shape constructor 'rect'`, so the one tool that</span>
+        <span class="c1"># reports what an omitted argument resolves to could not be pointed at a third of the</span>
+        <span class="c1"># library (T158). There are no names in both dimensions, so trying in turn is exact.</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">pybosl2.flat</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">flat</span>
+
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">constructor</span><span class="p">,</span> <span class="n">facade</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">constructor_2d</span><span class="p">(</span><span class="n">shape</span><span class="p">),</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">flat</span><span class="p">,</span> <span class="n">shape</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">Bosl2ValueError</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"the </span><span class="si">{</span><span class="n">engine</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> backend has no shape constructor </span><span class="si">{</span><span class="n">shape</span><span class="si">!r}</span><span class="s2"> in either dimension"</span>
+            <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="c1"># the façade owns the default for everything both backends understand (SPEC B-3)</span>
+    <span class="n">owned</span> <span class="o">=</span> <span class="n">_declared_defaults</span><span class="p">(</span><span class="n">facade</span><span class="p">)</span> <span class="k">if</span> <span class="n">inspect</span><span class="o">.</span><span class="n">isfunction</span><span class="p">(</span><span class="n">facade</span><span class="p">)</span> <span class="k">else</span> <span class="p">{}</span>
+    <span class="n">backend_own</span> <span class="o">=</span> <span class="p">{</span><span class="n">name</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">_declared_defaults</span><span class="p">(</span><span class="n">constructor</span><span class="p">)</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">owned</span><span class="p">}</span>
     <span class="k">return</span> <span class="p">{</span><span class="o">**</span><span class="n">owned</span><span class="p">,</span> <span class="o">**</span><span class="n">backend_own</span><span class="p">}</span></div>
 
 
