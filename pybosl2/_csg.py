@@ -60,6 +60,26 @@ class CsgBackend:
             raise Bosl2ValueError(f"the csg backend has no shape constructor {shape!r}")
         return cast("Callable[..., Any]", fn)
 
+    def constructor_2d(self, shape: str, /) -> Callable[..., Any]:
+        """Return the pybosl2.shapes2d constructor for the 2-D *shape*.
+
+        Args:
+            shape: BOSL2 shape name as `pybosl2.flat` spells it, e.g. ``"rect"``.
+
+        Returns:
+            The CSG constructor that builds it.
+
+        Raises:
+            ValueError: If pybosl2.shapes2d has no such constructor.
+
+        """
+        import pybosl2.shapes2d as _m
+
+        fn = getattr(_m, shape, None)
+        if not callable(fn):
+            raise Bosl2ValueError(f"the csg backend has no 2-D shape constructor {shape!r}")
+        return cast("Callable[..., Any]", fn)
+
     def construct(self, shape: str, arguments: Mapping[str, Any]) -> Any:
         """Build the named shape via pybosl2.shapes3d (the CSG constructors).
 

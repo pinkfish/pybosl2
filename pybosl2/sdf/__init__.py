@@ -138,6 +138,16 @@ class SdfBackend:
         "inner_diameter2": "id2",
     }
 
+    #: The same, for the 2-D constructors, which disagree with the CSG names in two more places.
+    #: Kept apart from the 3-D table rather than merged into it because `sides` and `tips` both
+    #: mean `num_sides` on this backend -- `regular_ngon`'s and `star`'s spellings of one
+    #: parameter -- so the union would not invert, and the 3-D table's inverse is relied on
+    #: (`tests/test_option_parity.py`). Per shape, each name still maps one way only.
+    _OWN_NAMES_2D = {
+        "path": "paths",
+        "tips": "num_sides",
+    }
+
     def constructor(self, shape: str, /) -> Callable[..., _s.PyShape]:
         """Return the pybosl2.sdf.shapes3d constructor for *shape*.
 
@@ -154,6 +164,31 @@ class SdfBackend:
         if not callable(fn):
             raise Bosl2ValueError(f"the sdf backend has no shape constructor {shape!r}")
         return cast("Callable[..., _s.PyShape]", fn)
+
+    def constructor_2d(self, shape: str, /) -> "Callable[..., Any]":
+        """Return the pybosl2.sdf.shapes2d constructor for the 2-D *shape*.
+
+        The 2-D field constructors carry a ``2d`` suffix -- `rect2d`, `star2d` -- because they
+        live in the same namespace as their 3-D twins. That suffix is the whole of the routing,
+        and stating it here is what lets the parity instruments ask the 2-D question at all
+        (T158).
+
+        Args:
+            shape: BOSL2 shape name as `pybosl2.flat` spells it, e.g. ``"rect"``.
+
+        Returns:
+            The SDF constructor that builds it.
+
+        Raises:
+            ValueError: If pybosl2.sdf.shapes2d has no such constructor.
+
+        """
+        from pybosl2.sdf import shapes2d as _s2
+
+        fn = getattr(_s2, f"{shape}2d", None)
+        if not callable(fn):
+            raise Bosl2ValueError(f"the sdf backend has no 2-D shape constructor {shape!r}")
+        return cast("Callable[..., Any]", fn)
 
     def construct(self, shape: str, arguments: Mapping[str, Any]) -> _s.PyShape:
         """Build the named shape via the vendored SDF constructors (pybosl2.sdf.shapes3d).

@@ -10,11 +10,43 @@ minor bump is the signal that **rendered geometry has changed**, not that an API
 
 ## Unreleased
 
-**This changeset changes rendered geometry**, in two places: every rim treatment on a *tapered*
-cylinder, and **every `squircle()` with a squareness above 0**. Read "Output changes" before
-upgrading a model that uses one.
+**This changeset changes rendered geometry**: every rim treatment on a *tapered* cylinder, every
+`squircle()` with a squareness above 0, a `flat.square` with a rounding or a chamfer on the SDF
+backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, and any
+`ellipse(uniform=True)`. An n-gon chamfer that used to build a self-intersecting outline, and a
+`rect(atype=)` outside its own vocabulary, now raise. Read "Output changes" before upgrading a
+model that uses one.
 
 ### Output changes
+
+- **`flat.square(rounding=)`, `flat.square(chamfer=)` and `flat.square(center=False)` now do
+  something on the SDF backend.** All three were declared, documented and dropped: on
+  `use_backend("sdf")`, `square(size=20, rounding=4)` built a field identical to the untreated
+  square at every sampled point, while the same call on the CSG backend cut the corner back to
+  (10, −6), and `center=False` left the square centred where CSG translated it to span 0..20. If
+  you were building squares on the field backend with either treatment you were getting sharp
+  corners — silently, since nothing was raised. The rounded and chamfered fields now land on the
+  CSG outline to better than 1e-12mm. `square(size=20, rounding=2)` was the façade's own rendered
+  docstring example (SPEC B-9).
+
+- **`flat.circle(points=)` and `flat.circle(corner=)` fit a circle on the SDF backend instead of
+  ignoring the request.** Both came back as a unit circle at the origin: the circumcircle through
+  three points, and the circle of a given radius tangent to both legs of a corner, were computed
+  only on the CSG path. Neither needed anything new — the arithmetic was already in
+  `pybosl2._helpers` — and both are now exact on the field (zero at all three given points; 8.9e-16
+  at both tangent points).
+
+- **`ellipse(uniform=True)` gives the polygon equal-length edges, on the backend that has edges.**
+  It was accepted and ignored, and the constructor's own docstring said so. BOSL2's iterative
+  refinement is ported, so the approximating polygon's segments are now equal to within 1e-9
+  instead of being evenly spaced by angle — a visible difference on a non-circular ellipse at a low
+  facet count. Passing `uniform=True` together with `circumscribe=True` now raises: BOSL2 reaches
+  that pair with a root-find whose solution does not exist for every side count.
+
+- **`rect(atype=)` rejects a value it has no meaning for on both backends.** `atype="hull"` —
+  `ellipse`'s vocabulary, not `rect`'s — and `atype="nonsense"` built a box-anchored rectangle in
+  silence on the SDF backend, while the CSG one had always named the two legal values. Unknown
+  values raise on both now.
 
 - **An n-gon's chamfer is refused above the size where its own faces cross.** `regular_ngon` and
   the `pentagon`/`hexagon`/`octagon` spellings guarded both corner treatments with one limit, which
@@ -234,6 +266,26 @@ upgrading a model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **A 2-D anchor can be written with two components again.** `anchor=[-1, -1]` — the front-left
+  corner of a plane shape — raised `No Anchor member matches vector [-1, -1]` from `flat.circle`,
+  `flat.rect` and `flat.square` on the CSG backend, and was accepted by the other six 2-D
+  constructors and by both backends' field paths. The anchor lookup searched members whose values
+  are all triples; a two-component vector is padded now, so the two spellings mean the same thing
+  for all nine shapes on both backends.
+
+- **`effective_defaults()` answers for a 2-D shape (SPEC B-3).** It read the 3-D constructor lookup
+  only, so `effective_defaults("rect")` came back as *"the sdf backend has no shape constructor
+  'rect'"* — the one tool that reports what an omitted argument resolves to could not be pointed at
+  `pybosl2.flat` at all. Backends gained a `constructor_2d` lookup, which is also what lets the
+  per-option parity measure ask its question in the plane for the first time.
+
+- **Every option of every 2-D constructor is now *built* and checked, not just declared.** Four
+  tests measured B-9 and all four read signatures or source, so an option declared, accepted and
+  then dropped passed every one of them — which is how the six silent drops above survived. The new
+  scan (`tests/test_a_declared_option_does_something.py`) builds each shape with the option left
+  out and again with each of a list of probe values, and classifies the result as honoured, refused
+  or dropped.
 
 - **Fourteen options of the 2-D shapes are reachable from `pybosl2.flat` for the first time
   (SPEC B-9).** `ellipse(circumscribe=, uniform=)`, `rect(atype=)`, `regular_ngon(chamfer=,

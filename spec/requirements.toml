@@ -2229,6 +2229,7 @@ The **façade owns the default** for every argument both backends understand: it
 '''
 enforced_by = [
     "tests/test_defaults.py::test_backends_agree_on_the_defaults_they_share",
+    "tests/test_option_parity.py::test_effective_defaults_answers_in_both_dimensions",
 ]
 candidates = [
     "tests/test_backend_matrix.py::test_a_facade_default_is_still_filtered_quietly",
@@ -2351,6 +2352,11 @@ enforced_by = [
     "tests/test_a_twisted_extrusion_has_a_field.py::test_slices_is_accepted_and_ignored",
     "tests/test_a_twisted_extrusion_has_a_field.py::test_a_tapered_extrusion_still_refuses_by_name",
     "tests/test_backend_matrix.py::test_sdf_extrude_rejects_the_option_that_shears_the_profile",
+    "tests/test_a_declared_option_does_something.py::test_no_declared_option_is_quietly_dropped",
+    "tests/test_a_declared_option_does_something.py::test_the_scan_can_actually_see_a_drop",
+    "tests/test_a_declared_option_does_something.py::test_a_treated_square_lands_on_the_csg_outline",
+    "tests/test_a_declared_option_does_something.py::test_a_fitted_circle_passes_through_the_points_it_was_given",
+    "tests/test_a_declared_option_does_something.py::test_rect_refuses_a_value_from_another_shapes_vocabulary_on_both_backends",
 ]
 candidates = [
     "tests/test_backend_matrix.py::test_an_argument_the_backend_cannot_honour_is_refused_not_dropped",
@@ -2362,6 +2368,10 @@ candidates = [
 ]
 status = "enforced"
 note = '''
+**Every instrument for this item read a signature until T158, and the one defect B-9 names outright is invisible to a signature.** Four tests check that an option is reachable, declared on both backends, and mentioned in the façade's source; none of them builds the shape. So an option the façade declares, documents, accepts and then drops passes all four, and six of them were doing exactly that in `pybosl2.flat`: `square(rounding=)`, `square(chamfer=)` and `square(center=False)` -- the first of those being the façade's own rendered docstring example -- built a field identical to the untreated square at every sampled point while the CSG backend cut the corner back to (10, -6); `circle(points=)` and `circle(corner=)` came back as a unit circle at the origin where CSG fitted the circumcircle; and `rect(atype="nonsense")` was accepted and anchored to the box, where the other backend named the two legal values. None of the six needed anything invented: `circle_fit_2d` and the `rect2d` delegation were already written, and the field path simply never called them. The instrument that can see this builds the shape with the option left out and again with each of a *list* of probe values -- a list because one value is a coin toss against a default, a synonym the base already fixes, or a symmetry of the base shape, and four of those read as drops on the first pass and were not. `tests/test_a_declared_option_does_something.py`.
+
+The same scan is what the tessellation carve-out above needs to stay honest, and it found that `ellipse(uniform=)` was ignored on the backend that *has* facets as well as the one that does not -- the CSG constructor's own docstring said "not implemented". The carve-out excuses a field for ignoring where a polygon's vertices go; it does not excuse the polygon. Built by porting BOSL2's own iterative refinement (`pybosl2._helpers.ellipse_uniform_points`), with the circumscribed half refused by name because BOSL2 reaches it with a root-find whose solution does not always exist.
+
 The carve-out for a value that asks for nothing had a hole in it, found in T40. An explicit zero rounding is "no rounding" and refusing it was a false alarm (`RingHook` was turned away from the SDF backend over `prismoid(rounding=0)`) -- but where the façade's default is `True`, passing `False` is the caller turning something **off**, which is a request. `cuboid(trimcorners=False)` leaves the chamfer running past the corners; the SDF backend trims them regardless, and the argument was being dropped in silence. The wrong answer arrived *through* the guard against false alarms rather than around it. `_is_no_op` now takes the façade's default and calls a falsy value nothing only when the default is falsy too. Two parameters in the whole façade have a truthy default a backend lacks, and both of them are this one.
 
 The rule had been measured in three dimensions only. All three of its instruments walk
@@ -2584,6 +2594,10 @@ enforced_by = [
     "tests/test_the_letters_follow_the_path.py::test_both_constructors_lay_the_text_out_with_the_shared_plan",
     "tests/test_the_letters_follow_the_path.py::test_the_shared_frame_map_is_the_one_in_skin",
     "tests/test_the_letters_follow_the_path.py::test_the_refusals_are_the_same_on_both_backends",
+    "tests/test_option_parity.py::test_no_flat_shape_grows_its_option_gap",
+    "tests/test_option_parity.py::test_neither_backend_is_ahead_of_the_other_in_the_plane",
+    "tests/test_option_parity.py::test_both_backends_were_actually_compared_in_the_plane",
+    "tests/test_a_declared_option_does_something.py::test_a_two_component_anchor_vector_means_the_same_as_a_padded_one",
 ]
 candidates = [
     "tests/test_partitions.py::test_partition_returns_two_pieces",
@@ -2596,6 +2610,8 @@ The two backends' constructors are compared option by option. 176 options the SD
 **The measure was one-directional until T130, and that is where the next gap was.** It asked which options CSG declares that SDF lacks, so a figure of zero said only that SDF had caught up. Parity as stated here is mutual, and when a backend is *ahead* the gap is in the one the measure treats as the reference -- the figure still reads zero while the call refuses on one side, which is strictly worse than budgeted debt, since budgeted debt at least refuses with its own name. The reverse scan found `regular_prism`'s `outer_radius=`/`outer_diameter=` -- BOSL2's `or=`/`od=`, built on SDF and never on CSG -- and following them to BOSL2's source is what found three rim defects both backends shared (T130, B2-1).
 
 **T41 then built `texture=` on the SDF backend, and the interesting part is why it looked impossible.** This file, `docs/design/sdf-csg-compatibility.md` and the §12.2 row all said the same thing: a texture is a *mesh* feature, so B-5 rules out the cheap route. Every one of those was written by reading the CSG signature rather than the CSG code. `textured_cylinder_vnf` has no "texture" primitive either -- it reduces a texture (named height field, rasterised VNF tile, or a caller's own array) to a **grid of heights** and only then places a vertex per cell, pushed out radially. The displacement map exists before either backend sees it. Nothing is converted, nothing is crossed, and the field reads the same tile with the same repeat counts and the same radius formula, so it is **zero at every vertex the mesh is built from** (`tests/test_sdf_texture.py`). The reason a gap looks unclosable is worth checking against the code that supposedly proves it.
+
+**And the measure read only `pybosl2.solid`, which T158 found by asking it the same question in the plane.** `_facade_shapes()` walks `solid.__all__` and the lookup behind it, `SolidBackend.constructor`, looks in `pybosl2.shapes3d` and nowhere else -- so from T39 to T157 this scan said nothing at all about the nine constructors of `pybosl2.flat`, and neither did the other two instruments built on the same lookup. The first 2-D measurement: **26 forward, 2 reverse**. Fifteen of the 26 are `anchor`/`spin`, which in two dimensions the façade applies itself (`_placed_2d`) rather than each primitive -- the opposite choice from T40's in 3-D, and recorded as such rather than waived, because an exemption nothing checks is how this blind spot lasted nine tasks. Two were spellings, now in `SdfBackend._OWN_NAMES_2D`, kept apart from the 3-D table because `sides` and `tips` both mean `num_sides` and the union would not invert. The real residue was nine, of which six were silent drops (B-9) and one was a well-formed 2-D corner anchor, `[-1, -1]`, refused by three of the nine constructors and accepted by the other six -- `resolve_anchor` searched members whose values are all triples. What is left is two, both `atype`, both recorded: the field has no outline to measure a perimeter anchor against, and `star`'s anchoring disagreement is PAR-5's.
 
 **The measure reads signatures, and T145 names what that cannot see.** A parameter list comparison proves both constructors *accept* `spacing=`; it would pass just as happily if one of them accepted the argument and dropped it, which is a worse failure than a budgeted gap for the same reason a missing translation is: the figure reads zero while the call quietly builds the wrong solid. No tolerance or box could catch it either, since the plain form is identical. The rule the new constructor is held to instead is that each option must *move* the geometry and move it identically on both backends -- fourteen rows, one per option, with a row that cannot move it on this host's font engine skipping rather than passing. That is a per-constructor check and not a scan, so it is not offered as a general measure; it is what a new shared constructor should arrive with.
 

@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import operator
 from enum import Enum
@@ -624,6 +625,128 @@ def circle_from_3pts(points: PathLike) -> tuple[list[float], float]:
     ux = ((x1**2 + y1**2) * (y2 - y3) + (x2**2 + y2**2) * (y3 - y1) + (x3**2 + y3**2) * (y1 - y2)) / d
     uy = ((x1**2 + y1**2) * (x3 - x2) + (x2**2 + y2**2) * (x1 - x3) + (x3**2 + y3**2) * (x2 - x1)) / d
     return [ux, uy], math.hypot(x1 - ux, y1 - uy)
+
+
+def _segment_lengths_closed(points: "Sequence[Sequence[float]]") -> list[float]:
+    """Return the lengths of a closed polygon's edges, last-to-first included.
+
+    Args:
+        points: The vertices.
+
+    Returns:
+        One length per edge, in vertex order.
+
+    """
+    count = len(points)
+    return [math.hypot(*(points[(i + 1) % count][j] - points[i][j] for j in (0, 1))) for i in range(count)]
+
+
+def ellipse_uniform_points(semi_x: float, semi_y: float, sides: int, realign: bool = False) -> list[list[float]]:
+    """Return *sides* points on the ellipse whose polygon has edges of **equal length**.
+
+    A direct port of BOSL2's ``_ellipse_refine``/``_ellipse_refine_realign`` (shapes2d.scad): take
+    the equal-*angle* points, measure the edges, divide each angular step by that edge's share of
+    the mean, renormalise to a full turn, repeat. It converges because lengthening a step
+    lengthens its edge; there is no closed form, which is why BOSL2 iterates too.
+
+    This is the ``uniform=`` of :func:`ellipse`, which was declared, documented as "not
+    implemented" and silently ignored until T158 -- a polygon with visibly unequal edges came
+    back from a call that asked for equal ones, on the backend that has facets at all.
+
+    Args:
+        semi_x: The semi-axis along X.
+        semi_y: The semi-axis along Y.
+        sides: How many vertices the polygon has.
+        realign: Put the midpoint of an edge on the X+ axis rather than a vertex.
+
+    Returns:
+        The vertices, counterclockwise.
+
+    Raises:
+        ValueError: If *sides* is below 3, which is no polygon.
+
+    """
+    if sides < 3:
+        raise Bosl2ValueError(f"an ellipse needs at least 3 sides to be a polygon, got {sides}")
+    turn = 360.0
+
+    def _points_of(thetas: "Sequence[float]") -> list[list[float]]:
+        out = [[semi_x * math.cos(math.radians(t)), semi_y * math.sin(math.radians(t))] for t in thetas]
+        if realign:
+            # The realigned family is solved for the first N-1 angles; the last point is the
+            # first one mirrored about the X axis, which is what puts an edge midpoint on X+.
+            out.append([semi_x * math.cos(math.radians(thetas[0])), -semi_y * math.sin(math.radians(thetas[0]))])
+        return out
+
+    if realign:
+        theta = [180.0 / sides + 360.0 * i / sides for i in range(sides - 1)]
+    else:
+        theta = [turn * i / sides for i in range(sides)]
+    for _ in range(200):
+        points = _points_of(theta)
+        lengths = _segment_lengths_closed(points)
+        mean_length = sum(lengths) / len(lengths)
+        error = [length / mean_length for length in lengths]
+        if max(error) - min(error) <= 1e-12:
+            return points
+        if realign:
+            steps = [
+                *(theta[i + 1] - theta[i] for i in range(len(theta) - 1)),
+                turn - theta[-1] - theta[0],
+                2 * theta[0],
+            ]
+            adjusted = [step / err for step, err in zip(steps, error, strict=True)]
+            scaled = [step / sum(adjusted) * turn for step in adjusted]
+            theta = list(itertools.accumulate([scaled[-1] / 2, *scaled[:-2]]))
+        else:
+            steps = [*(theta[i + 1] - theta[i] for i in range(len(theta) - 1)), turn - theta[-1]]
+            adjusted = [step / err for step, err in zip(steps, error, strict=True)]
+            scaled = [step / sum(adjusted) * turn for step in adjusted]
+            theta = [0.0, *itertools.accumulate(scaled[:-1])]
+    return _points_of(theta)
+
+
+def circle_fit_2d(
+    *,
+    points: "PathLike | None" = None,
+    corner: "PathLike | None" = None,
+    radius: float | None = None,
+    diameter: float | None = None,
+) -> "tuple[list[float], float] | None":
+    """Return the centre and radius a ``points=`` or ``corner=`` circle asks for, or None.
+
+    The two fitted forms of BOSL2's ``circle()``: three points the circle passes through, or a
+    corner whose two legs it is tangent to. Both are closed-form arithmetic -- the circumcentre
+    and a step along the angle bisector -- and both were written here long before T158, called
+    only by :func:`pybosl2.shapes2d.circle.circle`. The field path of `pybosl2.flat.circle`
+    accepted the same two parameters and dropped them, so ``circle(points=...)`` came back as a
+    unit circle at the origin on the SDF backend and as the fitted circle on the CSG one. Stating
+    the choice here rather than in each path is what stops the two drifting again.
+
+    Neither form uses an anchor or a spin: the fit decides the centre, which is what an anchor
+    would have decided. That is BOSL2's own behaviour, and both paths follow it.
+
+    Args:
+        points: Three points the circle passes through, if that is the form asked for.
+        corner: Three points whose middle one is the corner, if that is the form asked for.
+        radius: The radius, for the ``corner`` form (the ``points`` form derives its own).
+        diameter: The diameter, instead of *radius*.
+
+    Returns:
+        ``(centre, radius)``, or None when neither fitted form was asked for.
+
+    Raises:
+        ValueError: If both fitted forms are given at once.
+
+    """
+    if points is not None and corner is not None:
+        raise Bosl2ValueError("circle(): give points= or corner=, not both -- each one fixes the centre.")
+    if points is not None:
+        return circle_from_3pts(points)
+    if corner is not None:
+        rad = pick_radius(radius=radius, diameter=diameter, dflt=1)
+        return circle_from_corner(corner, rad), rad
+    return None
 
 
 def rect_path(
