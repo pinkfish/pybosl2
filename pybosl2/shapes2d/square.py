@@ -278,6 +278,51 @@ def polygon(
 # ---------------------------------------------------------------------------
 
 
+def _ngon_treatment_inset(sides: int, radius: float, rounding: float, chamfer: float) -> float:
+    """Return how far a corner treatment pulls a vertex in, or refuse a size that cannot fit.
+
+    Both treatments inset the vertex by ``amount / sin(half_angle)`` along its own axis, so the
+    inset is shared; the limits are **not**, and conflating them is the defect T157 found.
+
+    * A **rounding**'s arcs meet exactly when ``inset >= radius``, so that is its limit and it is
+      the one BOSL2 states. Measured exact against the field right up to it.
+    * A **chamfer**'s face reaches ``chamfer * cot(180/n)`` either side of the inset vertex, which
+      runs out of room far sooner: it has to stay inside its own half-step, or neighbouring faces
+      cross and the outline self-intersects. For a 12-gon of radius 10 the two limits are 9.66 and
+      0.668 -- a factor of 14 -- and every crossed shape in between was built and extruded in
+      silence, because the rounding's guard was the only one there (SPEC E-8).
+
+    Args:
+        sides: the number of sides.
+        radius: the circumradius.
+        rounding: the rounding asked for, or 0.
+        chamfer: the chamfer asked for, or 0.
+
+    Returns:
+        The inset, in mm.
+
+    Raises:
+        Bosl2ValueError: if the treatment is too large for this polygon, with the limit named.
+
+    """
+    half_angle = math.radians((180 - 360.0 / sides) / 2)
+    inset = (chamfer or rounding) / math.sin(half_angle)
+    if inset >= radius:
+        treatment = "chamfer" if chamfer else "rounding"
+        raise Bosl2ValueError(
+            f"{treatment} value {chamfer or rounding} is too large for a {sides}-gon of radius {radius}."
+        )
+    step = math.radians(180.0 / sides)
+    limit = radius / (1 / math.tan(step) ** 2 + 1 / math.cos(step))
+    if chamfer > limit:
+        raise Bosl2ValueError(
+            f"chamfer value {chamfer} is too large for a {sides}-gon of radius {radius}: "
+            f"above {limit:.6g} the chamfer faces of neighbouring corners cross each "
+            f"other. Use a smaller chamfer, or more sides."
+        )
+    return inset
+
+
 def _regular_ngon_path(
     sides: int,
     radius: float,
@@ -298,12 +343,7 @@ def _regular_ngon_path(
             # the path.
             raise Bosl2ValueError("Cannot set both rounding and chamfer at the same time on an n-gon.")
         half_angle = math.radians((180 - 360.0 / sides) / 2)
-        inset: float = chamfer / math.sin(half_angle) if chamfer else rounding / math.sin(half_angle)
-        if inset >= radius:
-            treatment = "chamfer" if chamfer else "rounding"
-            raise Bosl2ValueError(
-                f"{treatment} value {chamfer or rounding} is too large for a {sides}-gon of radius {radius}."
-            )
+        inset: float = _ngon_treatment_inset(sides, radius, rounding, chamfer)
         steps = max(1, int(_frag_count(radius, fn, fa, fs) // sides))
         path2: list[list[float]] = []
         for i in range(sides):

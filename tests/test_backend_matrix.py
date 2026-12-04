@@ -727,11 +727,24 @@ def test_the_facade_exposes_every_shared_constructors_full_surface() -> None:
     import the CSG constructor directly, which is what tied their code to one backend. The gap is
     closed; this keeps it closed, because a new CSG-only option is easy to add to `shapes3d` and
     easy to forget on the façade.
+
+    The measure is the **union** of the two backends' options, which is what B-9 says. It was
+    `csg - sdf` until T157, and that is a narrower question: an option *both* backends build and
+    the façade does not expose is just as unreachable, and was invisible here. Widening it changed
+    nothing in three dimensions -- it reads zero either way -- and found 18 in two, which is what
+    `tests/test_the_flat_facade_is_the_union.py` now measures.
     """
     import inspect
 
     import pybosl2.sdf.shapes3d as sdf_shapes
     import pybosl2.shapes3d as csg_shapes
+    from pybosl2.sdf import SdfBackend
+
+    # The SDF backend spells some options its own way, and PAR-4 keeps that difference in one
+    # table rather than per shape. Reading the union means reading those spellings too, so the
+    # translation has to be applied here -- `tube(outer_radius1=)` is reachable, and its field
+    # primitive's `outer_r1` is the same option, not a sixth unreachable one.
+    own = {sdf: facade for facade, sdf in SdfBackend._OWN_NAMES.items()}
 
     unreachable = {}
     for name in sorted(solid._SHARED_3D):  # type: ignore[attr-defined]
@@ -739,7 +752,11 @@ def test_the_facade_exposes_every_shared_constructors_full_surface() -> None:
         if not all(callable(f) for f in functions):
             continue
         facade_params, csg_params, sdf_params = (set(inspect.signature(f).parameters) for f in functions)
-        gap = sorted((csg_params - sdf_params) - facade_params)
+        gap = sorted(
+            option
+            for option in (csg_params | sdf_params) - facade_params
+            if own.get(option, option) not in facade_params
+        )
         if gap:
             unreachable[name] = gap
 

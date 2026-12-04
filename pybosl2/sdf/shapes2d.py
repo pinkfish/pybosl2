@@ -39,6 +39,9 @@ from pybosl2.sdf._resolution import refuse_bad_res
 from pybosl2.sdf.paths import (
     _PENALTY,
     _collinear,
+    _corner_circle_centres,
+    _corner_cut_points,
+    _dilated_polygon_sdf,
     _halfplane_max_sdf,
     _hull2d_points,
     _lv_hypot,
@@ -1974,6 +1977,10 @@ def regular_ngon2d(
     inner_diameter: float | None = None,
     side: float | None = None,
     realign: bool = False,
+    rounding: "float | Sequence[float]" = 0,
+    chamfer: "float | Sequence[float]" = 0,
+    align_tip: "Sequence[float] | None" = None,
+    align_side: "Sequence[float] | None" = None,
     res: int = 10,
 ) -> PyShape2D:
     """Return a regular num_sides-gon (triangle, square, pentagon, hexagon, ...) as a signed-distance field.
@@ -1991,6 +1998,14 @@ def regular_ngon2d(
         inner_diameter:   inner radius/diameter (apothem to face centres)
         side:    length of each side
         realign: rotate so a face centre faces +X (default: vertex at +X)
+        rounding: uniform corner rounding radius (default none), exact via the inward offset
+            dilated back out. A per-corner list or a negative value is refused by name.
+        chamfer: uniform corner chamfer (default none). BOSL2 cuts an n-gon's corner
+            **perpendicular to its vertex axis**, which is not the tangent chord the other
+            outlines use, so this builds its own -- the difference is 0.40mm on a hexagon and
+            2.0mm on a triangle (T157).
+        align_tip: turn the polygon so vertex 0 points this way (before any spin).
+        align_side: turn the polygon so side 0's normal points this way (before any spin).
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
@@ -2018,17 +2033,102 @@ def regular_ngon2d(
         )
 
     pts = [[_m.cos(2 * _m.pi * i / num_sides) * rad, _m.sin(2 * _m.pi * i / num_sides) * rad] for i in range(num_sides)]
-    if realign:
-        pts = [
-            [
-                p[0] * _m.cos(-_m.pi / num_sides) - p[1] * _m.sin(-_m.pi / num_sides),
-                p[0] * _m.sin(-_m.pi / num_sides) + p[1] * _m.cos(-_m.pi / num_sides),
-            ]
-            for p in pts
-        ]
+    round_by = _uniform_treatment(rounding, "rounding", "regular_ngon")
+    chamfer_by = _uniform_treatment(chamfer, "chamfer", "regular_ngon")
+    if round_by and chamfer_by:
+        # `_treated_convex2d` makes this call for the outlines it treats itself, and cannot make it
+        # here: an n-gon's chamfer is baked into the points before it is reached, so it would see
+        # a rounding alone and build one.
+        raise Bosl2ValueError("regular_ngon2d(): cannot set both rounding and chamfer at the same time.")
+    if chamfer_by:
+        pts = _ngon_chamfer_points(num_sides, rad, chamfer_by)
+    turn = _ngon_turn(num_sides, realign=realign, align_tip=align_tip, align_side=align_side)
+    if turn:
+        cosine, sine = _m.cos(_m.radians(turn)), _m.sin(_m.radians(turn))
+        pts = [[p[0] * cosine - p[1] * sine, p[0] * sine + p[1] * cosine] for p in pts]
 
-    out = polygon2d(Path2D(pts), res=res)
-    out._symmetry = ((0.0, 0.0), 360.0 / num_sides)
+    out = _treated_convex2d(pts, rounding=round_by, chamfer=0.0, res=res, function="regular_ngon2d")
+    # The turn is a whole number of steps only when nothing turned it off-step, so the symmetry
+    # claim travels with the shape only then: `align_tip=[1, 1]` on a hexagon is not symmetric
+    # about the x axis any more, and a box read off the old claim came out 4.5 too wide (T136).
+    if not turn % (360.0 / num_sides):
+        out._symmetry = ((0.0, 0.0), 360.0 / num_sides)
+    return out
+
+
+def _ngon_turn(
+    num_sides: int,
+    *,
+    realign: bool,
+    align_tip: "Sequence[float] | None",
+    align_side: "Sequence[float] | None",
+) -> float:
+    """Return the degrees a regular n-gon turns before its anchor, BOSL2's order exactly.
+
+    `align_tip` wins over `align_side` where both are given -- the CSG path builder's `elif`, kept
+    here rather than reasoned about, because a difference would be a silent cross-backend one.
+
+    Args:
+        num_sides: the number of sides, which sets the half-step.
+        realign: turn back half a step.
+        align_tip: point vertex 0 this way, or None.
+        align_side: point side 0's normal this way, or None.
+
+    Returns:
+        The turn in degrees.
+
+    """
+    turn = 0.0
+    if align_tip is not None:
+        turn += math.degrees(math.atan2(float(align_tip[1]), float(align_tip[0])))
+    elif align_side is not None:
+        turn += math.degrees(math.atan2(float(align_side[1]), float(align_side[0]))) + 180.0 / num_sides
+    if realign:
+        turn -= 180.0 / num_sides
+    return turn
+
+
+def _ngon_chamfer_points(num_sides: int, radius: float, chamfer: float) -> list[list[float]]:
+    """Return a chamfered regular n-gon's 2n corners -- cut perpendicular to each vertex axis.
+
+    BOSL2 insets the vertex by `chamfer/sin(half_angle)` along its own axis and then steps
+    `chamfer*cos(180/n)/sin(180/n)` either side of it, perpendicular to that axis. Since
+    `half_angle = 90 - 180/n`, the inset is `chamfer/cos(180/n)`.
+
+    Args:
+        num_sides: the number of sides.
+        radius: the circumradius of the untreated polygon.
+        chamfer: the chamfer size.
+
+    Returns:
+        The chamfered outline, 2 points per original corner.
+
+    Raises:
+        Bosl2ValueError: if the chamfer is too large for the polygon, as BOSL2's own does.
+
+    """
+    step = math.radians(180.0 / num_sides)
+    inset = chamfer / math.cos(step)
+    reach = chamfer * math.cos(step) / math.sin(step)
+    # The cut has to stay inside its own half-step, or neighbouring chamfer faces cross and the
+    # outline is self-intersecting: `atan(reach / (radius - inset)) <= 180/num_sides`, which
+    # rearranges to this. BOSL2 guards `inset >= radius` instead, which for a 12-gon of radius 10
+    # allows 9.66 where the outline breaks above 0.668 -- a factor of 14 (T157, fixed on both
+    # backends).
+    limit = radius / (1 / math.tan(step) ** 2 + 1 / math.cos(step))
+    if chamfer > limit:
+        raise Bosl2ValueError(
+            f"chamfer value {chamfer} is too large for a {num_sides}-gon of radius {radius}: "
+            f"above {limit:.6g} the chamfer faces of neighbouring corners cross each other. "
+            f"Use a smaller chamfer, or more sides."
+        )
+    out: list[list[float]] = []
+    for index in range(num_sides):
+        axis = 2 * math.pi * index / num_sides
+        centre = ((radius - inset) * math.cos(axis), (radius - inset) * math.sin(axis))
+        across = (-math.sin(axis) * reach, math.cos(axis) * reach)
+        out.append([centre[0] - across[0], centre[1] - across[1]])
+        out.append([centre[0] + across[0], centre[1] + across[1]])
     return out
 
 
@@ -2042,6 +2142,8 @@ def star2d(
     inner_diameter: float | None = None,
     step: int | None = None,
     realign: bool = False,
+    align_tip: "Sequence[float] | None" = None,
+    align_pit: "Sequence[float] | None" = None,
     res: int = 10,
 ) -> PyShape2D:
     """Return a num_sides-pointed star polygon as a signed-distance field.
@@ -2056,6 +2158,8 @@ def star2d(
         inner_diameter:      diameter to the inner corners
         step:    compute inner radius by drawing a line ``step`` tips around
         realign: put edge midpoint on +X instead of tip (default False)
+        align_tip: turn the star so tip 0 points this way (before any spin).
+        align_pit: turn the star so inner corner 0 points this way (before any spin).
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
@@ -2074,17 +2178,126 @@ def star2d(
         a = _m.radians(180.0 * i / num_sides)
         rr = inner_r if i % 2 else rad
         pts.append([rr * _m.cos(a), rr * _m.sin(a)])
-    if realign:
-        pts = [
-            [
-                p[0] * _m.cos(-_m.pi / num_sides) - p[1] * _m.sin(-_m.pi / num_sides),
-                p[0] * _m.sin(-_m.pi / num_sides) + p[1] * _m.cos(-_m.pi / num_sides),
-            ]
-            for p in pts
-        ]
+    # A pit is half a step round from a tip, which is what `align_side` is to `align_tip` on an
+    # n-gon -- so the turn is the same function, and `realign` is the same half-step back.
+    turn = _ngon_turn(num_sides, realign=realign, align_tip=align_tip, align_side=align_pit)
+    if turn:
+        cosine, sine = _m.cos(_m.radians(turn)), _m.sin(_m.radians(turn))
+        pts = [[p[0] * cosine - p[1] * sine, p[0] * sine + p[1] * cosine] for p in pts]
 
     out = polygon2d(Path2D(pts), res=res)
-    out._symmetry = ((0.0, 0.0), 360.0 / num_sides)
+    if not turn % (360.0 / num_sides):
+        out._symmetry = ((0.0, 0.0), 360.0 / num_sides)
+    return out
+
+
+def _uniform_treatment(
+    amount: "float | Sequence[float]",
+    name: str,
+    function: str,
+) -> float:
+    """Return a corner treatment as one non-negative number, or refuse it by name (SPEC B-9).
+
+    Two of BOSL2's spellings are outside what the convex constructions below can do, and both are
+    refused here rather than approximated:
+
+    * **a per-corner list.** Rounding a convex outline is the Minkowski sum of its inward offset
+      and a disc -- one disc, so one radius. Four different radii are four different offsets, and
+      their union is not the sum of any single pair.
+    * **a negative value**, which BOSL2 draws as a concave fillet *outside* the corner. That is a
+      subtraction, not a sum, and `flip=` only chooses which way it faces.
+
+    Args:
+        amount: what the caller asked for.
+        name: the parameter's name, for the message.
+        function: the constructor's name, for the message.
+
+    Returns:
+        The treatment as a float, 0 when there is none.
+
+    Raises:
+        UnsupportedByBackendError: for a per-corner list or a negative value.
+
+    """
+    # narrowed the positive way round: `Sequence[float]` is not narrowed by ruling out list and
+    # tuple, since a Sequence need be neither, and mypy --strict says so.
+    if not isinstance(amount, (int, float)):
+        if not any(amount):
+            return 0.0
+        raise UnsupportedByBackendError(
+            f"{function}({name}=[...])",
+            "sdf",
+            hint=(
+                "a per-corner treatment is not one Minkowski sum, which is what makes the uniform "
+                "case exact here. Give one number for all four corners, or build it on the csg "
+                "backend."
+            ),
+        )
+    if amount < 0:
+        raise UnsupportedByBackendError(
+            f"{function}({name}=) with a negative value",
+            "sdf",
+            hint=(
+                "a negative treatment is a concave fillet outside the corner -- a subtraction "
+                "rather than the dilation this builds. Build it on the csg backend."
+            ),
+        )
+    return float(amount)
+
+
+def _treated_convex2d(
+    pts: "Sequence[Sequence[float]]",
+    *,
+    rounding: float,
+    chamfer: float,
+    res: int,
+    function: str,
+) -> PyShape2D:
+    """Return a convex outline's field with one uniform corner treatment, exactly.
+
+    Rounding is the outline's inward offset dilated back out (`_dilated_polygon_sdf`); a chamfer is
+    the same corner circles' chords, which is still a convex polygon and needs nothing new. Both
+    are exact against BOSL2's own outline -- 3.1e-15 and 1.6e-15 on the trapezoid (T157).
+
+    Args:
+        pts: the untreated convex outline.
+        rounding: uniform corner radius, or 0.
+        chamfer: uniform corner chamfer, or 0.
+        res: meshing resolution.
+        function: the calling constructor's name, for the messages.
+
+    Returns:
+        The treated outline as a 2-D field shape.
+
+    Raises:
+        Bosl2ValueError: if both treatments are asked for at once, which no corner can be.
+
+    """
+    if rounding and chamfer:
+        raise Bosl2ValueError(f"{function}(): cannot set both rounding and chamfer at the same time.")
+    if chamfer:
+        return polygon2d(Path2D([list(p) for p in _corner_cut_points(pts, chamfer)]), res=res)
+    if not rounding:
+        return polygon2d(Path2D([list(p) for p in pts]), res=res)
+    centres = _corner_circle_centres(pts, rounding)
+
+    def sdf_fn(x, y):  # type: ignore[no-untyped-def]
+        return _dilated_polygon_sdf(x, y, centres, rounding)
+
+    # The box is the *offset* outline's, grown by the radius -- not the untreated outline's, which
+    # is what a rounded corner gives back. A rounded hexagon of radius 20 reaches 19.54, and
+    # reporting 20 made the bound disagree with the solid by the rounding's own sagitta (SPEC S-2b).
+    xs = [float(c[0]) for c in centres]
+    ys = [float(c[1]) for c in centres]
+    out = PyShape2D(
+        sdf_fn,
+        [min(xs) - rounding, min(ys) - rounding],
+        [max(xs) + rounding, max(ys) + rounding],
+        res,
+    )
+    # The dilation's exact extreme set is the offset outline's corners plus the radius, which is
+    # what `_hull` means -- the same claim `offset()` makes when it grows a shape (T139).
+    out._hull = ([[float(c[0]), float(c[1])] for c in centres], rounding)
     return out
 
 
@@ -2094,6 +2307,9 @@ def trapezoid2d(
     width2: float | None = None,
     angle: float | None = None,
     shift: float = 0,
+    chamfer: "float | Sequence[float]" = 0,
+    rounding: "float | Sequence[float]" = 0,
+    flip: bool = False,
     res: int = 10,
 ) -> PyShape2D:
     """Return a trapezoid with parallel front and back sides, as a signed-distance field.
@@ -2104,6 +2320,12 @@ def trapezoid2d(
         width2:   X-axis width of the back end
         angle:  if given in place of height/width1/width2, the missing value is derived
         shift: X-axis shift of the back (default 0)
+        rounding: uniform corner rounding radius (default none). A per-corner list or a negative
+            value is refused by name -- see :func:`_uniform_treatment`.
+        chamfer: uniform corner chamfer (default none), with the same restriction.
+        flip: point negative roundings/chamfers forward/back instead of left/right. Accepted, and
+            inert here: it only chooses which way a *negative* treatment faces, and those are
+            refused, so there is nothing for it to turn (SPEC B-9).
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
@@ -2135,7 +2357,14 @@ def trapezoid2d(
         [-width1 / 2, -height / 2],
         [width1 / 2, -height / 2],
     ]
-    return polygon2d(Path2D(pts), res=res)
+    _ = flip  # see the docstring: nothing to turn while negative treatments are refused
+    return _treated_convex2d(
+        pts,
+        rounding=_uniform_treatment(rounding, "rounding", "trapezoid"),
+        chamfer=_uniform_treatment(chamfer, "chamfer", "trapezoid"),
+        res=res,
+        function="trapezoid2d",
+    )
 
 
 _KEYHOLE_EPS = 1e-9

@@ -2341,6 +2341,9 @@ The façade exposes the **union** of what the backends can build, not the inters
 * A parameter that describes *tessellation* (`fn`/`fa`/`fs`, `realign`, `circumscribe`) is not a feature gap on a backend that has no facets: those MAY be accepted and ignored, provided `effective_defaults()` says so.
 '''
 enforced_by = [
+    "tests/test_the_flat_facade_is_the_union.py::test_no_option_is_reachable_only_through_a_backend",
+    "tests/test_the_flat_facade_is_the_union.py::test_a_recorded_gap_is_still_there_and_still_only_one",
+    "tests/test_a_corner_treatment_is_a_dilation.py::test_a_per_corner_or_negative_treatment_is_refused_by_name",
     "tests/test_backend_matrix.py::test_an_explicit_zero_treatment_is_not_a_request",
     "tests/test_backend_matrix.py::test_turning_something_off_is_a_request_the_backend_has_to_honour",
     "tests/test_backend_matrix.py::test_no_option_is_left_that_one_backend_builds_and_the_other_refuses",
@@ -2360,6 +2363,14 @@ candidates = [
 status = "enforced"
 note = '''
 The carve-out for a value that asks for nothing had a hole in it, found in T40. An explicit zero rounding is "no rounding" and refusing it was a false alarm (`RingHook` was turned away from the SDF backend over `prismoid(rounding=0)`) -- but where the façade's default is `True`, passing `False` is the caller turning something **off**, which is a request. `cuboid(trimcorners=False)` leaves the chamfer running past the corners; the SDF backend trims them regardless, and the argument was being dropped in silence. The wrong answer arrived *through* the guard against false alarms rather than around it. `_is_no_op` now takes the façade's default and calls a falsy value nothing only when the default is falsy too. Two parameters in the whole façade have a truthy default a backend lacks, and both of them are this one.
+
+The rule had been measured in three dimensions only. All three of its instruments walk
+`pybosl2.solid` -- the reach scan, the per-option parity measure and `effective_defaults()`, which
+answers "the sdf backend has no shape constructor 'rect'" for every 2-D shape there is -- so the
+3-D façade was driven from 146 unreachable options to zero while the 2-D one was never asked. T157
+asked: **18**, 15 of them real. The reach scan now runs over `pybosl2.flat` as well, and reads the
+**union** of the two backends' options rather than `csg - sdf`, which was a narrower question that
+could not see an option both backends build and the façade does not expose.
 
 This rule's own worked example went stale **six times**: `cube(10, spin=45)` until T40 built `spin`, then `cuboid(p1=, p2=)` (T42), `rect_tube(size1=)` (T44), `cyl(teardrop=)` (T45), `cuboid(trimcorners=)` (T47) and `regular_prism(shift=)` (T48). Each carried an implicit claim -- that the option was CSG-only -- and **not one of the six was ever true**; every one was simply unwritten. What the rule governs is the refusal, not any particular gap.
 
@@ -2560,6 +2571,9 @@ statement = '''
 Parity is measured per *option*: if the CSG cuboid takes `rounding`, `chamfer`, `edges` and `except_edges`, the SDF cuboid MUST take the same ones with the same selector semantics. The **façade** spelling is identical on both backends; where a backend's own module spells a parameter differently, the difference MUST be declared in one central translation table rather than leaking into the façade. The only sanctioned backend-specific control is the resolution knob (`fn`/`fa`/`fs` vs `res`).
 '''
 enforced_by = [
+    "tests/test_a_corner_treatment_is_a_dilation.py::test_a_rounded_ngon_is_exact_on_the_field",
+    "tests/test_a_corner_treatment_is_a_dilation.py::test_a_treated_trapezoid_is_exact_on_the_field",
+    "tests/test_a_corner_treatment_is_a_dilation.py::test_the_two_backends_agree_on_the_box",
     "tests/test_option_parity.py::test_no_shape_grows_its_option_gap",
     "tests/test_option_parity.py::test_the_design_note_states_the_measured_gap",
     "tests/test_sdf_texture.py::test_the_field_is_zero_where_the_mesh_puts_a_vertex",
@@ -2854,9 +2868,19 @@ Where a group means less in one dimension than another, the members that do not 
 enforced_by = [
     "tests/test_groups.py::TestPlacementInThePlane::test_a_placement_that_really_orients_is_refused",
     "tests/test_groups.py::TestEdgeTreatmentKindsAShapeCanApply::test_a_rounding_handed_to_a_teardrop_is_refused_not_chamfered",
-    "tests/test_groups.py::TestEdgeTreatmentKindsAShapeCanApply::test_a_chamfer_handed_to_a_regular_ngon_is_refused_not_rounded",
 ]
 status = "enforced"
+note = '''
+The rule had two worked examples and now has one. `regular_ngon` was the second -- a chamfer
+handed to it was refused on the stated ground that "a polygon's corners round and do not chamfer"
+-- and T157 found that the polygon chamfers perfectly well and the *façade* had simply never
+forwarded BOSL2's `chamfer=`. The restriction described the signature, not the shape, so the
+refusal went and the shape takes both kinds. `teardrop` is the real case: its rim has no rounded
+form on either backend, so there is no size a rounding could be honoured as.
+
+What the rule governs is the refusal, not any particular shape that needs one -- the same lesson
+B-9's note records after its own example went stale six times.
+'''
 
 [[requirement]]
 id = "SPEC-G-7"
@@ -3356,6 +3380,7 @@ statement = '''
 Where the library can determine, from what it has already been given, that an operation will not produce the geometry the call describes — nothing at all, or output with part of the shape missing — it MUST raise at the moment that becomes knowable, naming the cause and the parameter that fixes it, rather than handing back the degraded result. This is E-5 one step earlier: E-5 governs a call that cannot *mean* what it says, and this governs one that cannot *deliver* it. The asymmetry is the point — a caller looking at an empty viewport, an empty STL or a part with a feature missing cannot tell that from a modelling mistake of their own, while the library frequently can, and a check it declines to make is a question the caller is left to answer by bisecting their own model. Where no check is possible the limit MUST be recorded rather than implied, because "it did not complain" is how a silent failure gets read as a passing result.
 '''
 enforced_by = [
+    "tests/test_a_corner_treatment_is_a_dilation.py::test_an_oversized_ngon_chamfer_is_refused_on_both_backends",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_shape_finer_than_the_grid_is_refused_with_the_resolution_that_fits",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_the_same_shape_meshes_once_the_resolution_can_carry_it",
     "tests/test_the_resolution_has_to_carry_the_shape.py::test_a_field_that_meshes_to_nothing_says_so",

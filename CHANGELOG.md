@@ -16,6 +16,17 @@ upgrading a model that uses one.
 
 ### Output changes
 
+- **An n-gon's chamfer is refused above the size where its own faces cross.** `regular_ngon` and
+  the `pentagon`/`hexagon`/`octagon` spellings guarded both corner treatments with one limit, which
+  is the *rounding*'s: its arcs meet exactly when the inset reaches the radius. A chamfer runs out
+  of room far sooner — its face has to stay inside its own half-step — so everything between the
+  two limits built a **self-intersecting outline** and extruded it without a word. The gap is wide:
+  on a 12-gon of radius 10 the old guard allowed 9.66 against a real limit of 0.668, a factor of
+  14; on an octagon of radius 12 it allowed 11.09 against 1.736. If you were passing a chamfer in
+  that range you were getting a crossed polygon, not the shape you asked for, and the call now
+  raises with the limit named. Smaller chamfers are unaffected and build exactly as before.
+
+
 - **The SDF backend refuses a resolution that cannot carry the shape, instead of meshing it to
   nothing.** `res` is samples per millimetre — `frep()` hands it to libfive as
   `min_feature = 1/res`, so **higher is finer** and the default `res=10` resolves features down to
@@ -223,6 +234,25 @@ upgrading a model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **Fourteen options of the 2-D shapes are reachable from `pybosl2.flat` for the first time
+  (SPEC B-9).** `ellipse(circumscribe=, uniform=)`, `rect(atype=)`, `regular_ngon(chamfer=,
+  align_tip=, align_side=)`, `star(align_tip=, align_pit=)` and `trapezoid(rounding=, chamfer=,
+  flip=, fn=, fa=, fs=)` existed on `pybosl2.shapes2d` and nowhere else, so reaching them meant
+  importing the CSG constructor and tying the calling code to that backend. B-9 has required the
+  façade to be the *union* of what the backends build since it was written, and the three things
+  that measure it all walk `pybosl2.solid` — the 3-D façade went from 146 unreachable options to
+  zero over nine tasks while the 2-D one was never asked. It is asked now, by
+  `tests/test_the_flat_facade_is_the_union.py`.
+
+- **And the SDF backend builds them exactly, including the rounding it used to refuse.** The field
+  `regular_ngon` turned `rounding=` away with "the sdf ngon has no corner rounding", suggesting you
+  grow the field instead — which does not work, and is off by 1.9mm on a triangle, because growing
+  a field is `f - r` and the convex-polygon field underestimates past a vertex. A dilation is a
+  *union*: the outline together with one stadium per edge. That is exact to 3.6e-15 against
+  BOSL2's own outline, so a rounded or chamfered `regular_ngon` and `trapezoid` now build on either
+  backend and agree. A per-corner or negative treatment is still refused on the field backend, by
+  name: neither is a single Minkowski sum.
 
 - **Text along a path joined it (SPEC PAR-1, PAR-4), and almost none of it was backend work.**
   Where each letter goes is a question about a path -- cut it at the glyph's running centre, read

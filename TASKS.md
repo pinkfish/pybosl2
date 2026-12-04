@@ -41,6 +41,7 @@ spec renumbers as items close, and all but S-46a have.
 | — | P-8 / coverage | [T12](docs/tasks-archive.md#t12--partitions-cover-it-and-find-out-why-it-was-not-covered-) ✅ | M |
 | — | test quality | [T13](docs/tasks-archive.md#t13--replace-the-existence-only-tests-) ✅ | L |
 | — | S-46a / PAR-1 | [T14](docs/tasks-archive.md#t14--give-parts-an-sdf-form-where-they-have-one-) ✅ | XL |
+| 23 | B-9 / PAR-4 | [T157](#t157--the-flat-façade-is-narrower-than-the-shapes-under-it-) ✅ | L |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8719,6 +8720,161 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T157 — The flat façade is narrower than the shapes under it ✅
+
+**Requirement:** SPEC B-9 (the façade exposes the **union** of what the backends build, and a
+caller-supplied argument the backend cannot honour is refused by name, not dropped), PAR-4 (parity
+is measured per option), E-8 (a wrong answer we can see coming is an error), G-6.
+
+B-9 has been measured since T39, and driven from **146 unreachable options to zero** across nine
+tasks. Every instrument that measured it walks `pybosl2.solid`:
+
+| instrument | what it scans |
+|---|---|
+| `test_backend_matrix.py::test_the_facade_exposes_every_shared_constructors_full_surface` | `solid._SHARED_3D` |
+| `test_option_parity.py`'s `GAPS` | `solid.__all__` |
+| `effective_defaults()` | the 3-D constructor lookup — it answers *"the sdf backend has no shape constructor 'rect'"* for every 2-D shape there is |
+
+So the question had never been asked of `pybosl2.flat`. Asking it found **18 unreachable
+options** — 15 real, 3 spellings the façade already carries under another name — against **0** for
+the same scan over the 3-D façade:
+
+| shape | unreachable | kind |
+|---|---|---|
+| `ellipse` | `circumscribe`, `uniform` | tessellation |
+| `rect` | `atype` | anchor vocabulary |
+| `regular_ngon` | `chamfer`, `align_tip`, `align_side` | shape |
+| `star` | `align_tip`, `align_pit`, `atype` | shape, anchor vocabulary |
+| `trapezoid` | `rounding`, `chamfer`, `flip`, `fn`, `fa`, `fs` | shape, tessellation |
+
+Each one was reachable only by importing `pybosl2.shapes2d`, which ties the caller's code to the
+CSG backend — the single thing B-9 exists to prevent. **Fourteen are closed.**
+
+### A dilation is a union, not a growth
+
+The SDF `regular_ngon` refused `rounding=` with *"the sdf ngon has no corner rounding; build it on
+the csg backend, or round the field with `.round()` afterwards."* Both halves are wrong, and the
+second is wrong in a way worth keeping: **the hint recommends a route that does not work.**
+
+Growing a field is `f - r`, which is the dilation only where `f` is a true Euclidean distance.
+`_polygon_sdf_xy` documents what the convex-polygon field actually is — `max` over the edges'
+half-planes, "exact perpendicular distance near every face and a sign-correct **underestimate out
+past vertices**" — and dilating an underestimate rounds the corner by too little:
+
+| outline | `offset(r)` error | where |
+|---|---|---|
+| 12-gon, r=10, rounding 0.8 | 0.0216 mm | at BOSL2's own outline |
+| hexagon, r=20, rounding 3 | 0.4019 mm | " |
+| square, r=15, rounding 2 | 0.5504 mm | " |
+| pentagon, r=12, rounding 1.5 | 0.2865 mm | " |
+| triangle, r=25, rounding 4 | **1.9120 mm** | " |
+
+The ordering is the mechanism: the sharper the corner, the larger the underestimate.
+
+What does work is a **union**. Every point within `r` of a convex `P` has its nearest point of `P`
+on an *edge*, so `P ⊕ ball(r)` is `P` together with one stadium per edge — and a stadium is
+`segment_distance - r`, which is exact in a min/max tree. `_dilated_polygon_sdf` is that, and
+against BOSL2's own outline:
+
+| outline | worst \|field\| at the outline |
+|---|---|
+| hexagon / pentagon / triangle / square / 12-gon | 3.6e-15 / 2.4e-15 / 7.1e-15 / 3.6e-15 / 2.7e-15 |
+| trapezoid: upright / sheared / rectangular / tapered | 3.1e-15 / 2.4e-15 / 2.0e-15 / 8.9e-15 |
+
+That makes **ten stated reasons in this campaign not to survive being checked**, and the second of
+them ours. The identity behind it is worth stating once: a regular n-gon's rounding insets the
+vertex by `r/sin((180-360/n)/2)`, and since `sin(90 - 180/n) = cos(180/n)`, inset-then-dilate lands
+back on the original apothem exactly.
+
+### Two chamfer conventions, which are not interchangeable
+
+BOSL2 cuts a chamfered corner two different ways, and this matters because they look alike:
+
+* **`trapezoid` and `rect`** cut at the corner circle's **tangent chord** — the same circle a
+  rounding would arc around, sampled at two points.
+* **`regular_ngon`** cuts **perpendicular to the vertex axis**, at `chamfer·cot(180/n)` either
+  side of the inset vertex.
+
+Using the trapezoid's construction on an n-gon is wrong by 0.40mm on a hexagon and 2.0mm on a
+triangle, so each builds its own and a test holds the two apart.
+
+### The defect the measurement found rather than needed
+
+BOSL2 guards an n-gon's corner treatment with `inset >= radius`. That is the **rounding's** limit
+exactly — its arcs meet there, and the field agrees with the outline to 1e-14 right up to it. It is
+not the chamfer's: a chamfer face has to stay inside its own half-step or neighbouring faces cross,
+which gives `chamfer <= radius / (cot²(180/n) + sec(180/n))`.
+
+| polygon | old guard allowed | real limit | factor |
+|---|---|---|---|
+| 12-gon, r=10 | 9.659 | **0.668** | 14.4 |
+| octagon, r=12 | 11.09 | 1.736 | 6.4 |
+| hexagon, r=20 | 17.32 | 4.814 | 3.6 |
+| triangle, r=25 | 12.50 | 10.71 | 1.2 |
+
+Everything in between built a **self-intersecting outline** and extruded it in silence. One of them
+was a fixture in this suite: `test_shapes2d_object.py` asserted that `octagon(radius=12,
+chamfer=2)` cut the corner, and it did — through the opposite side. Both backends refuse it now
+with the limit named (E-8), and the fixture keeps the case with a chamfer the shape can take.
+
+### What closed, and how
+
+| option | SDF route | measured |
+|---|---|---|
+| `regular_ngon(rounding=)` | inward offset dilated back out | 3.6e-15 |
+| `regular_ngon(chamfer=)` | the 2n-gon cut perpendicular to each vertex axis | 4.0e-15 |
+| `trapezoid(rounding=)` | same dilation, on an outline whose corners all differ | 3.1e-15 |
+| `trapezoid(chamfer=)` | the corner circles' tangent chords | 1.6e-15 |
+| `regular_ngon(align_tip=, align_side=)` | a turn about the origin | 1.8e-15 |
+| `star(align_tip=, align_pit=)` | the same turn; a pit is half a step from a tip | 1.8e-15 |
+| `trapezoid(flip=)` | accepted, inert — it only turns a *negative* treatment, and those are refused | — |
+| `ellipse(circumscribe=, uniform=)`, `trapezoid(fn=, fa=, fs=)` | tessellation, accepted and ignored under B-9's carve-out | — |
+| `rect(atype=)` | `BOX` is what the field already does, to the last digit; `PERIM` refused by name | — |
+
+A per-corner list or a negative treatment is refused by name on the field backend: a per-corner
+rounding is not one Minkowski sum, and a negative one is a concave fillet *outside* the corner —
+a subtraction rather than a dilation. A list of zeros asks for nothing and is not refused, which is
+B-9's carve-out and the hole T40 found in it.
+
+Two bounds defects came with the construction. The dilation's box is the **offset** outline's grown
+by the radius, not the untreated outline's — reporting the latter made a rounded hexagon of radius
+20 claim 20.0 where it reaches 19.54, out by the rounding's own sagitta and in the direction that
+makes a bound useless (S-2b). And the fit guard was wrong twice: `_is_convex` on the offset outline
+passes a diamond offset past its own incircle, since an inverted diamond is still convex. It is a
+half-plane test now, and it bites exactly at the incircle.
+
+### Left open, deliberately
+
+* **`star(atype=)` is not a missing option but a missing agreement.** The CSG star anchors to a box
+  of ±radius in both axes; the field anchors to the star's real bounding box. On `tips=5,
+  radius=20, inner_radius=8, anchor=LEFT` those differ by **1.91mm**, and the field matches *none*
+  of the three atypes CSG offers (hull, box, intersect). Exposing the choice would promise a
+  decision between anchor rules while the default rule itself disagrees across the backends, so
+  the anchoring has to be reconciled first — a PAR-5 defect this task found by asking B-9's
+  question. It is the one row in `RECORDED`, with that measurement as its reason.
+* **The other two instruments stay 3-D-only.** Widening them needs a model of the façade's
+  *routing* that the reach measure does not: `square` is built by `rect2d` on the field backend,
+  and the 2-D primitives leave `anchor`/`spin` to the façade's own `_placed_2d` wrapper. Widened
+  naively, the per-option parity measure reports 33 gaps of which 20 are false — 17 `anchor`/`spin`
+  pairs and 3 on `square`. The real residue is `circle(corner=, points=)` and the two `atype`s.
+* **`effective_defaults()` cannot see a 2-D shape at all**, so B-9's carve-out — tessellation
+  options may be ignored "provided `effective_defaults()` says so" — is met by the docstrings here
+  rather than by that function. `ellipse(realign=)` has been accepted and ignored without it since
+  it was written; `circumscribe` and `uniform` join it.
+
+### Found and not fixed
+
+* **The 3-D reach scan was reading `csg - sdf`, not the union.** It is the union now, which is what
+  B-9 says, and the change found nothing in three dimensions — the figure reads zero either way.
+  But the narrower question could not see an option *both* backends build that the façade does not
+  expose, and that is the half that was failing in two dimensions (`star`'s `outer_radius`).
+* **`regular_ngon`'s `treatment=` group refused a chamfer** on the stated ground that "a polygon's
+  corners round and do not chamfer" (G-6's second worked example). That described the façade's
+  signature, not the polygon. The rule keeps one example now — `teardrop`, whose rim genuinely has
+  no rounded form on either backend — and G-6 carries a note saying why the other went.
+* **`fa` is still accepted and unused on the trapezoid's rounding**, as everywhere else the curve
+  sampler counts fragments by length.
 
 ## T156 — A bevel tooth is not a loft, and the price of pretending it is ✅
 
