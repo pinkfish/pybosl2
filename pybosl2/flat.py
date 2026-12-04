@@ -17,11 +17,14 @@ from typing import TYPE_CHECKING, Any, Protocol, Self, cast, runtime_checkable
 
 from pybosl2._backend import Shape, current_backend
 from pybosl2._edges_lang import resolve_anchor
+from pybosl2._helpers import circle_fit_2d
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_res as _resolve_res
 from pybosl2.enums import HAlign, RectAnchorType, VAlign
-from pybosl2.exceptions import UnsupportedByBackendError
+from pybosl2.exceptions import Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.groups import EdgeTreatment, Placement, resolve_edge_treatment, resolve_placement_2d
+from pybosl2.path2d import Path2D
+from pybosl2.paths import require_path
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -29,7 +32,6 @@ if TYPE_CHECKING:
     from pybosl2._backend import Solid
     from pybosl2._edges_lang import Anchor
     from pybosl2.bounds import Bounds2D
-    from pybosl2.path2d import Path2D
 
 
 __all__ = [
@@ -217,6 +219,19 @@ def circle(
     if current_backend() == "sdf":
         from pybosl2.sdf.shapes2d import circle2d
 
+        fit = circle_fit_2d(
+            points=None if points is None else cast("Path2D", require_path(points, "points", "circle", Path2D)).to_list,
+            corner=None if corner is None else cast("Path2D", require_path(corner, "corner", "circle", Path2D)).to_list,
+            radius=radius,
+            diameter=diameter,
+        )
+        if fit is not None:
+            # The fit decides the centre, so there is no anchor or spin left to apply -- the same
+            # rule the CSG constructor states. Nothing had to be invented for the field: both
+            # forms were closed-form arithmetic already written in `pybosl2._helpers`, and this
+            # path simply never called it (T158).
+            centre, fitted = fit
+            return cast("Flat", circle2d(radius=fitted, res=_resolve_res(res) or 10).translate(centre))
         return cast(
             "Flat",
             _placed_2d(
@@ -295,6 +310,11 @@ def square(
     """
     rounding, chamfer = resolve_edge_treatment(treatment, rounding, chamfer, "square")
     anchor, spin = resolve_placement_2d(placement, anchor=anchor, spin=spin, function="square")
+    # `center` is `anchor` spelled as a boolean -- the CSG constructor's own rule, applied here so
+    # both paths read it the same way. It was read on neither path before T158: the field path
+    # never looked at it and `center=False` left the square centred, where the CSG one moved it.
+    if center is not None:
+        anchor = CENTER if center else cast("Any", [-1, -1, 0])
     if current_backend() == "sdf":
         from pybosl2.sdf.shapes2d import square2d
 
@@ -304,7 +324,16 @@ def square(
             resolved_anchor = list(anchor)
         return cast(
             "Flat",
-            _placed_2d(square2d(size=size, anchor=resolved_anchor, res=_resolve_res(res) or 10), spin),
+            _placed_2d(
+                square2d(
+                    size=size,
+                    anchor=resolved_anchor,
+                    rounding=rounding,
+                    chamfer=chamfer,
+                    res=_resolve_res(res) or 10,
+                ),
+                spin,
+            ),
         )
 
     from pybosl2.shapes2d.square import square as csg_square
@@ -313,7 +342,7 @@ def square(
         "Flat",
         csg_square(
             size=size,
-            center=center,
+            center=None,  # already folded into `anchor` above, on both paths
             rounding=rounding,
             chamfer=chamfer,
             anchor=anchor,
@@ -355,6 +384,27 @@ def _placed_2d(shape: Any, spin: float | None, anchor: "Anchor | Sequence[float]
     if spin:
         shape = shape.rotate(spin)
     return shape
+
+
+def _check_rect_atype(atype: "RectAnchorType | str") -> None:
+    """Reject a value `rect`'s anchor type has no meaning for, on either backend (SPEC B-9).
+
+    The CSG constructor has checked this all along; the field path never looked, so
+    ``rect(atype="hull")`` -- `ellipse`'s vocabulary, not `rect`'s -- and even
+    ``rect(atype="nonsense")`` built a box-anchored rectangle and said nothing, while the same
+    call named the two legal values on the other backend (T158). An unknown option *value* is the
+    same defect as an unknown option: accepted, ignored, and no way to tell.
+
+    Args:
+        atype: The value as given.
+
+    Raises:
+        ValueError: If it is not one of `RectAnchorType`'s.
+
+    """
+    legal = tuple(member.value for member in RectAnchorType)
+    if str(atype) not in legal:
+        raise Bosl2ValueError(f"rect(): atype must be one of {', '.join(repr(a) for a in legal)}, got {atype!r}.")
 
 
 def _refuse_perim_anchor(
@@ -451,6 +501,7 @@ def rect(
     """
     rounding, chamfer = resolve_edge_treatment(treatment, rounding, chamfer, "rect")
     anchor, spin = resolve_placement_2d(placement, anchor=anchor, spin=spin, function="rect")
+    _check_rect_atype(atype)
     if current_backend() == "sdf":
         from pybosl2.sdf.shapes2d import rect2d
 

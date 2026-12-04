@@ -29,11 +29,13 @@ from pybosl2._helpers import (
     arc_points as _arc_points,
 )
 from pybosl2._helpers import (
-    circle_from_3pts as _circle_from_3pts,
+    circle_fit_2d as _circle_fit_2d,
 )
-from pybosl2._helpers import circle_from_corner as _circle_from_corner
 from pybosl2._helpers import (
     circle_pts as _circle_pts,
+)
+from pybosl2._helpers import (
+    ellipse_uniform_points as _ellipse_uniform_points,
 )
 from pybosl2._helpers import (
     frag_count as _frag_count,
@@ -47,7 +49,7 @@ from pybosl2._helpers import (
 from pybosl2._native import native
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_facets as _resolve_facets
-from pybosl2.exceptions import Bosl2ValueError
+from pybosl2.exceptions import Bosl2NotImplementedError, Bosl2ValueError
 
 # `arc` moved to `pybosl2.path2d` in T50 -- it is path geometry, not a shape -- and is re-exported
 # here so BOSL2's own spelling still resolves from where a reader of `shapes2d` expects it (B2-3).
@@ -124,12 +126,16 @@ def circle(
     fn, fa, fs = _resolve_facets(fn, fa, fs)
     if points is not None:
         points = cast("Path2D", require_path(points, "points", "circle", Path2D))
-        center, rad = _circle_from_3pts(points)
-        return _finish(_ocircle(r=rad, fn=fn, fa=fa, fs=fs), center, 0, size=[2 * rad, 2 * rad])
     if corner is not None:
         corner = cast("Path2D", require_path(corner, "corner", "circle", Path2D))
-        rad = _pick_radius(radius=radius, diameter=diameter, dflt=1)
-        center = _circle_from_corner(corner.to_list, rad)
+    fit = _circle_fit_2d(
+        points=None if points is None else points.to_list,
+        corner=None if corner is None else corner.to_list,
+        radius=radius,
+        diameter=diameter,
+    )
+    if fit is not None:
+        center, rad = fit
         return _finish(_ocircle(r=rad, fn=fn, fa=fa, fs=fs), center, 0, size=[2 * rad, 2 * rad])
     rad = _pick_radius(radius=radius, diameter=diameter, dflt=1)
     shape = _ocircle(r=rad, fn=fn, fa=fa, fs=fs)
@@ -153,15 +159,18 @@ def ellipse(
 ) -> Bosl2Shape2D:
     """Return an ellipse (approximated as a polygon), built directly with polygon().
 
-    Note: `uniform` (equal-length approximating segments) is not implemented; segments are
-    evenly spaced by angle instead.
+    ``uniform`` gives the polygon edges of equal length instead of equal angular step, by
+    BOSL2's own iterative refinement (:func:`pybosl2._helpers.ellipse_uniform_points`). It was
+    declared and ignored here until T158. Combining it with ``circumscribe`` is refused by
+    name: that pair needs a root-find and has no solution for some side counts.
 
     Args:
         radius:   radius of the circle, or pair of semi-axes of the ellipse
         diameter: diameter of the circle, or pair giving the full X/Y axis lengths
         realign:  shift the first polygon point off the X+ axis (default False)
         circumscribe: circumscribe rather than inscribe the ideal ellipse (default False)
-        uniform:  use equal-length approximating segments (not implemented; evenly spaced by angle)
+        uniform:  use equal-length approximating segments rather than equal angular steps
+            (default False). Not combinable with *circumscribe*.
         anchor:   anchor point (default CENTER)
         spin:     Z-axis rotation in degrees after anchor (default 0)
         fn: arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back
@@ -186,15 +195,30 @@ def ellipse(
     else:
         rad = [1.0, 1.0]
     n = _frag_count(max(rad), fn, fa, fs)
+    if uniform and circumscribe:
+        # BOSL2 solves this one with a root-find over a marching construction
+        # (`_ellipse_circum_uniform` and its two helpers), and the solution does not always
+        # exist -- it asserts for a non-circular ellipse with realign=true and a multiple of
+        # four sides. Refused by name rather than approximated: an inscribed uniform polygon
+        # handed back for a circumscribed one is inside the ellipse everywhere, which is the
+        # opposite of what `circumscribe` asks for (T158, SPEC B-9).
+        raise Bosl2NotImplementedError(
+            "ellipse(uniform=True, circumscribe=True): the equal-sided *circumscribed* polygon "
+            "needs a root-find and does not exist for every side count. Use one of the two on "
+            "its own."
+        )
     scale = 1.0 / math.cos(math.pi / n) if circumscribe else 1.0
-    start = (360.0 / n) / 2 if realign else 0.0
-    path = [
-        [
-            rad[0] * scale * math.cos(math.radians(start + 360.0 * i / n)),
-            rad[1] * scale * math.sin(math.radians(start + 360.0 * i / n)),
+    if uniform:
+        path = _ellipse_uniform_points(rad[0], rad[1], n, realign)
+    else:
+        start = (360.0 / n) / 2 if realign else 0.0
+        path = [
+            [
+                rad[0] * scale * math.cos(math.radians(start + 360.0 * i / n)),
+                rad[1] * scale * math.sin(math.radians(start + 360.0 * i / n)),
+            ]
+            for i in range(n)
         ]
-        for i in range(n)
-    ]
     shape = _opolygon(path)
     offset = _anchor_offset_hull(path, anchor)
     return _finish(shape, offset, spin)

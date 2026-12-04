@@ -437,3 +437,182 @@ def test_the_design_note_states_the_measured_gap() -> None:
     assert f"{total} options one backend takes and the other does not" in note, (
         f"the design note does not state the measured figure, which is {total} options across {len(GAPS)} shapes"
     )
+
+
+# --------------------------------------------------------------------------------------------
+# The same measure, in the plane (T158).
+#
+# Everything above reads `pybosl2.solid`, and did from T39 to T157 -- `_facade_shapes()` walks
+# `solid.__all__` and `_options()` asks `backend.constructor()`, which looks only in
+# `pybosl2.shapes3d`. The nine shapes of `pybosl2.flat` were never compared, by this instrument or
+# by either of the other two, which is how `flat.square(rounding=)` came to be honoured on one
+# backend and silently dropped on the other (T158). `backend.constructor_2d()` is the lookup that
+# was missing; the categories below are what the comparison needs to be honest rather than noisy.
+#
+# First measurement, before any of T158's fixes: **26 forward, 2 reverse**. Of the 26, fifteen were
+# `anchor`/`spin`, which in two dimensions the façade applies itself, and two were spellings. The
+# real residue was nine, and six of them were silent drops.
+# --------------------------------------------------------------------------------------------
+
+#: Applied by the façade, not by either 2-D primitive: `pybosl2.flat._placed_2d` anchors and spins
+#: the field shape with `reanchor`/`rotate` (SPEC C-10), and only `rect2d`/`square2d` take an
+#: `anchor` of their own. This is the opposite choice from the 3-D one, where T40 put `spin` and
+#: `orient` on all 38 SDF constructors -- a difference worth knowing about, and the reason it is
+#: *recorded* rather than waived is that `tests/test_a_declared_option_does_something.py` proves
+#: the façade honours both on both backends for all nine shapes. An exemption nothing checks is
+#: how the 3-D blind spot lasted nine tasks.
+FACADE_PLACED = frozenset({"anchor", "spin"})
+
+#: Options the façade reduces to something the backend already builds, per shape, so the backend
+#: never needs the parameter. `circle(points=)`/`circle(corner=)` are solved to a centre and a
+#: radius by `pybosl2._helpers.circle_fit_2d` and handed over as a translated `circle2d`;
+#: `square(center=)` is an anchor spelled as a boolean, which is what T40 found it to be in 3-D.
+#: Each entry is honoured end to end -- the behavioural scan builds all four and checks them
+#: against the CSG outline -- which is what separates this list from honest debt.
+FACADE_BUILT: dict[str, frozenset[str]] = {
+    "circle": frozenset({"points", "corner"}),
+    "square": frozenset({"center"}),
+}
+
+#: Where the approximating polygon's vertices go, which B-9 carves out for a backend with no
+#: facets. `uniform` joins the 3-D list because it is `realign`'s and `circumscribe`'s kind of
+#: control: it asks for equal-length edges, and a field has no edges. Implemented on the CSG side
+#: by T158 (`pybosl2._helpers.ellipse_uniform_points`), having been declared and ignored there.
+TESSELLATION_2D = TESSELLATION | {"uniform"}
+
+#: How many options the SDF 2-D constructors lack, per shape. Both are `atype`, and both are
+#: honest: `rect(atype=PERIM)` is refused by name on the field, which has no outline to measure
+#: the tangent against (T157), and `star(atype=)` is held behind an anchoring disagreement the
+#: two backends have not settled -- the CSG star anchors to a +/-radius box and the field to the
+#: star's real bounding box, 1.91mm apart on `tips=5, radius=20, inner_radius=8, anchor=LEFT`
+#: (T157, SPEC PAR-5). Only shrinks.
+OPTION_GAPS_2D: dict[str, int] = {"rect": 1, "star": 1}
+
+
+def _facade_shapes_2d() -> list[str]:
+    """Every 2-D shape the flat façade offers."""
+    import pybosl2.flat as facade
+
+    return sorted(n for n in facade.__all__ if n[0].islower() and callable(getattr(facade, n, None)))
+
+
+def _options_2d(backend: object, shape: str) -> set[str] | None:
+    """Return the options a backend's 2-D constructor for *shape* declares, or None if it has none."""
+    try:
+        constructor = backend.constructor_2d(shape)  # type: ignore[attr-defined]
+    except Exception:
+        return None
+    declared = set(inspect.signature(constructor).parameters) - TESSELLATION_2D - {"self"}
+    return declared - FACADE_PLACED - FACADE_BUILT.get(shape, frozenset())
+
+
+def _translations_2d() -> dict[str, str]:
+    """The CSG-to-SDF name map that applies in the plane: the 3-D table plus the two 2-D ones."""
+    return {**SdfBackend._OWN_NAMES, **SdfBackend._OWN_NAMES_2D}
+
+
+def _gaps_2d() -> dict[str, list[str]]:
+    """Return, per 2-D shape, the options CSG takes that SDF has no spelling for."""
+    csg, sdf = CsgBackend(), SdfBackend()
+    own = _translations_2d()
+    out: dict[str, list[str]] = {}
+    for shape in _facade_shapes_2d():
+        c, s = _options_2d(csg, shape), _options_2d(sdf, shape)
+        if c is None or s is None:
+            continue
+        missing = sorted(name for name in c - s if own.get(name, name) not in s)
+        if missing:
+            out[shape] = missing
+    return out
+
+
+def _reverse_gaps_2d() -> dict[str, list[str]]:
+    """Return, per 2-D shape, the options SDF takes that CSG has no spelling for.
+
+    Asked without inverting the translation table, because in the plane it does not invert:
+    `sides` and `tips` both mean `num_sides`. Per shape only one of them is in play, so the
+    question "does some CSG name this backend takes map to it" is both answerable and exact,
+    where a global inverse would have to pick one spelling and call the other a gap.
+    """
+    csg, sdf = CsgBackend(), SdfBackend()
+    own = _translations_2d()
+    out: dict[str, list[str]] = {}
+    for shape in _facade_shapes_2d():
+        c, s = _options_2d(csg, shape), _options_2d(sdf, shape)
+        if c is None or s is None:
+            continue
+        missing = sorted(name for name in s - c if not any(own.get(x, x) == name for x in c))
+        if missing:
+            out[shape] = missing
+    return out
+
+
+GAPS_2D = _gaps_2d()
+REVERSE_GAPS_2D = _reverse_gaps_2d()
+
+
+def test_both_backends_were_actually_compared_in_the_plane() -> None:
+    """A floor, for the same reason the 3-D scan has one: an empty comparison proves nothing."""
+    csg, sdf = CsgBackend(), SdfBackend()
+    shared = [s for s in _facade_shapes_2d() if _options_2d(csg, s) and _options_2d(sdf, s)]
+    assert len(shared) == 9, f"{len(shared)} of the flat façade's shapes are built by both backends, not 9"
+    # And the two tables the comparison leans on have to be non-trivial, or the scan is measuring
+    # its own exemptions rather than the backends.
+    assert SdfBackend._OWN_NAMES_2D, "the 2-D translation table is empty"
+    assert set(FACADE_BUILT) <= set(_facade_shapes_2d())
+
+
+@pytest.mark.parametrize("shape", sorted(set(GAPS_2D) | set(OPTION_GAPS_2D)) or ["(none)"])
+def test_no_flat_shape_grows_its_option_gap(shape: str) -> None:
+    """SPEC PAR-4 in the plane: the two backends' 2-D option sets converge, never diverge."""
+    actual, budget = len(GAPS_2D.get(shape, [])), OPTION_GAPS_2D.get(shape, 0)
+    if actual > budget:
+        pytest.fail(
+            f"{shape}: the SDF 2-D constructor lacks {actual} of the CSG options, budget {budget}. "
+            f"New: {sorted(GAPS_2D[shape])[:5]}. Implement it on both backends, add the spelling "
+            f"to SdfBackend._OWN_NAMES_2D if it is the same option by another name, or -- if the "
+            f"façade reduces it to something the backend already has -- record it in FACADE_BUILT "
+            f"*and* give it a case in test_a_declared_option_does_something.py (SPEC PAR-4)."
+        )
+    if actual < budget:
+        pytest.fail(f"{shape} is down to {actual} from {budget}; lower its entry in OPTION_GAPS_2D.")
+
+
+def test_neither_backend_is_ahead_of_the_other_in_the_plane() -> None:
+    """Parity is mutual here too: an option one 2-D backend takes, the other takes or translates."""
+    assert not REVERSE_GAPS_2D, (
+        "the sdf backend's 2-D constructors declare options the csg ones have no spelling for: "
+        + "; ".join(f"{shape}({', '.join(options)})" for shape, options in sorted(REVERSE_GAPS_2D.items()))
+        + ". Build them on csg too, or add the spelling to SdfBackend._OWN_NAMES_2D (SPEC PAR-4)."
+    )
+
+
+def test_the_2d_budget_names_no_shape_that_is_gone() -> None:
+    """A row for a shape the façade no longer offers makes the debt look larger than it is."""
+    shapes = set(_facade_shapes_2d())
+    gone = set(OPTION_GAPS_2D) - shapes
+    assert not gone, f"OPTION_GAPS_2D names shapes the flat façade no longer offers: {sorted(gone)}"
+
+
+def test_effective_defaults_answers_in_both_dimensions() -> None:
+    """SPEC B-3's report is readable for a 2-D shape, which it was not before T158.
+
+    `effective_defaults` read `solid`'s globals and the 3-D constructor lookup, so every 2-D name
+    came back as `the sdf backend has no shape constructor 'rect'` -- the one tool that says what
+    an omitted argument resolves to could not be pointed at the flat façade at all.
+    """
+    from pybosl2.solid import effective_defaults
+
+    assert effective_defaults("cuboid")["size"] == (1, 1, 1)
+    for shape in _facade_shapes_2d():
+        reported = effective_defaults(shape)
+        assert reported, f"{shape} reports no defaults at all"
+        assert "res" not in reported, "the ambient knobs are not defaults a bare call resolves to"
+    assert effective_defaults("rect")["rounding"] == 0
+    assert effective_defaults("star")["tips"] == 5
+    # No name is used in both dimensions, which is what makes one function able to answer for
+    # either without being told which.
+    import pybosl2.flat as flat
+    import pybosl2.solid as solid
+
+    assert not set(flat.__all__) & set(solid.__all__)

@@ -42,6 +42,7 @@ spec renumbers as items close, and all but S-46a have.
 | — | test quality | [T13](docs/tasks-archive.md#t13--replace-the-existence-only-tests-) ✅ | L |
 | — | S-46a / PAR-1 | [T14](docs/tasks-archive.md#t14--give-parts-an-sdf-form-where-they-have-one-) ✅ | XL |
 | 23 | B-9 / PAR-4 | [T157](#t157--the-flat-façade-is-narrower-than-the-shapes-under-it-) ✅ | L |
+| 23 | B-9 / PAR-4 / B-3 | [T158](#t158--a-declared-option-that-quietly-does-nothing-) ✅ | L |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8720,6 +8721,162 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T158 — A declared option that quietly does nothing ✅
+
+**Requirement:** SPEC B-9 (a caller-supplied argument the backend cannot honour is refused by
+name, **not dropped**), PAR-4 (parity is measured per option, in both dimensions), B-3
+(`effective_defaults()` reports what an omitted argument resolves to).
+
+T157 widened the first of B-9's three instruments to the plane and left the other two open,
+needing "a model of the façade's routing". The model turned out to be one line — the 2-D field
+constructors carry a `2d` suffix — and widening the other two was the small half of this task.
+The large half is what the widening exposed: **every instrument for B-9 reads a signature, and
+the one defect B-9 names outright is invisible to a signature.**
+
+| instrument | what it reads | builds the shape? |
+|---|---|---|
+| `test_backend_matrix.py::test_the_facade_exposes_every_shared_constructors_full_surface` | `solid._SHARED_3D` signatures | no |
+| `test_option_parity.py`'s `GAPS` | both backends' signatures | no |
+| `test_the_flat_facade_is_the_union.py` (T157) | the 2-D signatures | no |
+| `test_backend_matrix.py::test_the_facade_forwards_what_it_declares` | the façade's **source**, by AST | no |
+
+So an option the façade declares, documents, accepts and then drops passes all four.
+
+### Six of them were doing exactly that
+
+| call | CSG backend | SDF backend, before T158 |
+|---|---|---|
+| `square(size=20, rounding=4)` | corner cut back to (10, −6) | **field identical to the untreated square at every sampled point** |
+| `square(size=20, chamfer=4)` | corner cut back to (10, −6) | **field identical to the untreated square** |
+| `square(size=20, center=False)` | translated to span 0..20 | **still centred on the origin** |
+| `circle(points=Path2D(3 pts))` | circumcircle, centre (10, 3.4286) | **unit circle at the origin** |
+| `circle(corner=..., radius=6)` | tangent circle, centre (6, 6) | **unit circle at the origin** |
+| `rect(atype="nonsense")` | `atype must be one of 'box', 'perim'` | **accepted, anchored to the box** |
+
+`square(size=20, rounding=2)` is the façade's own rendered docstring example.
+
+**Not one of the six needed a field invented.** `circle(points=)` and `circle(corner=)` are
+closed-form arithmetic that was already written and called only by the CSG constructor
+(`circle_from_3pts`, `circle_from_corner`, now behind one shared decision, `circle_fit_2d`);
+`square2d` already delegated to `rect2d` and merely declined to pass `rounding` and `chamfer` on;
+`center` is an anchor spelled as a boolean, which is what T40 found it to be in three dimensions.
+This is T40's shape exactly — not hard geometry, unexamined plumbing.
+
+### The instrument: build it, with a *list* of probe values
+
+For every option of every `pybosl2.flat` constructor, on both backends: build with the option left
+out, build again with each of a list of values, and classify as **honoured**, **refused** or
+**dropped**. Only the third is a defect. 150 tests.
+
+The list is the part that makes it work. One value per option is a coin toss, and these four read
+as drops on the first pass and are not:
+
+| probe | why it looked like a drop |
+|---|---|
+| `square(center=True)` | already the default |
+| `rect(atype=PERIM)` | the two coincide at a centre anchor and on an untreated rectangle |
+| `regular_ngon(align_side=[0,1])` | one step is a symmetry of a hexagon |
+| `trapezoid(flip=True)` | only decides which way a **negative** treatment points |
+
+Four more needed a different base, not a different value — `ellipse(diameter=)` cannot show
+against a base that gives `radius`, nor `regular_ngon(side=)`, nor `star(step=)` against one that
+gives `inner_radius` — so the scan carries per-option base overrides, and a base one backend
+refuses (a negative trapezoid rounding, on the field) reports "refused" rather than "dropped".
+
+**The evidence is not the same strength on the two backends, and the file says so.** On the field
+backend the fingerprint is the field sampled on a grid: realized geometry. On the CSG backend it
+is the OpenSCAD source, and for the three constructors that emit a native primitive call —
+`square`, `circle`, `text` — that source *records the argument* whether or not the engine acts on
+it. Measured: `text(language="fr")` changes the dump and leaves the glyphs alone. A CSG verdict of
+"honoured" here therefore means "reached the backend call", which is the claim the AST scan
+already makes; the geometric claim is the field one. Both are asserted, because a drop before the
+backend call is still a drop.
+
+### What the fixes agree with
+
+T47's instrument, in the plane: is the field zero at every vertex of the outline the *other*
+backend builds. A bounding box cannot tell a rounded corner from a chamfered one of the same
+depth.
+
+| fix | agreement | negative control |
+|---|---|---|
+| `square(rounding=4)` | **< 1e-12** against `_rect_path`'s 64-segment outline | the untreated square is **> 1mm** from it |
+| `square(chamfer=4)` | **< 1e-12** against the chamfered outline | — |
+| `circle(points=)` | **0.0** at all three given points | — |
+| `circle(corner=)` | **8.9e-16** at both tangent points, −6 at the centre | — |
+| `ellipse(uniform=True)` | edge lengths equal to **< 1e-9**, n = 5, 6, 8, 12, both alignments | the equal-angle polygon's differ by **> 1mm** |
+
+### The seventh: a 2-D corner anchor that three of nine constructors refused
+
+`anchor=[-1, -1]` is the obvious way to write the front-left corner of a 2-D shape.
+
+| | `[-1, -1]` | `[-1, -1, 0]` |
+|---|---|---|
+| CSG `circle`, `rect`, `square` | **`No Anchor member matches vector [-1, -1]`** | ok |
+| CSG `ellipse`, `polygon`, `regular_ngon`, `star`, `text`, `trapezoid` | ok | ok |
+| SDF, all nine | ok | ok |
+
+`resolve_anchor` searched the `Anchor` members for an exact match and every member's value is a
+triple, so the two-component form matched nothing. The fix is padding, and the test is that the
+two spellings build the same shape for all nine constructors on both backends.
+
+### `ellipse(uniform=)` was ignored on the backend that has facets too
+
+The CSG constructor's own docstring said *"`uniform` (equal-length approximating segments) is not
+implemented"*. B-9's carve-out excuses a backend with no facets for ignoring where a polygon's
+vertices go; it does not excuse the polygon. BOSL2's `_ellipse_refine` is an iterative refinement
+— take the equal-angle points, divide each angular step by its edge's share of the mean,
+renormalise to a full turn, repeat — and it is ported as such, with `_ellipse_refine_realign` for
+the other alignment, because there is no closed form. Converges to 1e-12 in both families.
+
+`uniform=True, circumscribe=True` is **refused by name**: BOSL2 reaches that one with a root-find
+over a marching construction, and asserts itself for a non-circular ellipse with `realign=true`
+and a multiple of four sides, so the solution does not always exist. Handing back the inscribed
+polygon instead would be inside the ellipse everywhere, which is the opposite of what
+`circumscribe` asks for. Registered in `KNOWN_GAPS`.
+
+### The two instruments T157 left 3-D-only
+
+`SolidBackend.constructor_2d` is the lookup that was missing: `pybosl2.shapes2d.<name>` against
+`pybosl2.sdf.shapes2d.<name>2d`. With it:
+
+* **`effective_defaults()`** answers for all nine 2-D shapes. It previously said *"the sdf backend
+  has no shape constructor 'rect'"* for every one of them — the one tool that reports what an
+  omitted argument resolves to could not be pointed at a third of the library. No name is used in
+  both dimensions, so trying 3-D then 2-D is exact, and the refusal for a name in neither now
+  says so.
+* **The per-option parity measure**, in the plane: **26 forward, 2 reverse** on first reading.
+
+| category | count | why it is not debt |
+|---|---|---|
+| `anchor`, `spin` | 15 | applied by the façade's `_placed_2d`, not by each primitive (SPEC C-10) — the opposite of T40's choice in 3-D, and **recorded against the behavioural scan** rather than waived |
+| `path`→`paths`, `tips`→`num_sides` | 2 | spellings, now in `SdfBackend._OWN_NAMES_2D` |
+| `uniform`, `realign`, `circumscribe` | 3 | tessellation (B-9's carve-out) |
+| `circle(points=, corner=)`, `square(center=)` | 4 | the façade reduces each to something the backend already builds, and the behavioural scan proves it end to end |
+| `rect(atype=)`, `star(atype=)` | 2 | honest debt, both recorded |
+
+`_OWN_NAMES_2D` is kept apart from the 3-D table rather than merged into it because `sides` and
+`tips` both mean `num_sides` — `regular_ngon`'s and `star`'s spellings of one parameter — so the
+union would not invert, and the 3-D table's inverse is relied on. The 2-D reverse scan therefore
+asks "does some CSG name this shape takes map to it" instead of inverting, which is exact.
+
+### Left open, deliberately
+
+* **`star(atype=)`** — T157's PAR-5 finding, unchanged: the CSG star anchors to a box of ±radius
+  and the field to the star's real bounding box, 1.91mm apart at `anchor=LEFT` on
+  `tips=5, radius=20, inner_radius=8`, and the field matches none of CSG's three atypes. The
+  anchoring has to be reconciled before the choice can be exposed.
+* **`ellipse(uniform=True, circumscribe=True)`** — refused by name, with the reason and BOSL2's
+  own non-existence assertion recorded in `KNOWN_GAPS`.
+* **`text(language=, script=)`** — both backends hand these to the host's font engine, which is
+  where the glyphs come from in either case (B-10). Measured on this machine: the shaper leaves
+  `Ab` alone for `fr` and `he` alike, so there is nothing for the two to differ about. Recorded in
+  `ACCEPTED_AND_IGNORED` with that measurement rather than claimed as parity.
+
+### Found and not fixed
+
+Nothing. Every drop the scan found is closed or recorded with its measurement.
 
 ## T157 — The flat façade is narrower than the shapes under it ✅
 

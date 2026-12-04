@@ -1305,6 +1305,21 @@ class SolidBackend(Protocol):
         """
         ...
 
+    def constructor_2d(self, shape: str, /) -> "Callable[..., Any]":
+        """Return the callable this backend would use to build the **2-D** *shape*.
+
+        The 3-D twin above was the only lookup there was until T158, so every instrument built on
+        it -- the per-option parity scan, :func:`pybosl2.solid.effective_defaults` -- stopped at
+        `pybosl2.solid` and said nothing at all about the nine shapes in `pybosl2.flat`. That is
+        how `flat.square(rounding=)` came to be silently dropped on one backend and honoured on
+        the other with nothing to notice it.
+
+        Raises:
+            ValueError: If this backend has no 2-D constructor by that name.
+
+        """
+        ...
+
     def construct(self, shape: str, arguments: Mapping[str, Any]) -> Solid:
         """Build the named shape constructor (e.g. ``"torus"``) in this backend's idiom.
 

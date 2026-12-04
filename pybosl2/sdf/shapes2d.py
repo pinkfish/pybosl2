@@ -1914,18 +1914,30 @@ def hull2d_discs(discs: list, res: int = 10) -> PyShape2D:  # type: ignore[type-
 def square2d(
     size: float | Sequence[float] = 10,
     anchor: "Anchor | Sequence[float]" = CENTER,
+    rounding: "float | Sequence[float]" = 0,
+    chamfer: "float | Sequence[float]" = 0,
     res: int = 10,
 ) -> PyShape2D:
     """Return a square of the given *size* (scalar or ``[w, h]``). Delegates to rect2d().
 
+    The corner treatments are `rect2d`'s, forwarded: a square is a rectangle, and
+    :func:`pybosl2.shapes2d.square.square` has taken ``rounding``/``chamfer`` on the CSG side all
+    along. This signature did not declare them, so `pybosl2.flat.square` had nothing to forward
+    them to and dropped them -- ``flat.square(size=20, rounding=4)`` built a field identical to
+    the untreated square at every sampled point while the CSG backend cut the corner back to
+    (10, -6). That is the one defect B-9 does not allow: not a refusal naming the option, a
+    silently different answer (T158).
+
     Args:
         size: Square size, a scalar or ``[width, height]``.
         anchor: Anchor as a direction vector, e.g. ``[-1, 0]`` for the left edge.
+        rounding: Corner rounding radius: one value, or one per corner.
+        chamfer: Corner chamfer size: one value, or one per corner.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
     """
     sz = [float(size), float(size)] if isinstance(size, (int, float)) else list(size)
-    return rect2d(sz, anchor=anchor, res=res)
+    return rect2d(sz, rounding=rounding, chamfer=chamfer, anchor=anchor, res=res)
 
 
 def ellipse2d(

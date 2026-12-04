@@ -36,6 +36,13 @@ PACKAGE = ROOT / "pybosl2"
 KNOWN_GAPS: frozenset[str] = frozenset(
     {
         "_stroke3d.py::endcap_geometry_3d",  # CapType.LINE and X have no solid of revolution
+        # `ellipse(uniform=True, circumscribe=True)` -- BOSL2 reaches the equal-sided
+        # *circumscribed* polygon with a root-find over a marching construction, and asserts
+        # itself for a non-circular ellipse with realign=true and a multiple of four sides, so
+        # the solution does not always exist. The inscribed half is built (T158, SPEC B-9);
+        # handing it back for the circumscribed one would be inside the ellipse everywhere,
+        # which is the opposite of what `circumscribe` asks for.
+        "shapes2d/circle.py::ellipse",
     }
 )
 

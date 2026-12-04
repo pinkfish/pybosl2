@@ -2932,6 +2932,23 @@ def zcyl(
     )
 
 
+def _declared_defaults(fn: object) -> dict[str, DefaultValue]:
+    """Return the defaults *fn* declares, minus the ambient resolution knobs.
+
+    Args:
+        fn: Any callable whose signature can be inspected.
+
+    Returns:
+        Each parameter that has a default, mapped to it.
+
+    """
+    return {
+        name: parameter.default
+        for name, parameter in inspect.signature(cast("Any", fn)).parameters.items()
+        if parameter.default is not inspect.Parameter.empty and name not in _AMBIENT
+    }
+
+
 def effective_defaults(shape: str, backend: str | None = None) -> dict[str, DefaultValue]:
     """Report the value each argument of *shape* takes when the caller leaves it out.
 
@@ -2943,7 +2960,8 @@ def effective_defaults(shape: str, backend: str | None = None) -> dict[str, Defa
     reported, because that is the one that decides.
 
     Args:
-        shape: BOSL2 shape name, e.g. ``"cuboid"``.
+        shape: BOSL2 shape name in either dimension, e.g. ``"cuboid"`` or ``"rect"``. No name is
+            used by both, so there is nothing to disambiguate.
         backend: Backend to report for; the active one by default.
 
     Returns:
@@ -2953,30 +2971,35 @@ def effective_defaults(shape: str, backend: str | None = None) -> dict[str, Defa
         knobs are omitted -- the latter come from :func:`pybosl2.defaults.use_defaults`.
 
     Raises:
-        ValueError: If the backend has no constructor by that name.
+        ValueError: If the backend has no constructor by that name in either dimension.
 
     Examples:
         >>> from pybosl2.solid import effective_defaults
         >>> effective_defaults("cuboid")["size"]
         (1, 1, 1)
+        >>> effective_defaults("rect")["rounding"]
+        0
 
     """
-    facade = globals().get(shape)
-    owned: dict[str, DefaultValue] = {}
-    if inspect.isfunction(facade):
-        # the façade owns the default for everything both backends understand (SPEC B-3)
-        owned = {
-            name: parameter.default
-            for name, parameter in inspect.signature(facade).parameters.items()
-            if parameter.default is not inspect.Parameter.empty and name not in _AMBIENT
-        }
-    constructor = get_backend(backend).constructor(shape)
-    parameters = inspect.signature(constructor).parameters
-    backend_own: dict[str, DefaultValue] = {
-        name: parameter.default
-        for name, parameter in parameters.items()
-        if parameter.default is not inspect.Parameter.empty and name not in _AMBIENT and name not in owned
-    }
+    engine = get_backend(backend)
+    try:
+        constructor, facade = engine.constructor(shape), globals().get(shape)
+    except Bosl2ValueError:
+        # Not a 3-D shape; ask the plane. This used to be the end of the road -- every 2-D name
+        # came back as `the sdf backend has no shape constructor 'rect'`, so the one tool that
+        # reports what an omitted argument resolves to could not be pointed at a third of the
+        # library (T158). There are no names in both dimensions, so trying in turn is exact.
+        import pybosl2.flat as flat
+
+        try:
+            constructor, facade = engine.constructor_2d(shape), getattr(flat, shape, None)
+        except Bosl2ValueError:
+            raise Bosl2ValueError(
+                f"the {engine.name} backend has no shape constructor {shape!r} in either dimension"
+            ) from None
+    # the façade owns the default for everything both backends understand (SPEC B-3)
+    owned = _declared_defaults(facade) if inspect.isfunction(facade) else {}
+    backend_own = {name: value for name, value in _declared_defaults(constructor).items() if name not in owned}
     return {**owned, **backend_own}
 
 

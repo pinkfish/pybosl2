@@ -340,6 +340,14 @@ def resolve_anchor(anchor: Anchor | Sequence[int | float] | list[Sequence[int]])
         raise Bosl2ValueError("Cannot resolve a raw edge matrix to a single Anchor; use a list of Anchors instead.")
     if _is_plain_vector(anchor):
         v = [int(round(float(x))) for x in anchor]  # type: ignore[arg-type]
+        # A two-component vector is a *plane* anchor with no Z to give, and `[-1, -1]` is the
+        # obvious way to write a corner of a 2-D shape. It reached the member search as a
+        # 2-tuple, matched nothing (every member's value is a triple) and came back as "No
+        # Anchor member matches" -- which `flat.circle`, `flat.rect` and `flat.square` passed
+        # straight to the caller while the other six 2-D constructors, and both backends'
+        # field paths, accepted the same value (T158). Padding is the whole of the difference.
+        if len(v) == 2:
+            v = [*v, 0]
         # Search for matching Anchor
         for a in Anchor:
             if isinstance(a.value, tuple) and list(a.value) == v:
