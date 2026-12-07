@@ -13,12 +13,13 @@ minor bump is the signal that **rendered geometry has changed**, not that an API
 **This changeset changes rendered geometry**: every rim treatment on a *tapered* cylinder, every
 `squircle()` with a squareness above 0, a `flat.square` with a rounding or a chamfer on the SDF
 backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, any
-`ellipse(uniform=True)`, every `regular_ngon(chamfer=)`, and **any 2-D shape built with an
+`ellipse(uniform=True)`, every `ellipse(circumscribe=True)`, every `regular_ngon(chamfer=)`, and **any 2-D shape built with an
 `anchor=` other than `CENTER`** — the last two are worth reading about below before you upgrade a
 model that positions flat shapes, and the anchor change reaches `ring`, `reuleaux_polygon`,
 `teardrop2d`, `squircle` and `cross` as well as the nine shapes on the façade. An n-gon chamfer
 that used to build a self-intersecting outline, a `rect(atype=)` or `squircle(atype=)` outside its
-own vocabulary, and a `cross(arm_width=)` wider than its own `size`, now raise. Read "Output
+own vocabulary, a `cross(arm_width=)` wider than its own `size`, and an `ellipse(uniform=True,
+circumscribe=True)` at a side count with no solution, now raise. Read "Output
 changes" before upgrading a model that uses one.
 
 ### Output changes
@@ -120,8 +121,26 @@ changes" before upgrading a model that uses one.
   It was accepted and ignored, and the constructor's own docstring said so. BOSL2's iterative
   refinement is ported, so the approximating polygon's segments are now equal to within 1e-9
   instead of being evenly spaced by angle — a visible difference on a non-circular ellipse at a low
-  facet count. Passing `uniform=True` together with `circumscribe=True` now raises: BOSL2 reaches
-  that pair with a root-find whose solution does not exist for every side count.
+  facet count. Passing `uniform=True` together with `circumscribe=True` raised for one changeset
+  and now builds -- see the bullet below for why that refusal was wrong.
+
+- **`ellipse(uniform=True, circumscribe=True)` builds the polygon it was refusing.** The refusal's
+  reason -- that BOSL2 reaches the equal-sided *circumscribed* polygon with a root-find whose
+  solution does not exist at every side count -- is true of the construction and false of almost
+  every call, because BOSL2 *chooses* the side count so that the solution exists: where no `fn`
+  names one it rounds up to a multiple of four, or to 4k+2 for a realigned non-circular ellipse.
+  Eleven of twelve measured (radius, realign) pairs have an answer at the count BOSL2 picks, so the
+  refusal was turning away calls that had one. Both of BOSL2's marching solvers are ported; the
+  side counts that genuinely have no solution now raise a `ValueError` naming the two ways out
+  (change the count, or change the alignment) rather than reporting the feature unbuilt.
+
+- **`ellipse(circumscribe=True)` is realigned by default, which moves its outline by half a
+  segment.** BOSL2's `realign` does not default to `False` -- it defaults to `circum && !uniform`,
+  because that half-step turn is what puts the polygon's *edge midpoints* on the axes rather than
+  its vertices, so the polygon touches the ideal ellipse exactly where you asked for the radius.
+  `ellipse(radius=10, circumscribe=True)` reached **10.0551mm** along +X and now reaches exactly
+  10.0; every vertex moves, by up to **2.0832mm** for `radius=[20, 8]`. Pass `realign=False` for
+  the old placement -- the parameter is a tri-state now, and `None` means BOSL2's rule.
 
 - **`rect(atype=)` rejects a value it has no meaning for on both backends.** `atype="hull"` —
   `ellipse`'s vocabulary, not `rect`'s — and `atype="nonsense"` built a box-anchored rectangle in
@@ -256,6 +275,9 @@ changes" before upgrading a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **`ellipse(uniform=True, circumscribe=True)`** -- an equal-sided polygon *around* the ellipse
+  rather than inside it, from BOSL2's own marching solvers. See "Output changes".
 
 - **`cross(atype=)`**, with `AnchorType.INTERSECT` (the new default), `BOX` (what it did before)
   and `HULL`. See "Output changes" for why the default moved.

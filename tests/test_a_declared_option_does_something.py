@@ -67,7 +67,6 @@ from pybosl2._backend import use_backend
 from pybosl2._edges_lang import Anchor
 from pybosl2._helpers import _segment_lengths_closed, ellipse_uniform_points
 from pybosl2.defaults import use_defaults
-from pybosl2.exceptions import Bosl2NotImplementedError
 from pybosl2.path2d import Path2D
 from pybosl2.sdf._libfive import lv
 from pybosl2.shapes2d.square import _rect_path
@@ -169,7 +168,8 @@ ACCEPTED_AND_IGNORED: dict[tuple[str, str, str], str] = {
     ("sdf", "ellipse", "uniform"): (
         "whether the approximating polygon's edges are of equal length; a field has no edges "
         "(B-9). Implemented on the backend that has them -- see "
-        "`pybosl2._helpers.ellipse_uniform_points`, ported from BOSL2's own refinement."
+        "`pybosl2._helpers.ellipse_uniform_points`, ported from BOSL2's own refinement, and "
+        "`ellipse_circum_uniform_points` for the circumscribed half, ported in T162."
     ),
     ("sdf", "text", "language"): (
         "both backends hand this to the host's font engine, which is where the glyphs come from "
@@ -390,10 +390,20 @@ def test_a_uniform_ellipse_has_edges_of_equal_length() -> None:
     assert max(spread) - min(spread) > 1.0, "the equal-angle polygon already had equal edges"
 
 
-def test_the_two_uniform_treatments_together_are_refused_by_name() -> None:
-    """The combination BOSL2 solves with a root-find, and whose solution does not always exist."""
-    with use_backend("csg"), pytest.raises(Bosl2NotImplementedError, match="circumscribe"):
-        facade.ellipse(radius=[10, 6], uniform=True, circumscribe=True)
+def test_the_two_uniform_treatments_work_together() -> None:
+    """Refused by name from T158 to T162, on a reason that was about the construction.
+
+    BOSL2 does reach the equal-sided *circumscribed* polygon with a root-find whose solution does
+    not always exist -- and it picks a side count the solution exists at, so the refusal fired on
+    almost every call rather than on the ones with no answer. The polygon's own properties are
+    measured in `test_an_equal_sided_polygon_outside_the_ellipse.py`; what this file is for is
+    that the option is reachable from the facade and does something, so that is what it asks.
+    """
+    with use_backend("csg"):
+        both = str(facade.ellipse(radius=[10, 6], uniform=True, circumscribe=True))
+        neither = str(facade.ellipse(radius=[10, 6]))
+        assert both != neither
+        assert "polygon" in both
 
 
 @pytest.mark.parametrize("name", sorted(BASES))

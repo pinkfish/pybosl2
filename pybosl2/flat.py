@@ -678,7 +678,7 @@ def ellipse(
     radius: float | Sequence[float] | None = None,
     diameter: float | Sequence[float] | None = None,
     *,
-    realign: bool = False,
+    realign: bool | None = None,
     circumscribe: bool = False,
     uniform: bool = False,
     anchor: Anchor | Sequence[float] = CENTER,
@@ -694,14 +694,18 @@ def ellipse(
     Args:
         radius: Radius, or a per-axis pair.
         diameter: Diameter, or a per-axis pair.
-        realign: Rotate by half a segment so a flat faces +X (CSG backend only).
+        realign: Rotate by half a segment so a flat faces +X (CSG backend only). Omitted, it
+            follows BOSL2's own default -- on for a circumscribed polygon that is not uniform,
+            which is what puts that polygon's edge midpoints, rather than its vertices, on the
+            axes (T162).
         circumscribe: Draw the polygon *around* the ellipse rather than inside it, so it is never
             undersized (CSG backend only). Like *realign*, this describes the tessellation and not
             the shape, so a field -- which has no segments to place -- accepts it and ignores it;
             SPEC B-9 names this option in its carve-out, and :func:`effective_defaults` says so.
         uniform: Space the segments evenly along the perimeter instead of evenly in angle (CSG
             backend only), which matters only once there are segments -- accepted and ignored on
-            the SDF backend for the same reason.
+            the SDF backend for the same reason. With *circumscribe* the side count may be
+            rounded up, because an equal-sided circumscribed polygon does not exist at every one.
         anchor: Anchor point.
         spin: Z-axis rotation in degrees after anchor (CSG backend only).
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
