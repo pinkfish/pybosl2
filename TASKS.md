@@ -46,6 +46,7 @@ spec renumbers as items close, and all but S-46a have.
 | 24 | PAR-5 / C-10 / B2-1 | [T159](#t159--an-anchor-that-lands-in-thin-air-) ✅ | L |
 | 25 | B2-1 / C-10 | [T160](#t160--the-four-shapes-the-last-task-wrote-down-) ✅ | M |
 | 26 | C-10 / E-4 | [T161](#t161--a-cross-anchored-in-its-own-notch-) ✅ | S |
+| 27 | B-9 / B2-1 / E-4 | [T162](#t162--the-refusal-that-fired-on-the-wrong-calls-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8724,6 +8725,96 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T162 — The refusal that fired on the wrong calls ✅
+
+**Requirement:** SPEC B-9 (the façade exposes the union of what the backends build; nothing
+declared is quietly dropped), B2-1 (feature compatible with BOSL2), E-4 (bad input raises, naming
+the fix).
+
+**Why:** T158 built BOSL2's *inscribed* equal-sided polygon and refused the circumscribed one by
+name, on the stated grounds that BOSL2 "reaches that one with a root-find" whose "solution does
+not always exist". Both halves of that are true of the **construction**. Neither is true of the
+**calls**.
+
+### BOSL2 picks the side count so that the solution exists
+
+`_ellipse_circum_uniform`'s first `let` is the whole point: where no `$fn` names a count, the
+resolution-derived one is rounded **up** to a multiple of four, or to 4k+2 where a realigned
+non-circular ellipse needs its vertex off the axis. Measured over twelve (radius, realign) pairs
+at the default resolution:
+
+| `radius` | `realign=False` | `realign=True` |
+|---|---|---|
+| `[10, 10]` | 32 sides | 32 sides |
+| `[20, 8]` | 32 sides | 30 sides |
+| `[20, 10]` | 32 sides | 30 sides |
+| `[15, 10]` | 32 sides | 30 sides |
+| `[30, 5]` | 32 sides | **no solution** |
+| `[8, 20]` | 32 sides | 30 sides |
+
+**Eleven of the twelve have an answer**, and the twelfth is the case upstream documents as
+failing — "the sides are nearly coplanar, which is why the solution fails for skinnier
+ellipses". So the refusal fired on nearly every call rather than on the ones with no answer.
+
+### What was ported, and what is left over as bad input
+
+Three constructions, as upstream: a circle is closed form; a count that is a multiple of four has
+vertices on all four axes and is marched from the minor-axis half-gap; anything else has a vertex
+on X+ and is marched from the axis-centred side's length. Both marches are closed by a root-find —
+bisection here rather than Brent, because what the polygon is made of is the root and not the path
+to it, and over every case measured BOSL2's own bracket already contains the sign change.
+
+The counts that genuinely have no solution are a `Bosl2ValueError` naming **both** ways out, since
+the side count and the alignment each decide it. That is bad input under E-4 rather than an unbuilt
+feature, so `shapes2d/circle.py::ellipse` leaves `tests/test_unimplemented.py`'s gap list — and
+that file's own ratchet, `test_the_gap_list_is_not_stale`, is what caught the row going stale.
+
+### The evidence is four properties, because there is no second implementation
+
+Nothing here can be compared against another backend: `ellipse` is CSG-only and a field has no
+facets to place. So the polygon is checked on what the construction cannot fake — **one edge
+length**, **every edge tangent** to the ellipse (checked in the frame where the ellipse is the
+unit circle, so tangency is the distance from the origin to each edge's line being 1), **every
+vertex outside**, **one winding** — over a 156-case sweep whose **103 built and 53 refused are
+both asserted as numbers**, because a port that quietly stopped finding roots would pass every
+per-case check by refusing. The three worked examples in upstream's own docstring are reproduced,
+including the one it documents as having no solution.
+
+**One of the two negative controls corrected a guess of mine.** I expected the equal-*angle*
+circumscribed polygon to fail the tangency check as well as the edge-length one. It is tangent to
+**1e-16**: an affine map carries tangents to tangents, and that polygon is the affine image of a
+circle's regular one. So tangency says nothing at all about uniformity, and the edge-length spread
+is the property that separates them — 5.43 mm against under 1e-9 for `r=[20, 8]` at 12 sides. The
+tangency check keeps its place in the sweep because it is what would catch a march that drifted
+off the ellipse while keeping its edges equal.
+
+### Found by reading the source for the port: a default written as an expression
+
+BOSL2's `realign` is not `realign=false`. It is `default(realign, circum && !uniform)`, so a
+circumscribed polygon is realigned unless it is uniform — and the reason is geometric. That
+half-step turn puts the polygon's **edge midpoints** on the axes rather than its vertices, so the
+polygon touches the ideal ellipse exactly where the radius was asked for.
+
+| `ellipse(radius=10, circumscribe=True)` | reach along +X |
+|---|---|
+| `realign=False` (what it did) | **10.0551 mm** |
+| BOSL2's default, `realign=True` | **10.0** |
+
+Because the difference is a turn of the whole outline and not a change of extent, every vertex was
+off, up to **2.0832 mm** for `radius=[20, 8]`. **A default that is an expression of the other
+arguments is invisible to every signature scan this port has**, because the signature records the
+parameter and not what it resolves to — which is why four B-9 instruments and T158's own
+build-and-probe scan all passed over it. It is a tri-state default now (`None` means "BOSL2's
+rule"), with both values still reachable in both directions, which is what the test asserts.
+
+**Tests:** `tests/test_an_equal_sided_polygon_outside_the_ellipse.py` — the 156-case property
+sweep and its asserted totals, upstream's three documented examples, the side-count choice, the
+eleven-of-twelve measurement, the realign default and its two overrides, the anchor radius being
+read off the polygon actually built, the two negative controls, and the three refusals.
+`tests/test_a_declared_option_does_something.py` keeps the façade-level claim, now that the pair
+builds.
+
 
 ## T161 — A cross anchored in its own notch ✅
 

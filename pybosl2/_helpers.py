@@ -676,6 +676,337 @@ def ellipse_uniform_points(semi_x: float, semi_y: float, sides: int, realign: bo
     return _points_of(theta)
 
 
+def _rotate_list(items: list[list[float]], steps: int) -> list[list[float]]:
+    """Return *items* rotated left by *steps*, which is BOSL2's `list_rotate`.
+
+    Args:
+        items: The points to rotate.
+        steps: How far to rotate left; negative rotates right.
+
+    Returns:
+        A new list, the same length, starting *steps* along.
+
+    """
+    steps %= len(items)
+    return items[steps:] + items[:steps]
+
+
+#: A marching solver's half-step at or below this means the polygon folded back on itself rather
+#: than closing, which is BOSL2's own rejection (`min(column(tpts,1)) <= 1e-7 ? undef`).
+_CIRCUM_DEGENERATE = 1e-7
+
+#: How far a marching solver's closing condition may miss, in degrees, and still count as solved.
+#: Bisecting to a collapsed interval leaves under 1e-10 on a real root, so this rejects only the
+#: case where the bracket spans a *discontinuity* in the march instead of a root.
+_CIRCUM_RESIDUAL = 1e-6
+
+
+def _bisect_root(func: "Callable[[float], float]", lo: float, hi: float) -> float | None:
+    """Return the root of *func* bracketed by ``[lo, hi]``, or None if there is no root in it.
+
+    BOSL2 reaches the same root with `root_find`, which is Brent's method. What the polygon is
+    made of is the root, not the path taken to it, so this bisects: it cannot diverge, needs no
+    derivative, and over every case measured in T162 BOSL2's own bracket already contains the
+    sign change, so there is nothing for a faster method to buy.
+
+    Args:
+        func: The residual to zero.
+        lo: The low end of the bracket.
+        hi: The high end of the bracket.
+
+    Returns:
+        The root, or None if the bracket holds no sign change or spans a discontinuity.
+
+    """
+    low_value, high_value = func(lo), func(hi)
+    if low_value * high_value > 0:
+        return None
+    middle = 0.5 * (lo + hi)
+    for _ in range(200):
+        middle = 0.5 * (lo + hi)
+        value = func(middle)
+        if value == 0.0 or hi - lo <= 1e-15 * max(1.0, abs(middle)):
+            break
+        if low_value * value <= 0:
+            hi = middle
+        else:
+            lo, low_value = middle, value
+    return middle if abs(func(middle)) <= _CIRCUM_RESIDUAL else None
+
+
+def _circum_march_vertex(semi_x: float, semi_y: float, sides: int, length: float) -> list[tuple[float, float]]:
+    """March the tangent points of an equal-sided circumscribed polygon of a given side length.
+
+    BOSL2's `tangents_pts` inside `_ellipse_circum_uniform_vertex`. Each side touches the ellipse
+    at parameter ``t`` and is cut there into two pieces of length ``w(t)*tan(d_prev)`` and
+    ``w(t)*tan(d)``, where ``w(t) = |P'(t)|`` is the local scale of the affine map that takes the
+    unit circle to this ellipse. Equal sides make that sum *length* at every tangent point, which
+    is what fixes each half-step from the one before it. The first side is centred on an axis, so
+    its two pieces are equal.
+
+    Args:
+        semi_x: The semi-axis along X.
+        semi_y: The semi-axis along Y.
+        sides: The polygon's side count, odd or of the form 4k+2.
+        length: The common side length to march with.
+
+    Returns:
+        One ``(t, half_step)`` pair per tangent point solved for, in degrees.
+
+    """
+    odd = sides % 2 == 1
+    solved = (sides + 1) // 2 if odd else (sides + 2) // 4
+    theta = 180.0 if odd else 90.0
+    half_step = math.degrees(math.atan(length / (2 * (semi_y if odd else semi_x))))
+    marched = []
+    for _ in range(solved):
+        marched.append((theta, half_step))
+        theta += 2 * half_step
+        scale = math.hypot(semi_x * math.sin(math.radians(theta)), semi_y * math.cos(math.radians(theta)))
+        half_step = math.degrees(math.atan(length / scale - math.tan(math.radians(half_step))))
+    return marched
+
+
+def _ellipse_circum_vertex_path(semi_x: float, semi_y: float, sides: int) -> list[list[float]] | None:
+    """Return the equal-sided circumscribed polygon with a vertex on X+, or None if there is none.
+
+    BOSL2's `_ellipse_circum_uniform_vertex`, for an odd side count or one of the form 4k+2. The
+    free parameter is the side length; the march from the axis-centred side has to arrive exactly
+    at the axis at the far end, and that condition is what the root-find solves. Half the polygon
+    is solved for and the rest is a reflection.
+
+    Args:
+        semi_x: The semi-axis along X.
+        semi_y: The semi-axis along Y.
+        sides: The polygon's side count, odd or of the form 4k+2.
+
+    Returns:
+        The vertices clockwise from X+, or None if the march has no solution at this side count.
+
+    """
+    odd = sides % 2 == 1
+    solved = (sides + 1) // 2 if odd else (sides + 2) // 4
+    finish = 360.0 if odd else 180.0
+    perimeter = math.pi * (
+        3 * (semi_x + semi_y) - math.sqrt((3 * semi_x + semi_y) * (semi_x + 3 * semi_y))
+    )  # Ramanujan, as BOSL2's starting guess
+
+    def closes_at(length: float) -> float:
+        theta, half_step = _circum_march_vertex(semi_x, semi_y, sides, length)[-1]
+        return theta + half_step - finish
+
+    length = _bisect_root(closes_at, perimeter / sides, (6 if sides == 3 else 3) * perimeter / sides)
+    if length is None:
+        return None
+    marched = _circum_march_vertex(semi_x, semi_y, sides, length)
+    if min(half_step for _, half_step in marched) <= _CIRCUM_DEGENERATE:
+        return None
+    vertices = [
+        [
+            semi_x * math.cos(math.radians(theta + half_step)) / math.cos(math.radians(half_step)),
+            semi_y * math.sin(math.radians(theta + half_step)) / math.cos(math.radians(half_step)),
+        ]
+        for theta, half_step in marched
+    ]
+    quarter = [*vertices[:-1], [vertices[-1][0], 0.0]]  # the end vertex is on the X axis
+    half = quarter + [[x, -y] for x, y in reversed(quarter[:-1])]
+    whole = half if odd else half + [[-x, -y] for x, y in half]
+    return _rotate_list(list(reversed(whole)), solved - 1 if odd else sides // 2 - solved)
+
+
+def _ellipse_circum_4k_path(semi_x: float, semi_y: float, sides: int) -> list[list[float]] | None:
+    """Return the equal-sided circumscribed polygon with vertices on all four axes, or None.
+
+    BOSL2's `_ellipse_circum_uniform_4k`, for a side count that is a multiple of four. Here the
+    vertices on the axes are forced, which leaves a one-parameter family; BOSL2 fixes it by making
+    the half-gap at the minor-axis vertex equal to its neighbour's, and that half-gap is what the
+    root-find solves for. One quadrant is solved and the rest is reflection.
+
+    Args:
+        semi_x: The semi-axis along X.
+        semi_y: The semi-axis along Y.
+        sides: The polygon's side count, a multiple of four.
+
+    Returns:
+        The vertices clockwise from X+, or None if the march has no solution at this side count.
+
+    """
+    quadrant = sides // 4
+    major, minor = max(semi_x, semi_y), min(semi_x, semi_y)
+
+    def scale_at(theta: float) -> float:
+        return math.hypot(major * math.sin(math.radians(theta)), minor * math.cos(math.radians(theta)))
+
+    def march(gap: float) -> list[tuple[float, float]]:
+        length = 2 * math.tan(math.radians(gap)) * scale_at(90.0 - gap)
+        theta, half_step = 90.0 - gap, gap
+        marched = []
+        for _ in range(quadrant):
+            marched.append((theta, half_step))
+            theta -= 2 * half_step
+            half_step = math.degrees(math.atan(length / scale_at(theta) - math.tan(math.radians(half_step))))
+        return marched
+
+    def closes_at(gap: float) -> float:
+        theta, half_step = march(gap)[-1]
+        return theta - half_step
+
+    gap = _bisect_root(closes_at, 0.5 * 180 / sides, 1.01 * 180 / sides)
+    if gap is None:
+        return None
+    marched = march(gap)
+    if min(half_step for _, half_step in marched) <= _CIRCUM_DEGENERATE:
+        return None
+    vertices = [
+        [
+            major * math.cos(math.radians(theta - half_step)) / math.cos(math.radians(half_step)),
+            minor * math.sin(math.radians(theta - half_step)) / math.cos(math.radians(half_step)),
+        ]
+        for theta, half_step in marched
+    ]
+    vertices.reverse()
+    quarter = [[vertices[0][0], 0.0], *vertices[1:], [0.0, minor / math.cos(math.radians(gap))]]
+    if semi_x < semi_y:  # solved with the major axis on X; swap it back
+        quarter = list(reversed([[y, x] for x, y in quarter]))
+    half = quarter + [[-x, y] for x, y in reversed(quarter[:-1])]
+    whole = half[:-1] + [[-x, -y] for x, y in half[:-1]]
+    return _rotate_list(list(reversed(whole)), -1)
+
+
+def ellipse_circum_sides(sides: int, realign: bool, *, circular: bool, fixed_sides: bool) -> int:
+    """Return the side count BOSL2 uses for an equal-sided *circumscribed* polygon.
+
+    An equal-sided circumscribed polygon does not exist at every side count, and BOSL2 does not
+    leave that to chance: where the caller named no ``fn`` it rounds the resolution-derived count
+    *up* to one that works -- a multiple of four, or 4k+2 when a realigned non-circular ellipse
+    needs a vertex off the axis. An explicit ``fn`` is obeyed as given, which is how the counts
+    with no solution stay reachable (and refused by name).
+
+    Args:
+        sides: The count the resolution rules asked for.
+        realign: Whether an edge midpoint, rather than a vertex, goes on X+.
+        circular: Whether the two semi-axes are equal, where every count has a solution.
+        fixed_sides: Whether the caller named the count with ``fn``, which is then used as is.
+
+    Returns:
+        The side count to build.
+
+    """
+    if fixed_sides:
+        return sides
+    if realign and not circular:
+        return int(quantup(sides - 2, 4)) + 2
+    return int(quantup(sides, 4))
+
+
+def ellipse_circum_uniform_points(
+    semi_x: float,
+    semi_y: float,
+    sides: int,
+    realign: bool = False,
+) -> list[list[float]]:
+    """Return a polygon *circumscribing* the ellipse whose edges are all of **equal length**.
+
+    A port of BOSL2's ``_ellipse_circum_uniform`` and its two marching solvers (shapes2d.scad).
+    This is ``ellipse(uniform=True, circumscribe=True)``, which T158 refused by name on the
+    grounds that the solution does not always exist. It does not -- but T162 measured which
+    counts it exists at, and the count BOSL2 *chooses* is one of them, so the refusal was firing
+    on every call rather than on the ones with no answer.
+
+    Three constructions, as upstream: a circle is closed form, a side count that is a multiple of
+    four has vertices on all four axes, and anything else has a vertex on X+. The last two are
+    marched and root-found, and return no polygon where none exists.
+
+    The order is counterclockwise from the X+ point, matching
+    :func:`ellipse_uniform_points`; BOSL2's helper returns the same polygon clockwise. Which way
+    round the points come is not geometry, and one constructor handing back both windings
+    depending on an argument is a trap for whatever reads them next.
+
+    Args:
+        semi_x: The semi-axis along X of the ellipse to enclose.
+        semi_y: The semi-axis along Y of the ellipse to enclose.
+        sides: How many sides to build, after :func:`ellipse_circum_sides`.
+        realign: Put the midpoint of an edge on the X+ axis rather than a vertex.
+
+    Returns:
+        The vertices, counterclockwise, each outside the ellipse with every edge tangent to it.
+
+    Raises:
+        Bosl2ValueError: If *sides* is below 3, or if no equal-sided circumscribed polygon exists
+            with this many sides at this alignment -- naming the two ways out, since both the
+            count and the alignment decide it.
+
+    """
+    if sides < 3:
+        raise Bosl2ValueError(f"an ellipse needs at least 3 sides to be a polygon, got {sides}")
+    circular = abs(semi_x - semi_y) < 1e-9
+    if circular:
+        radius = semi_x / math.cos(math.radians(180.0 / sides))
+        offset = 180.0 / sides if realign else 0.0
+        # Counterclockwise from the X+ point, or from just below it when realigned, which is
+        # where BOSL2's clockwise version starts too.
+        angles = [math.radians(-offset + i * 360.0 / sides) for i in range(sides)]
+        return [[radius * math.cos(a), radius * math.sin(a)] for a in angles]
+    path = _ellipse_circum_path(semi_x, semi_y, sides, realign)
+    return [path[0], *reversed(path[1:])]
+
+
+def _ellipse_circum_path(semi_x: float, semi_y: float, sides: int, realign: bool) -> list[list[float]]:
+    """Return BOSL2's clockwise equal-sided circumscribed polygon for a non-circular ellipse.
+
+    Args:
+        semi_x: The semi-axis along X.
+        semi_y: The semi-axis along Y.
+        sides: The side count to build.
+        realign: Put the midpoint of an edge on the X+ axis rather than a vertex.
+
+    Returns:
+        The vertices, clockwise from the X+ point, exactly as BOSL2 orders them.
+
+    Raises:
+        Bosl2ValueError: If no such polygon exists at this side count and alignment.
+
+    """
+    advice = (
+        f"No equal-sided polygon circumscribing the ellipse r=[{semi_x:g}, {semi_y:g}] exists with "
+        f"{sides} sides and realign={realign}. "
+    )
+    if sides % 4 == 0:
+        if realign:
+            # BOSL2 asserts here too: with vertices forced onto all four axes there is nowhere
+            # left to put the half-step that realign asks for.
+            raise Bosl2ValueError(
+                advice + "A multiple of four sides puts a vertex on each axis, which is already "
+                "aligned; pass realign=False, or a side count that is not a multiple of four."
+            )
+        found = _ellipse_circum_4k_path(semi_x, semi_y, sides)
+        if found is None:
+            raise Bosl2ValueError(advice + "Try a different side count, or a rounder ellipse.")
+        return found
+    odd = sides % 2 == 1
+    swap = realign and not odd
+    # For 4k+2 the realigned polygon is the solution with the axes swapped, turned a quarter turn.
+    found = (
+        _ellipse_circum_vertex_path(semi_y, semi_x, sides)
+        if swap
+        else _ellipse_circum_vertex_path(semi_x, semi_y, sides)
+    )
+    if found is None:
+        raise Bosl2ValueError(
+            advice
+            + (
+                "Try a multiple of four sides with realign=False, or a rounder ellipse."
+                if odd
+                else "Try changing realign, a multiple of four sides, or a rounder ellipse."
+            )
+        )
+    if not realign:
+        return found
+    if odd:
+        return _rotate_list([[-x, y] for x, y in reversed(found)], -((sides + 1) // 2))
+    return _rotate_list([[-y, x] for x, y in found], (sides + 2) // 4)
+
+
 def circle_fit_2d(
     *,
     points: "PathLike | None" = None,
