@@ -2167,8 +2167,10 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">anchor_offset_box</span> <span class="k">as</span> <span class="n">_anchor_offset_box</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">path_anchor_2d</span> <span class="k">as</span> <span class="n">_path_anchor_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">backend_only</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">Anchor</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">native</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
@@ -2429,6 +2431,7 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"str | AnchorType"</span> <span class="o">=</span> <span class="n">AnchorType</span><span class="o">.</span><span class="n">INTERSECT</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Bosl2Shape2D</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a 2-D cross (plus) shape: two perpendicular centred rectangles.</span>
 
@@ -2436,12 +2439,24 @@
 <span class="sd">        size:      overall size, a scalar square or ``[width, length]`` (default ``[10, 10]``).</span>
 <span class="sd">        arm_width: width of each arm; a scalar or ``[horizontal, vertical]`` pair.</span>
 <span class="sd">                   When *None* (default) the arms are one-third of the overall size.</span>
-<span class="sd">        center:    centre alignment (default True).</span>
+<span class="sd">        center:    centre alignment (default True). This is a *bounding-box* alignment and stays</span>
+<span class="sd">                   one whatever *atype* says: ``center=False`` puts the box's front-left corner on</span>
+<span class="sd">                   the origin.</span>
 <span class="sd">        anchor:    anchor point (default CENTER).</span>
 <span class="sd">        spin:      Z-axis rotation in degrees after anchor (default 0).</span>
+<span class="sd">        atype:     what ``anchor=`` measures against.</span>
+<span class="sd">                   :attr:`~pybosl2._helpers.AnchorType.INTERSECT` (the default) casts a ray from</span>
+<span class="sd">                   the centre and lands on the outline;</span>
+<span class="sd">                   :attr:`~pybosl2._helpers.AnchorType.BOX` is the bounding box, which on a cross</span>
+<span class="sd">                   is 10mm clear of the shape at a corner anchor for ``size=30``; and</span>
+<span class="sd">                   :attr:`~pybosl2._helpers.AnchorType.HULL` is the convex hull's extreme.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        A :class:`Bosl2Shape2D` wrapping the cross polygon.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If an arm is wider than the overall size on its own axis, which is not a</span>
+<span class="sd">            cross but a plus with overhanging arms, and has no outline this can anchor to.</span>
 
 <span class="sd">    Examples:</span>
 <span class="sd">        .. pythonscad-example::</span>
@@ -2459,20 +2474,47 @@
     <span class="k">else</span><span class="p">:</span>
         <span class="n">aw</span> <span class="o">=</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">arm_width</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="nb">float</span><span class="p">(</span><span class="n">arm_width</span><span class="p">[</span><span class="mi">1</span><span class="p">])]</span>
 
+    <span class="k">if</span> <span class="n">aw</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">sz</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="n">aw</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&gt;</span> <span class="n">sz</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"cross(): an arm cannot be wider than the overall size on its own axis; got "</span>
+            <span class="sa">f</span><span class="s2">"arm_width=</span><span class="si">{</span><span class="n">aw</span><span class="si">}</span><span class="s2"> against size=</span><span class="si">{</span><span class="n">sz</span><span class="si">}</span><span class="s2">. An arm that overhangs is a different shape, and "</span>
+            <span class="sa">f</span><span class="s2">"not one with a cross-shaped outline to anchor to."</span>
+        <span class="p">)</span>
     <span class="n">hw_x</span><span class="p">,</span> <span class="n">hw_y</span> <span class="o">=</span> <span class="n">sz</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">sz</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span>
     <span class="n">htx</span><span class="p">,</span> <span class="n">hty</span> <span class="o">=</span> <span class="n">aw</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">aw</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span>
-
-    <span class="n">use_anchor</span> <span class="o">=</span> <span class="n">anchor</span>
-    <span class="k">if</span> <span class="n">center</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">use_anchor</span> <span class="o">=</span> <span class="n">CENTER</span> <span class="k">if</span> <span class="n">center</span> <span class="k">else</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">LEFT</span> <span class="o">+</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span>
 
     <span class="n">ha_pts</span> <span class="o">=</span> <span class="p">[[</span><span class="o">-</span><span class="n">hw_x</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="n">hw_x</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="n">hw_x</span><span class="p">,</span> <span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">hw_x</span><span class="p">,</span> <span class="n">hty</span><span class="p">]]</span>
     <span class="n">va_pts</span> <span class="o">=</span> <span class="p">[[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="n">hw_y</span><span class="p">]]</span>
     <span class="n">ha_shape</span> <span class="o">=</span> <span class="n">Bosl2Shape2D</span><span class="p">(</span><span class="n">_opolygon</span><span class="p">(</span><span class="n">ha_pts</span><span class="p">))</span>
     <span class="n">va_shape</span> <span class="o">=</span> <span class="n">Bosl2Shape2D</span><span class="p">(</span><span class="n">_opolygon</span><span class="p">(</span><span class="n">va_pts</span><span class="p">))</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">ha_shape</span> <span class="o">|</span> <span class="n">va_shape</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_box</span><span class="p">(</span><span class="n">sz</span><span class="p">,</span> <span class="n">use_anchor</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">sz</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">use_anchor</span><span class="p">)</span></div>
+
+    <span class="c1"># `center=` is a *bounding-box* alignment, not an anchor, and conflating the two is what made</span>
+    <span class="c1"># this look like a conflict: `center=False` means "put the box's front-left corner on the</span>
+    <span class="c1"># origin", which is the box offset whatever `atype` the caller asked for. Routing it through</span>
+    <span class="c1"># `anchor=` was harmless only while the anchor rule *was* the box (T161).</span>
+    <span class="k">if</span> <span class="n">center</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_box</span><span class="p">(</span><span class="n">sz</span><span class="p">,</span> <span class="n">CENTER</span> <span class="k">if</span> <span class="n">center</span> <span class="k">else</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">LEFT</span> <span class="o">+</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">sz</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">CENTER</span> <span class="k">if</span> <span class="n">center</span> <span class="k">else</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">LEFT</span> <span class="o">+</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">FRONT</span><span class="p">)</span>
+
+    <span class="c1"># BOSL2 has no `cross` to follow: its only one is an example in `WRITING_DOCS.md`, a bare union</span>
+    <span class="c1"># of two squares with no `attachable()` at all, which is where this constructor's arms-at-a-</span>
+    <span class="c1"># third default comes from. So the rule is ours to choose, and the bounding box was the wrong</span>
+    <span class="c1"># choice: a cross is concave, so its box corner is out in a notch -- 10mm from the outline for</span>
+    <span class="c1"># `cross(size=30)`, the largest 2-D anchor-off-the-shape left in the library after T160. The</span>
+    <span class="c1"># ray is the only one of the three that lands on the shape at every anchor and every arm</span>
+    <span class="c1"># width, and it degenerates to the box when the arms fill the size. The hull is off by 5mm at a</span>
+    <span class="c1"># corner of an *equal*-armed cross, where the two tied extremes straddle the notch, and lands</span>
+    <span class="c1"># on a vertex when the arms differ -- a rule whose answer changes character with the arm width.</span>
+    <span class="c1"># The box is still reachable as `atype=BOX`, so this is a change of default and not a loss</span>
+    <span class="c1"># (T161).</span>
+    <span class="n">path</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">[</span><span class="n">hw_x</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="n">hw_x</span><span class="p">,</span> <span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="n">hw_y</span><span class="p">],</span>
+        <span class="p">[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">hw_x</span><span class="p">,</span> <span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">hw_x</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span>
+        <span class="p">[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hw_y</span><span class="p">],</span> <span class="p">[</span><span class="n">htx</span><span class="p">,</span> <span class="o">-</span><span class="n">hty</span><span class="p">],</span>
+    <span class="p">]</span>  <span class="c1"># fmt: skip</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">_path_anchor_2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">atype</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">sz</span><span class="p">,</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">)</span></div>
 
 
 
