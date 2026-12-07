@@ -38,6 +38,11 @@ enforced_by = [
     "tests/test_the_text_centres_where_it_says.py::test_a_y_centred_anchor_alone_still_sits_on_the_baseline",
     "tests/test_the_text_centres_where_it_says.py::test_the_two_halves_of_center_can_be_asked_for_separately",
     "tests/test_the_text_centres_where_it_says.py::test_both_backends_centre_identically",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_flat_shape_anchors_where_bosl2_puts_it",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_hull_anchored_shape_reaches_as_far_as_its_outline_and_no_further_sideways",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_the_two_tables_cover_what_shapes2d_exposes",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_squircle_offers_both_of_bosl2s_anchor_types",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_ring_anchors_on_its_outer_circle_whatever_the_facet_count",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -48,6 +53,14 @@ candidates = [
 status = "enforced"
 note = '''
 **Two of BOSL2's `text3d` arguments were missing, and their absence read as a centring bug** (T152). `text3d("AB", size=10, anchor=CENTER)` leaves the letters 5.354mm above the origin and nothing would move them. That is BOSL2's own behaviour -- its `atype` defaults to `"baseline"`, so a zero Y anchor means *sit on the baseline* rather than *straddle the origin* -- but BOSL2 also gives two ways to ask for the other thing, `atype="ycenter"` and `center=true`, and this port had neither. So the fix is the option rather than a change of default: `center=True` lands the ink centre at [-0.285, 0.001, 0.000], every existing call keeps the placement it had, and the 0.285mm in x is `halign="center"` centring the *advance* box, which is what OpenSCAD and BOSL2 both mean by centred.
+
+**The same shape of gap, in two dimensions, four shapes wide** (T160). T159 gave both backends one 2-D anchor model and closed the nine shapes on the flat facade; it also measured four CSG-only constructors that still anchored by hull where BOSL2's own `attachable()` call names something else, and recorded them rather than fixing them. Reading `shapes2d.scad` for each: `reuleaux_polygon` and `teardrop2d` are `path=path, extent=false` (the ray from the centre), `ring` is `region=R, extent=false`, and `squircle` is `size=size` with an `atype=` that defaults to `"box"`. Measured against those rules, one anchor at a time: `reuleaux_polygon(sides=3, radius=10)` was out by **5.0586mm** at FRONT, `teardrop2d(radius=10)` by **5.0mm** at BACK_LEFT, `ring(radius1=10, radius2=6)` by **4.1421mm** at each corner, and `squircle(size=20)` by 2.0711mm at each corner. All four read 0.0 now, and so does every other 2-D constructor -- twenty-two cases across the four BOSL2 geometries.
+
+Two of the four numbers were not known when they were recorded. `teardrop2d`'s worst anchor is the *diagonal* one, not the 0.52mm noted at FRONT_LEFT: the hull found an exact tie between the tip and a tangent point and answered the middle of them, 5.0mm from where the ray crosses. `ring`'s was recorded as unmeasurable "for want of an outline to cast a ray against", and it is measurable after all, because the ray against a circle *is* the circle -- which is why the fix is the closed-form `EllipseAnchor2D` that `circle` already uses and not a new region class. **`squircle` had no `atype` parameter at all**, so BOSL2's default here was not merely missed, it was unreachable; it is now the third caller of the box/perim vocabulary, behind one shared validator (`norm_perim_atype`) where two of the three had grown a copy with `rect():` hardcoded in the message.
+
+Changing `ring` also surfaced a latent wrong answer behind it: `_finish` derives the wrapper's *fallback* bounding box by applying the **box** anchor offset to the nominal size, which was right while `ring` anchored to its box and wrong the moment it anchored to its circle -- and had been wrong for `rect(atype=PERIM)` all along, by 0.5858mm per axis. The fallback is only consulted when the native layer cannot report its own bounds, which is why neither was visible; `_finish` takes the realized box now.
+
+One 2-D anchor is left that lands clear of its own shape, measured and deliberately not changed: `cross`, which BOSL2's `shapes2d.scad` does not have. A cross is concave, so its bounding-box corner is out in a notch -- 10mm from the outline for `cross(size=30)`. Both readings are defensible with no upstream rule to follow, so the number is asserted as it stands rather than moved.
 
 It was found by re-reading `text.scad` rather than by reasoning. A note recorded in T146 claimed BOSL2 anchors text by the nominal `[size, size, h]` box the way this port does; the source says otherwise -- BOSL2 translates the anchor into the font engine's `halign`/`valign` and uses the box only for the Z component and for attaching children, which is exactly what this port already did. What it lacked was the switch. *The same note was wrong in the other direction too: the nominal box's X and Y are never applied here (`_anchor_offset_box3(..., [0, 0, av[2]])` zeroes them) and neither backend attaches a nominal size at all, so `bounds()` has always reported the real ink -- 19.722 x 10.764 x 3.0, identical on both backends.*
 '''
@@ -938,6 +951,9 @@ enforced_by = [
     "tests/test_the_anchor_lands_on_the_shape.py::test_a_circle_anchors_on_the_circle_whatever_the_facet_count",
     "tests/test_the_anchor_lands_on_the_shape.py::test_a_trapezoid_anchors_up_its_own_slanted_side",
     "tests/test_the_anchor_lands_on_the_shape.py::test_an_ellipse_anchor_point_is_on_the_ellipse_and_in_the_anchors_direction",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_ray_anchor_is_on_the_outline_and_on_the_anchors_own_line",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_the_scan_can_tell_a_hull_anchor_from_a_ray_anchor",
+    "tests/test_every_flat_shape_anchors_as_bosl2_does.py::test_a_cross_anchors_to_its_box_and_that_is_ten_millimetres_off_the_shape",
 ]
 candidates = [
     "tests/test_sdf_flat_parity.py::test_distribute_on_path_unions_the_copies_into_one_shape",
@@ -947,6 +963,8 @@ note = '''
 The anchor language is exercised across faces, edges, corners and axis presets.
 
 **Accepting the vocabulary is not the same as answering it, and in two dimensions it was measured only for the first.** Every 2-D constructor took an `Anchor`; where that anchor *landed* was a different answer in each of four places, and `flat.polygon` did not answer it at all -- it handed the `Anchor`'s direction vector to a parameter that wanted millimetres, so `anchor=RIGHT` moved the shape 1mm right instead of 20mm left. T159 gave both backends one 2-D anchor model, `pybosl2._anchoring`'s port of BOSL2's `_find_anchor`, under the invariant worth stating: **for any anchor but CENTER the point lands on the shape's outline** -- on its convex hull where `atype=HULL` is asked for, which is the one case BOSL2 allows to be off the outline, and which is why `atype=INTERSECT` exists. A bounding-box corner satisfies neither: it is 4.14mm outside a circle of radius 10. See PAR-5 for the measurements and the other three defects.
+
+**T159 closed it for the facade; T160 closed it for the module.** The four shapes left over were CSG-only, so the cross-backend check could not see them, and all four were *on* their own outline -- a hull anchor of a convex shape is a vertex of it -- which is why "the anchor lands on the shape" could not see them either. What separates the rules is the sharper half of the same invariant: **for the `size=` and `extent=false` geometries the point is on the anchor's own line through the centre.** A hull point need not be, and when it is not, asking for `FRONT` moves the shape sideways -- 5.0mm for a Reuleaux triangle of radius 10, and the drift moved with the facet count. That line test is what the four now pass and what reading `shapes2d.scad` said they should. See B2-1 for the per-shape measurements.
 '''
 
 [[requirement]]

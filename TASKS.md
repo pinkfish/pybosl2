@@ -44,6 +44,7 @@ spec renumbers as items close, and all but S-46a have.
 | 23 | B-9 / PAR-4 | [T157](#t157--the-flat-façade-is-narrower-than-the-shapes-under-it-) ✅ | L |
 | 23 | B-9 / PAR-4 / B-3 | [T158](#t158--a-declared-option-that-quietly-does-nothing-) ✅ | L |
 | 24 | PAR-5 / C-10 / B2-1 | [T159](#t159--an-anchor-that-lands-in-thin-air-) ✅ | L |
+| 25 | B2-1 / C-10 | [T160](#t160--the-four-shapes-the-last-task-wrote-down-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8722,6 +8723,107 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T160 — The four shapes the last task wrote down ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-10 (one anchor vocabulary, accepted
+*and answered* everywhere).
+
+**Why:** T159 closed 2-D anchoring for the nine shapes on `pybosl2.flat` and recorded four
+CSG-only constructors it had measured and not fixed. They were invisible to both of its
+instruments at once — the cross-backend comparison needs two backends and these have one, and
+"the anchor lands on the shape" is already true of a hull anchor on a convex shape, because it is
+a vertex of it.
+
+### Re-measured before acting on it, and two of the four numbers were wrong
+
+| shape | T159 recorded | actually | why the difference |
+|---|---|---|---|
+| `teardrop2d(radius=10)` | 0.5241 mm at `FRONT_LEFT` | **5.0000 mm** at `BACK_LEFT` | 0.52 was its *best* diagonal. At `BACK_LEFT` the tip and a tangent point tie exactly, so the hull answered the middle of them — 5.0 mm from where the ray crosses. |
+| `ring(radius1=10, radius2=6)` | "not measured: `ring` composes two circles and keeps no outline to cast a ray against" | **4.1421 mm** at each corner | No outline is needed: the ray against a circle *is* the circle. |
+| `reuleaux_polygon(sides=3, radius=10)` | 5.0586 mm at `FRONT` | 5.0586 mm at `FRONT` | — |
+| `squircle(size=20)` | 1.6441 mm at `FRONT_LEFT` | 2.0711 mm at each corner | A different call; the rule is the same. |
+
+A recorded finding is a measurement with a shelf life. Re-measuring cost less than any one of the
+three would have cost to get wrong — `ring`'s note would have sent the work at a region class it
+does not need.
+
+### What BOSL2 does, read off `shapes2d.scad` rather than reconstructed
+
+| shape | BOSL2's `attachable`/`reorient` | ours, before | ours, now |
+|---|---|---|---|
+| `reuleaux_polygon` | `path=path, extent=false` | hull | `PathAnchor2D(extent=False)` |
+| `teardrop2d` | `path=path, extent=false` | hull | `PathAnchor2D(extent=False)` |
+| `ring` | `region=[outer, inner], extent=false` | a box of ±outer radius | `EllipseAnchor2D(outer, outer)` |
+| `squircle` | `size=size` for `atype="box"` (the default), `path=path, extent=true` for `"perim"` | hull, and no `atype` at all | `TrapezoidAnchor2D` / `PathAnchor2D`, by `atype` |
+
+`ring`'s `rgn_isect` scans both paths of the region and keeps the **farthest** crossing. Both
+circles are centred and the inner is the smaller, so the farthest is always the outer one, and the
+ray against a circle is the circle: closed form, no region class, and — like `circle` and `ellipse`
+since T159 — an anchor that does not move when the facet count does.
+
+### The invariant that tells the rules apart
+
+Not "the anchor lands on the shape", which all four already satisfied: these shapes are convex, so
+a hull extreme is a vertex of the outline. The sharper half of the same statement — **a 2-D anchor
+is a direction** — is what separates them: for the `size=` and `extent=false` geometries BOSL2's
+point lies on the anchor's own line through the centre, and a hull point need not. When it does
+not, asking for `FRONT` moves the shape **sideways**: 5.0 mm for a Reuleaux triangle of radius 10,
+and the drift moved with the facet count, exactly as the CSG circle's did before T159.
+
+### The instrument, and the one thing it cannot do
+
+The measurement is the **realized translation**, read out of the OpenSCAD dump: a constructor's
+whole anchoring contribution is that translation, so comparing it against the point BOSL2's rule
+names tests the thing itself rather than a consequence of it. The rule is transcribed from
+`attachments.scad::_find_anchor` a second time inside the test, because a test that called
+`pybosl2._anchoring` would agree with any defect in it.
+
+The dump prints 6 significant digits, which is enough to **break an exact tie**: a radius-10
+teardrop's tip and its two tangent points all reach exactly 10.0 along `BACK_LEFT`, and
+10.000000 against 10.000028 once printed. So a hull point recomputed from a dump answers one of
+the tied points where the library correctly answers the middle. Rather than loosen the tolerance
+until it merged them — which would have shifted a smooth curve's apex by ~0.012 mm, twelve times
+the tolerance — the `extent=true` rows are checked on the two properties that survive rounding:
+as far along the direction as the outline reaches, and no further sideways than the points that
+get there. The midpoint rule stays with T159's
+`test_a_tie_for_the_extreme_anchors_at_the_middle_of_it`, on a hexagon whose tie is exact in six
+digits, and the hull-versus-ray control writes the teardrop's tied points out as arithmetic.
+
+### What it closed
+
+* All four shapes, at every anchor, to 0.0. And the sweep is now **every** 2-D constructor against
+  the geometry its own `attachable()` call names — 22 cases over four rules (`r=`, `size=`,
+  `extent=false`, `extent=true`), with `test_the_two_tables_cover_what_shapes2d_exposes` failing if
+  a new 2-D name appears in neither the table nor the by-name exclusion list. Nine were already
+  right: `circle`, `ellipse`, `rect`, `square`, `right_triangle`, `trapezoid`, `regular_ngon`,
+  `polygon`, `star`, plus `egg`, `glued_circles`, `keyhole` and `supershape`.
+* **`squircle(atype=)` exists**, in both spellings, with BOSL2's own `"box"` default — it was not a
+  wrong default but an unreachable one. The two values coincide at the four edge anchors, where a
+  squircle meets its box, and differ by 2.0711 mm at the corners.
+* One validator for the `"box"`/`"perim"` vocabulary, `pybosl2._helpers.norm_perim_atype`. Two of
+  the three callers had grown a private copy with `rect():` hardcoded in the message, so `squircle`
+  would have been a third. `rect`'s copy also only ran on the treated branch after the dedup until
+  the test for it was written: a plain rectangle anchors to its box under either value, so the
+  branch is never taken and the validation has nothing it is needed for — which is exactly when an
+  unknown value slips through (B-9).
+* **A latent wrong bounding box, found by changing `ring`.** `_finish` derives the wrapper's
+  fallback box by applying the *box* anchor offset to the nominal size. That was right for `ring`
+  while `ring` anchored to its box and wrong the moment it anchored to its circle — 2.9289 mm per
+  axis at a corner anchor — and it had been wrong for `rect(atype=PERIM)` all along, by 0.5858 mm.
+  The fallback is only consulted when the native layer cannot report its own bounds, which is why
+  neither was visible. `_finish` takes the realized box now, and both pass it.
+
+### Found and not fixed
+
+`cross` is ours — BOSL2's `shapes2d.scad` has no `cross` — and it anchors to its bounding box,
+which on a concave shape is nowhere near the outline: `cross(size=30, anchor=BACK_RIGHT)` puts the
+origin **10 mm** out in a notch, the largest remaining 2-D anchor-off-the-shape in the library.
+The box is what makes a cross lay out in a grid; the ray is what every BOSL2 2-D shape that is
+neither a box nor a hull does. With no upstream rule to follow that is a decision rather than a
+defect, so the number is asserted where it stands
+(`test_a_cross_anchors_to_its_box_and_that_is_ten_millimetres_off_the_shape`) and cannot drift
+without someone choosing to move it.
 
 ## T159 — An anchor that lands in thin air ✅
 

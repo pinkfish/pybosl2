@@ -28,6 +28,9 @@ from pybosl2._helpers import (
     frag_count as _frag_count,
 )
 from pybosl2._helpers import (
+    norm_perim_atype as _norm_perim_atype,
+)
+from pybosl2._helpers import (
     pick_radius as _pick_radius,
 )
 from pybosl2._helpers import (
@@ -137,7 +140,6 @@ def square(
 #: `rect`'s anchor-type vocabulary. Deliberately not `AnchorType`, whose members are "hull",
 #: "box" and "intersect": BOSL2 gives `rect()` a box/perimeter choice and the round shapes a
 #: hull/intersect one, under the same parameter name.
-_RECT_ANCHOR_TYPES = tuple(m.value for m in RectAnchorType)
 
 
 @backend_only("csg", neutral="pybosl2.flat.rect")
@@ -183,19 +185,21 @@ def rect(
     )
     # `rect`'s anchor vocabulary is BOSL2's "box" / "perim", which is *not* `AnchorType`'s
     # "hull" / "box" / "intersect" -- the same parameter name carries two vocabularies, one per
-    # shape family, faithfully to BOSL2. So it cannot route through `norm_atype`, and it was
+    # shape family, faithfully to BOSL2. So it routes through `norm_perim_atype` -- shared with
+    # `squircle`, which takes the same two values (T160) -- rather than `norm_atype`, and it was
     # validated by nothing: anything other than "perim" fell through to the box branch, so `"prim"`
     # silently anchored to the bounding box. The two differ at the four *corner* anchors, where
     # "perim" lands on the middle of the corner's arc or chamfer; an edge anchor is the box face
     # under either, because that is where the straight edge is. The y=2-at-LEFT difference this
     # comment used to quote was the 2-D hull's missing tie-break, not a meaning (T116, T159).
-    if str(atype) not in _RECT_ANCHOR_TYPES:
-        raise Bosl2ValueError(
-            f"rect(): atype must be one of {', '.join(repr(a) for a in _RECT_ANCHOR_TYPES)}, got {atype!r}."
-        )
-    if complex_shape and str(atype) == RectAnchorType.PERIM:
+    # Validated whether or not the shape is treated: an untreated rectangle anchors to its box
+    # under either value, but `rect(size=20, atype="nonsense")` must still say so rather than
+    # quietly pick one (SPEC B-9).
+    perim = _norm_perim_atype(atype, caller="rect") is RectAnchorType.PERIM
+    if complex_shape and perim:
         offset = PathAnchor2D(path).offset(anchor)
-        return _finish(shape, offset, spin, size=sz, anchor=anchor)
+        box = ([offset[0] - sz[0] / 2, offset[1] - sz[1] / 2], [offset[0] + sz[0] / 2, offset[1] + sz[1] / 2])
+        return _finish(shape, offset, spin, size=sz, anchor=anchor, bbox=box)
     offset = _anchor_offset_box(sz, anchor)
     return _finish(shape, offset, spin, size=sz, anchor=anchor)
 
