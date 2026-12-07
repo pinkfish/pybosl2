@@ -2168,7 +2168,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">random</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">cast</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">PathAnchor2D</span><span class="p">,</span> <span class="n">path_anchor_2d</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">PathAnchor2D</span><span class="p">,</span> <span class="n">TrapezoidAnchor2D</span><span class="p">,</span> <span class="n">path_anchor_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">backend_only</span>
 
 <span class="c1"># Import base class and helper functions from shapes2d.base</span>
@@ -2182,6 +2182,9 @@
     <span class="n">frag_count</span> <span class="k">as</span> <span class="n">_frag_count</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">norm_perim_atype</span> <span class="k">as</span> <span class="n">_norm_perim_atype</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">pick_radius</span> <span class="k">as</span> <span class="n">_pick_radius</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -2189,6 +2192,7 @@
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">native</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">RectAnchorType</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.paths</span><span class="w"> </span><span class="kn">import</span> <span class="n">require_path</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.vectors</span><span class="w"> </span><span class="kn">import</span> <span class="n">unit</span>
@@ -2374,7 +2378,12 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">pointy</span><span class="p">:</span>
         <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="o">-</span><span class="n">cap_top</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">cap_top</span><span class="p">[</span><span class="mi">1</span><span class="p">]])</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="c1"># BOSL2 is `attachable(path=path, extent=false)`: the **ray**, not the hull. The hull answered</span>
+    <span class="c1"># a vertex of the circular part for the diagonal anchors, so `anchor=BACK_LEFT` on a radius-10</span>
+    <span class="c1"># teardrop came back at (-3.5355, 10.6066) where the ray crosses at (-7.0711, 7.0711) -- 5.0 mm</span>
+    <span class="c1"># away, and 3.54 mm of that is sideways off the anchor's own line. The four edge anchors already</span>
+    <span class="c1"># agreed. The ray always crosses: a teardrop is convex and contains its centre (T160).</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">extent</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
@@ -2649,6 +2658,7 @@
     <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
     <span class="n">squareness</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.5</span><span class="p">,</span>
     <span class="n">style</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"fg"</span><span class="p">,</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"RectAnchorType | str"</span> <span class="o">=</span> <span class="n">RectAnchorType</span><span class="o">.</span><span class="n">BOX</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
@@ -2665,12 +2675,22 @@
 <span class="sd">        size:       scalar or [x, y] size of the bounding box</span>
 <span class="sd">        squareness: 0 (circle) .. 1 (square); default 0.5</span>
 <span class="sd">        style:      only "fg" is supported</span>
+<span class="sd">        atype:      what ``anchor=`` measures against:</span>
+<span class="sd">                    :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box (BOSL2's default</span>
+<span class="sd">                    here too), or :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the squircle's own</span>
+<span class="sd">                    outline. The two coincide at the four edge anchors and differ at the corners.</span>
+<span class="sd">                    A string still works, since the enum is a ``StrEnum``.</span>
 <span class="sd">        anchor:     standard BOSL2 2-D anchor</span>
 <span class="sd">        spin:       standard BOSL2 2-D spin</span>
 <span class="sd">        fn: smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back out</span>
 <span class="sd">            to fa/fs.</span>
 <span class="sd">        fa: smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
 <span class="sd">        fs: smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: If *squareness* is outside 0..1, *style* is not ``"fg"``, or *atype* is</span>
+<span class="sd">            neither :attr:`~pybosl2.enums.RectAnchorType.BOX` nor</span>
+<span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.PERIM`.</span>
 
 <span class="sd">    Examples:</span>
 <span class="sd">        .. pythonscad-example::</span>
@@ -2687,7 +2707,19 @@
         <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s1">'squircle(): only the default "fg" style is ported.'</span><span class="p">)</span>
     <span class="n">path</span> <span class="o">=</span> <span class="n">_squircle_fg_path</span><span class="p">(</span><span class="n">sz</span><span class="p">,</span> <span class="n">squareness</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="c1"># BOSL2 offers both, and its default is the **box**: `attachable(size=size, extent=false)` for</span>
+    <span class="c1"># `atype="box"`, `attachable(path=path, extent=true)` for `atype="perim"`. We had neither the</span>
+    <span class="c1"># option nor the default -- always the hull -- so `anchor=FRONT_LEFT` on `squircle(20)` put the</span>
+    <span class="c1"># corner 2.0711 mm inside BOSL2's, and there was no spelling that reached the box at all. The</span>
+    <span class="c1"># two values coincide at the four edge anchors, because a squircle meets its box there, and</span>
+    <span class="c1"># differ at the corners, where `BOX` is out past the curve and `PERIM` is on it (T160).</span>
+    <span class="k">if</span> <span class="n">_norm_perim_atype</span><span class="p">(</span><span class="n">atype</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"squircle"</span><span class="p">)</span> <span class="ow">is</span> <span class="n">RectAnchorType</span><span class="o">.</span><span class="n">PERIM</span><span class="p">:</span>
+        <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">offset</span> <span class="o">=</span> <span class="n">TrapezoidAnchor2D</span><span class="p">(</span><span class="n">width1</span><span class="o">=</span><span class="n">sz</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">height</span><span class="o">=</span><span class="n">sz</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="c1"># No `size=`/`anchor=` metadata, deliberately: `_finish` turns those into a *fallback* bounding</span>
+    <span class="c1"># box computed with the box anchor rule, which would be 1.46 mm wrong under `atype=PERIM`. The</span>
+    <span class="c1"># native polygon reports its own bounds, so the fallback would only ever be the wrong answer.</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 

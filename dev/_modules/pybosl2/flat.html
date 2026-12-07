@@ -2168,11 +2168,10 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shape</span><span class="p">,</span> <span class="n">current_backend</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_anchor</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">circle_fit_2d</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">circle_fit_2d</span><span class="p">,</span> <span class="n">norm_perim_atype</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.defaults</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_res</span> <span class="k">as</span> <span class="n">_resolve_res</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">RectAnchorType</span><span class="p">,</span> <span class="n">VAlign</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatment</span><span class="p">,</span> <span class="n">Placement</span><span class="p">,</span> <span class="n">resolve_edge_treatment</span><span class="p">,</span> <span class="n">resolve_placement_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.paths</span><span class="w"> </span><span class="kn">import</span> <span class="n">require_path</span>
@@ -2579,13 +2578,15 @@
 <span class="sd">    Args:</span>
 <span class="sd">        atype: The value as given.</span>
 
+<span class="sd">    The check itself moved to `pybosl2._helpers.norm_perim_atype` in T160, when `squircle` became</span>
+<span class="sd">    the third caller of the same two-value vocabulary; this wrapper is kept because the façade</span>
+<span class="sd">    must reject the value *before* it picks a backend, so the message is the same either way.</span>
+
 <span class="sd">    Raises:</span>
 <span class="sd">        ValueError: If it is not one of `RectAnchorType`'s.</span>
 
 <span class="sd">    """</span>
-    <span class="n">legal</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">member</span><span class="o">.</span><span class="n">value</span> <span class="k">for</span> <span class="n">member</span> <span class="ow">in</span> <span class="n">RectAnchorType</span><span class="p">)</span>
-    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">atype</span><span class="p">)</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">legal</span><span class="p">:</span>
-        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rect(): atype must be one of </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">legal</span><span class="p">)</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">atype</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">norm_perim_atype</span><span class="p">(</span><span class="n">atype</span><span class="p">,</span> <span class="n">caller</span><span class="o">=</span><span class="s2">"rect"</span><span class="p">)</span>
 
 
 <div class="viewcode-block" id="rect">
