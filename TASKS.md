@@ -8814,16 +8814,45 @@ digits, and the hull-versus-ray control writes the teardrop's tied points out as
   The fallback is only consulted when the native layer cannot report its own bounds, which is why
   neither was visible. `_finish` takes the realized box now, and both pass it.
 
-### Found and not fixed
+### The one anchor nobody upstream defines
 
-`cross` is ours — BOSL2's `shapes2d.scad` has no `cross` — and it anchors to its bounding box,
-which on a concave shape is nowhere near the outline: `cross(size=30, anchor=BACK_RIGHT)` puts the
-origin **10 mm** out in a notch, the largest remaining 2-D anchor-off-the-shape in the library.
-The box is what makes a cross lay out in a grid; the ray is what every BOSL2 2-D shape that is
-neither a box nor a hull does. With no upstream rule to follow that is a decision rather than a
-defect, so the number is asserted where it stands
-(`test_a_cross_anchors_to_its_box_and_that_is_ten_millimetres_off_the_shape`) and cannot drift
-without someone choosing to move it.
+`cross` was the last 2-D anchor landing clear of its own shape: a cross is concave, so its
+bounding-box corner is out in a notch — **10 mm** from the outline for
+`cross(size=30, anchor=BACK_RIGHT)`.
+
+BOSL2 has no `cross` to follow, and not in the sense of "not ported". Its only `cross` is an
+**example in `WRITING_DOCS.md`** — `square([size, size/3], center=true)` unioned with
+`square([size/3, size], center=true)` — a bare pair of squares with no `attachable()` at all,
+which is where this constructor's arms-at-a-third default comes from. So the rule was ours to
+pick, and all three were measured before picking one:
+
+| `cross(size=30)` at `BACK_RIGHT` | anchor point | distance from the outline |
+|---|---|---|
+| `atype=BOX` (what it did) | (15, 15) | **10.0 mm** |
+| `atype=HULL` | (10, 10) | 5.0 mm |
+| `atype=INTERSECT` (the default now) | (5, 5) | **0.0** |
+
+The ray is the only one of the three that lands on the shape at every anchor and every arm width,
+and it degenerates to the box exactly when the arms fill the size, which is the other end of the
+range a rule has to be right at. The box is still reachable as `atype=BOX`, so this is a change of
+default rather than a loss of behaviour.
+
+**The hull was rejected for a reason worth recording:** its answer changes *kind* with the arm
+width. On an equal-armed cross the two extremes tie across the notch and the midpoint of them is
+5 mm clear of the shape; with unequal arms there is no tie and the answer is a vertex, on the
+shape. A rule that is sometimes on the outline and sometimes not, depending on an argument, is a
+poor default even where each individual answer is defensible.
+
+Two things fell out of making the change:
+
+* **`center=` is a bounding-box alignment, not an anchor.** It was spelled as
+  `anchor=LEFT+FRONT`, which was harmless only while the anchor rule *was* the box — under the ray
+  it would have put `center=False`'s corner 10 mm inside, at (−10, −10) instead of (0, 0). It is
+  computed as a box offset directly now, independent of `atype`, which is what it always meant.
+* **An arm wider than the overall size on its own axis is refused.** It is a plus with overhanging
+  arms rather than a cross, the twelve-point outline is self-crossing for it, and it used to build
+  in silence (E-4). The boundary case, an arm exactly as wide as the size, is legal: that is a
+  rectangle, and all three rules agree on it.
 
 ## T159 — An anchor that lands in thin air ✅
 

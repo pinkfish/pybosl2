@@ -52,13 +52,18 @@ midpoint rule itself is held next door, on a hexagon whose tie is exact in six d
 why this module's hull-versus-ray control writes the teardrop's tied points out as arithmetic
 instead of reading them back.
 
-`cross` is in the table with no BOSL2 column, because BOSL2's `shapes2d.scad` has no `cross`: it
-is ours, and the bounding box is our own choice for it. It is the one 2-D anchor left in the
-library that lands clear of its shape -- `cross(size=30, anchor=BACK_RIGHT)` puts the origin
-**10 mm** out in a notch, because a cross is concave and its box corner is nowhere near it. Both
-readings are defensible (the box is what makes a cross lay out in a grid; the ray is what every
-BOSL2 2-D shape that is neither a box nor a hull does), there is no upstream rule to follow, and
-so it is asserted here as it stands rather than changed (T160).
+`cross` is in the table with no BOSL2 column, because BOSL2 has no `cross` to compare against:
+its only one is an example in `WRITING_DOCS.md`, `square([size, size/3])` unioned with
+`square([size/3, size])`, a bare pair of squares with **no `attachable()` at all** -- which is
+where this constructor's arms-at-a-third default comes from, and why there was no upstream rule to
+follow. The bounding box was the wrong choice anyway: a cross is concave, so its box corner is out
+in a notch, **10 mm** from the outline for `cross(size=30, anchor=BACK_RIGHT)`. Of the three rules
+the ray is the only one that lands on the shape at every anchor and every arm width, and it
+degenerates to the box when the arms fill the size, so it is the default now; the box is still
+reachable as `atype=BOX`, which is what makes the change a default rather than a loss. The hull
+was not chosen because its answer changes *kind* with the arm width -- 5 mm clear of an
+equal-armed cross, where the two tied extremes straddle the notch, and on a vertex when the arms
+differ (T160).
 """
 
 from __future__ import annotations
@@ -72,7 +77,7 @@ from pybosl2 import flat
 from pybosl2 import shapes2d as s2
 from pybosl2._backend import use_backend
 from pybosl2._edges_lang import Anchor
-from pybosl2._helpers import norm_perim_atype
+from pybosl2._helpers import AnchorType, norm_perim_atype
 from pybosl2.enums import RectAnchorType
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.path2d import Path2D
@@ -127,7 +132,8 @@ RULES: list[tuple[str, str, dict[str, object], tuple[float, ...] | None]] = [
     ("polygon", "extent", {"path": Path2D([[0, 0], [20, 0], [20, 10], [0, 14]])}, None),
     ("squircle", "extent", {"size": 20, "atype": "perim"}, None),
     # Ours, with no BOSL2 counterpart: see the module docstring.
-    ("cross", "size", {"size": 30}, (30.0, 30.0, None, 0.0)),
+    ("cross", "isect", {"size": 30}, None),
+    ("cross", "isect", {"size": [30, 20], "arm_width": [10, 6]}, None),
 ]
 
 #: What `pybosl2.shapes2d` exposes that has no anchor to check, each for a stated reason. Anything
@@ -388,6 +394,39 @@ def _distance_to_outline(points: list[list[float]]) -> float:
     return best
 
 
+def _cross_outline(size: object, arm_width: object = None) -> list[list[float]]:
+    """Return a cross's twelve-point outline, written out rather than read back.
+
+    `cross` is built as a *union* of two overlapping rectangles, so its dump holds two polygons
+    and neither is the shape: a point on one rectangle's boundary can be well inside the union, so
+    the distance to the nearer component boundary is not the distance to the outline. The ray and
+    hull rules survive that (the farthest crossing over the components is the union's crossing, and
+    the extreme over all their points is the union's extreme), but "it landed on the outline" does
+    not, so that one claim is made against this transcription of the shape instead.
+
+    Args:
+        size: The ``size=`` argument as given, a scalar or a pair.
+        arm_width: The ``arm_width=`` argument, or None for the arms-at-a-third default.
+
+    Returns:
+        The outline, in order.
+
+    """
+    sz = [float(size), float(size)] if isinstance(size, (int, float)) else [float(size[0]), float(size[1])]  # type: ignore[index]
+    if arm_width is None:
+        arm = [sz[0] / 3, sz[1] / 3]
+    elif isinstance(arm_width, (int, float)):
+        arm = [float(arm_width), float(arm_width)]
+    else:
+        arm = [float(arm_width[0]), float(arm_width[1])]  # type: ignore[index]
+    hx, hy, tx, ty = sz[0] / 2, sz[1] / 2, arm[0] / 2, arm[1] / 2
+    return [
+        [hx, -ty], [hx, ty], [tx, ty], [tx, hy],
+        [-tx, hy], [-tx, ty], [-hx, ty], [-hx, -ty],
+        [-tx, -ty], [-tx, -hy], [tx, -hy], [tx, -ty],
+    ]  # fmt: skip
+
+
 def _placed(name: str, kwargs: dict[str, object], anchor: str) -> list[list[float]]:
     """Return the realized outline of one anchored call, moved as the constructor moved it.
 
@@ -397,12 +436,13 @@ def _placed(name: str, kwargs: dict[str, object], anchor: str) -> list[list[floa
         anchor: The `Anchor` member's name.
 
     Returns:
-        The points of the first outline in the dump, translated.
+        The outline's points, translated.
 
     """
     dump = _dump(name, kwargs, anchor)
     at = _offset(dump)
-    return [[p[0] + at[0], p[1] + at[1]] for p in _outlines(dump)[0]]
+    local = _cross_outline(kwargs["size"], kwargs.get("arm_width")) if name == "cross" else _outlines(dump)[0]
+    return [[p[0] + at[0], p[1] + at[1]] for p in local]
 
 
 def _label(name: str, kwargs: dict[str, object]) -> str:
@@ -642,18 +682,95 @@ def test_a_squircles_two_anchor_types_differ_at_the_corners_only() -> None:
         assert math.dist(box, perim) == pytest.approx(2.0711, abs=1e-3)
 
 
-def test_a_cross_anchors_to_its_box_and_that_is_ten_millimetres_off_the_shape() -> None:
-    """Pin the one 2-D anchor left that lands clear of its own shape, measured and not changed.
+def test_a_cross_anchors_on_itself_and_offers_the_rule_it_used_to_have() -> None:
+    """Check the one 2-D shape whose anchor rule is nobody's but ours.
 
-    `cross` has no counterpart in BOSL2's `shapes2d.scad`, so there is no upstream rule to follow
-    and the box is our own choice. A cross is concave, so its box corner is out in a notch: for
-    `cross(size=30)`, whose arms are a third of that, 10 mm from the nearest point of the outline.
-    Asserted here so the number cannot drift without someone deciding to move it.
+    BOSL2 has no `cross`: its only one is an example in `WRITING_DOCS.md`, a bare union of two
+    squares with no `attachable()` at all -- which is where this constructor's arms-at-a-third
+    default comes from, and why there was no upstream rule to follow. The bounding box was the
+    wrong choice, because a cross is concave and its box corner is out in a notch; the ray is the
+    only one of the three rules that lands on the shape at every anchor and every arm width. The
+    old behaviour is still reachable as `atype=BOX`, which is what makes the change a default and
+    not a loss.
     """
-    at = _offset(_dump("cross", {"size": 30}, "BACK_RIGHT"))
-    assert at == pytest.approx([-15.0, -15.0], abs=1e-4)
-    outline = _placed("cross", {"size": 30}, "BACK_RIGHT")
-    assert _distance_to_outline(outline) == pytest.approx(10.0, abs=1e-3)
+    outline = _cross_outline(30)
+    corner = "BACK_RIGHT"
+    for atype, want, off_the_shape in (
+        (AnchorType.INTERSECT, [-5.0, -5.0], 0.0),
+        (AnchorType.BOX, [-15.0, -15.0], 10.0),
+        (AnchorType.HULL, [-10.0, -10.0], 5.0),
+    ):
+        at = _offset(str(s2.cross(size=30, anchor=Anchor.BACK_RIGHT, atype=atype)))
+        assert at == pytest.approx(want, abs=1e-6), f"atype={atype} put the offset at {at}"
+        moved = [[p[0] + at[0], p[1] + at[1]] for p in outline]
+        assert _distance_to_outline(moved) == pytest.approx(off_the_shape, abs=1e-6)
+    # The string spellings reach the same geometry as the enum members.
+    for spelling, member in (("intersect", AnchorType.INTERSECT), ("box", AnchorType.BOX), ("hull", AnchorType.HULL)):
+        assert _offset(str(s2.cross(size=30, anchor=Anchor.BACK_RIGHT, atype=spelling))) == pytest.approx(
+            _offset(str(s2.cross(size=30, anchor=Anchor.BACK_RIGHT, atype=member))), abs=1e-12
+        )
+    # The four edge anchors are the same point under all three, because a cross meets its box there.
+    for anchor in ("LEFT", "RIGHT", "FRONT", "BACK"):
+        points = {
+            tuple(_offset(_dump("cross", {"size": 30, "atype": a}, anchor))) for a in ("intersect", "box", "hull")
+        }
+        assert len(points) == 1, f"{anchor} should be one point under every atype, got {points}"
+    assert _offset(_dump("cross", {"size": 30}, corner)) == pytest.approx([-5.0, -5.0], abs=1e-9)
+
+
+def test_a_crosss_hull_anchor_changes_character_with_the_arm_width() -> None:
+    """Record why the hull was not the rule chosen, with both of its answers.
+
+    With equal arms the two extremes tie across the notch and the midpoint of them is 5 mm clear
+    of the shape; with unequal arms there is no tie and the answer is a vertex, on the shape. A
+    rule whose answer changes kind with an argument is a poor default even where it is defensible.
+    """
+    equal = _placed("cross", {"size": 30, "atype": "hull"}, "BACK_RIGHT")
+    assert _distance_to_outline(equal) == pytest.approx(5.0, abs=1e-6)
+    unequal = _placed("cross", {"size": [30, 20], "arm_width": [10, 6], "atype": "hull"}, "BACK_RIGHT")
+    assert _distance_to_outline(unequal) == pytest.approx(0.0, abs=1e-6)
+    assert _offset(_dump("cross", {"size": [30, 20], "arm_width": [10, 6], "atype": "hull"}, "BACK_RIGHT")) == (
+        pytest.approx([-15.0, -3.0], abs=1e-6)
+    )
+
+
+def test_a_cross_whose_arms_fill_its_size_anchors_exactly_like_the_box() -> None:
+    """Check the degenerate end: arms as wide as the shape make a rectangle, so the rules agree.
+
+    The ray rule has to be right at both ends of the arm-width range, not only in the middle.
+    """
+    for anchor in [a for a in ANCHORS if a != "CENTER"]:
+        ray = _offset(_dump("cross", {"size": 30, "arm_width": 30}, anchor))
+        box = _bosl2_point("size", anchor, [], (30.0, 30.0, None, 0.0))
+        assert ray == pytest.approx([-box[0], -box[1]], abs=1e-6)
+
+
+def test_a_crosss_center_flag_stays_a_bounding_box_alignment() -> None:
+    """Check that `center=` did not move when the anchor rule did.
+
+    `center=False` means "put the box's front-left corner on the origin", which is a box offset
+    whatever `atype` the caller asked for. It used to be spelled as `anchor=LEFT+FRONT` and routed
+    through the anchor rule, which was harmless only while that rule *was* the box: under the ray
+    it would have put the corner 10 mm inside, at (-10, -10) instead of (0, 0).
+    """
+    assert _offset(str(s2.cross(size=30, center=False))) == pytest.approx([15.0, 15.0], abs=1e-9)
+    assert _offset(str(s2.cross(size=30, center=True))) == pytest.approx([0.0, 0.0], abs=1e-9)
+    # And it is unmoved by an `atype` given alongside it.
+    assert _offset(str(s2.cross(size=30, center=False, atype="intersect"))) == pytest.approx([15.0, 15.0], abs=1e-9)
+
+
+def test_a_cross_with_an_overhanging_arm_is_refused() -> None:
+    """Check the input that has no cross-shaped outline at all.
+
+    An arm wider than the overall size on its own axis is a plus with overhanging arms, and the
+    twelve-point outline is self-crossing for it. It used to build silently (SPEC E-4).
+    """
+    with pytest.raises(Bosl2ValueError, match=r"cross\(\): an arm cannot be wider"):
+        s2.cross(size=10, arm_width=20)
+    with pytest.raises(Bosl2ValueError, match=r"cross\(\): an arm cannot be wider"):
+        s2.cross(size=[30, 10], arm_width=[10, 20])
+    # The boundary case itself is legal: equal is a rectangle, not an overhang.
+    assert s2.cross(size=30, arm_width=30).size == pytest.approx([30.0, 30.0], abs=1e-9)
 
 
 def test_one_validator_serves_every_atype_that_means_box_or_perim() -> None:

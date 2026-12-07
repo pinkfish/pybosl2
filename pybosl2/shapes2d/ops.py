@@ -16,8 +16,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
+from pybosl2._anchoring import path_anchor_2d as _path_anchor_2d
 from pybosl2._backend import backend_only
 from pybosl2._edges_lang import Anchor
+from pybosl2._helpers import AnchorType
 from pybosl2._native import native
 from pybosl2.constants import CENTER
 from pybosl2.exceptions import Bosl2ValueError
@@ -261,6 +263,7 @@ def cross(
     center: bool | None = None,
     anchor: Anchor | Sequence[float] = CENTER,
     spin: float = 0,
+    atype: "str | AnchorType" = AnchorType.INTERSECT,
 ) -> Bosl2Shape2D:
     """Return a 2-D cross (plus) shape: two perpendicular centred rectangles.
 
@@ -268,12 +271,24 @@ def cross(
         size:      overall size, a scalar square or ``[width, length]`` (default ``[10, 10]``).
         arm_width: width of each arm; a scalar or ``[horizontal, vertical]`` pair.
                    When *None* (default) the arms are one-third of the overall size.
-        center:    centre alignment (default True).
+        center:    centre alignment (default True). This is a *bounding-box* alignment and stays
+                   one whatever *atype* says: ``center=False`` puts the box's front-left corner on
+                   the origin.
         anchor:    anchor point (default CENTER).
         spin:      Z-axis rotation in degrees after anchor (default 0).
+        atype:     what ``anchor=`` measures against.
+                   :attr:`~pybosl2._helpers.AnchorType.INTERSECT` (the default) casts a ray from
+                   the centre and lands on the outline;
+                   :attr:`~pybosl2._helpers.AnchorType.BOX` is the bounding box, which on a cross
+                   is 10mm clear of the shape at a corner anchor for ``size=30``; and
+                   :attr:`~pybosl2._helpers.AnchorType.HULL` is the convex hull's extreme.
 
     Returns:
         A :class:`Bosl2Shape2D` wrapping the cross polygon.
+
+    Raises:
+        Bosl2ValueError: If an arm is wider than the overall size on its own axis, which is not a
+            cross but a plus with overhanging arms, and has no outline this can anchor to.
 
     Examples:
         .. pythonscad-example::
@@ -291,20 +306,45 @@ def cross(
     else:
         aw = [float(arm_width[0]), float(arm_width[1])]
 
+    if aw[0] > sz[0] or aw[1] > sz[1]:
+        raise Bosl2ValueError(
+            f"cross(): an arm cannot be wider than the overall size on its own axis; got "
+            f"arm_width={aw} against size={sz}. An arm that overhangs is a different shape, and "
+            f"not one with a cross-shaped outline to anchor to."
+        )
     hw_x, hw_y = sz[0] / 2, sz[1] / 2
     htx, hty = aw[0] / 2, aw[1] / 2
-
-    use_anchor = anchor
-    if center is not None:
-        use_anchor = CENTER if center else Anchor.LEFT + Anchor.FRONT
 
     ha_pts = [[-hw_x, -hty], [hw_x, -hty], [hw_x, hty], [-hw_x, hty]]
     va_pts = [[-htx, -hw_y], [htx, -hw_y], [htx, hw_y], [-htx, hw_y]]
     ha_shape = Bosl2Shape2D(_opolygon(ha_pts))
     va_shape = Bosl2Shape2D(_opolygon(va_pts))
     shape = ha_shape | va_shape
-    offset = _anchor_offset_box(sz, use_anchor)
-    return _finish(shape, offset, spin, size=sz, anchor=use_anchor)
+
+    # `center=` is a *bounding-box* alignment, not an anchor, and conflating the two is what made
+    # this look like a conflict: `center=False` means "put the box's front-left corner on the
+    # origin", which is the box offset whatever `atype` the caller asked for. Routing it through
+    # `anchor=` was harmless only while the anchor rule *was* the box (T160).
+    if center is not None:
+        offset = _anchor_offset_box(sz, CENTER if center else Anchor.LEFT + Anchor.FRONT)
+        return _finish(shape, offset, spin, size=sz, anchor=CENTER if center else Anchor.LEFT + Anchor.FRONT)
+
+    # BOSL2 has no `cross` to follow: its only one is an example in `WRITING_DOCS.md`, a bare union
+    # of two squares with no `attachable()` at all, which is where this constructor's arms-at-a-
+    # third default comes from. So the rule is ours to choose, and the bounding box was the wrong
+    # choice: a cross is concave, so its box corner is out in a notch -- 10mm from the outline for
+    # `cross(size=30)`, the largest 2-D anchor-off-the-shape left in the library after T160. The
+    # ray is the only one of the three that lands on the shape at every anchor and every arm
+    # width, and it degenerates to the box when the arms fill the size. The hull is off by 5mm at a
+    # corner of an *equal*-armed cross, where the two tied extremes straddle the notch, and lands
+    # on a vertex when the arms differ -- a rule whose answer changes character with the arm width.
+    path = [
+        [hw_x, -hty], [hw_x, hty], [htx, hty], [htx, hw_y],
+        [-htx, hw_y], [-htx, hty], [-hw_x, hty], [-hw_x, -hty],
+        [-htx, -hty], [-htx, -hw_y], [htx, -hw_y], [htx, -hty],
+    ]  # fmt: skip
+    offset = _path_anchor_2d(path, atype).offset(anchor)
+    return _finish(shape, offset, spin, size=sz, anchor=anchor)
 
 
 # ---------------------------------------------------------------------------

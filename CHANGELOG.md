@@ -16,9 +16,10 @@ backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, 
 `ellipse(uniform=True)`, every `regular_ngon(chamfer=)`, and **any 2-D shape built with an
 `anchor=` other than `CENTER`** — the last two are worth reading about below before you upgrade a
 model that positions flat shapes, and the anchor change reaches `ring`, `reuleaux_polygon`,
-`teardrop2d` and `squircle` as well as the nine shapes on the façade. An n-gon chamfer that used
-to build a self-intersecting outline, and a `rect(atype=)` or `squircle(atype=)` outside its own
-vocabulary, now raise. Read "Output changes" before upgrading a model that uses one.
+`teardrop2d`, `squircle` and `cross` as well as the nine shapes on the façade. An n-gon chamfer
+that used to build a self-intersecting outline, a `rect(atype=)` or `squircle(atype=)` outside its
+own vocabulary, and a `cross(arm_width=)` wider than its own `size`, now raise. Read "Output
+changes" before upgrading a model that uses one.
 
 ### Output changes
 
@@ -75,6 +76,21 @@ vocabulary, now raise. Read "Output changes" before upgrading a model that uses 
   corner was out past the curve, the same arithmetic that was wrong for a box-anchored circle — and
   2.0711mm at every corner of `squircle(size=20)`. The four edge anchors were already right for all
   four shapes. `ring`'s anchor also no longer moves when its facet count does.
+
+- **`cross(anchor=)` lands on the cross instead of on its bounding box.** A cross is concave, so
+  the box corner is out in a notch: `cross(size=30, anchor=BACK_RIGHT)` used to put the origin
+  **10 mm** clear of the shape. BOSL2 has no `cross` to follow — its only one is an example in
+  `WRITING_DOCS.md` with no `attachable()` at all, which is where this constructor's
+  arms-at-a-third default comes from — so all three rules were measured and the one that lands on
+  the shape at every anchor and every arm width was made the default: a ray from the centre, which
+  puts `BACK_RIGHT` on the inner corner at (5, 5). The four edge anchors are unchanged; only the
+  four corner anchors move. **The old behaviour is one keyword away**, `cross(atype=BOX)`, and
+  `atype=HULL` is there too. `center=` is unaffected — it is a bounding-box alignment and is
+  computed as one now rather than being routed through the anchor.
+
+- **`cross(arm_width=)` wider than `size` on the same axis now raises.** That is a plus with
+  overhanging arms rather than a cross, its outline is self-crossing, and it used to build in
+  silence. An arm exactly as wide as the size is still legal — that is a rectangle.
 
 - **`squircle(atype=)` exists.** BOSL2 gives a squircle the same two anchor types a rounded `rect`
   has, `"box"` and `"perim"`, and defaults to `"box"`; this port had neither the parameter nor the
@@ -240,6 +256,9 @@ vocabulary, now raise. Read "Output changes" before upgrading a model that uses 
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **`cross(atype=)`**, with `AnchorType.INTERSECT` (the new default), `BOX` (what it did before)
+  and `HULL`. See "Output changes" for why the default moved.
 
 - **`squircle(atype=)`**, BOSL2's two anchor types for a squircle — `RectAnchorType.BOX` (the
   default, as it is upstream) and `RectAnchorType.PERIM`, the squircle's own outline. See "Output
