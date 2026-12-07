@@ -16,20 +16,13 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, cast
 
+from pybosl2._anchoring import PathAnchor2D, TrapezoidAnchor2D
+from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
 from pybosl2._backend import backend_only
 
 # Import base class and helper functions from shapes2d.base
 from pybosl2._helpers import (
-    anchor_offset_box as _anchor_offset_box,
-)
-from pybosl2._helpers import (
-    anchor_offset_hull as _anchor_offset_hull,
-)
-from pybosl2._helpers import (
     arc_points as _arc_points,
-)
-from pybosl2._helpers import (
-    circle_pts as _circle_pts,
 )
 from pybosl2._helpers import (
     frag_count as _frag_count,
@@ -38,13 +31,10 @@ from pybosl2._helpers import (
     pick_radius as _pick_radius,
 )
 from pybosl2._helpers import (
-    polar_to_xy as _polar_to_xy,
-)
-from pybosl2._helpers import (
     rect_path as _rect_path,
 )
 from pybosl2._helpers import (
-    rotate2d as _rotate2d,
+    regular_ngon_path as _regular_ngon_path,
 )
 from pybosl2._native import native
 from pybosl2.constants import CENTER
@@ -134,7 +124,10 @@ def square(
     if rounding != 0 or chamfer != 0:
         path = _rect_path(sz, rounding=rounding, chamfer=chamfer, fn=fn, fa=fa, fs=fs)
         shape = _opolygon(path)
-        offset = _anchor_offset_hull(path, use_anchor)
+        # The box, treated or not: BOSL2's `square` is `attachable(size=size)` and has no
+        # anchor type to choose. `rect(atype=PERIM)` is the way to ask for the treated outline,
+        # and it is the same request on both backends now (T159).
+        offset = _anchor_offset_box(sz, use_anchor)
         return _finish(shape, offset, spin or 0, size=sz, anchor=use_anchor)
     shape = _osquare(sz, center=True)
     offset = _anchor_offset_box(sz, use_anchor)
@@ -192,16 +185,16 @@ def rect(
     # "hull" / "box" / "intersect" -- the same parameter name carries two vocabularies, one per
     # shape family, faithfully to BOSL2. So it cannot route through `norm_atype`, and it was
     # validated by nothing: anything other than "perim" fell through to the box branch, so `"prim"`
-    # silently anchored to the bounding box. The two differ -- a rounded 20x10 rect anchored LEFT
-    # centres at y=0 under "box" and at `5 - rounding` under "perim" -- y=2 for the rounding of 3
-    # this comment used to quote without naming it, and 4.0 and 3.0 for roundings of 1 and 2,
-    # measured in T152. The anchor lands where the rounded edge is tangent (T116).
+    # silently anchored to the bounding box. The two differ at the four *corner* anchors, where
+    # "perim" lands on the middle of the corner's arc or chamfer; an edge anchor is the box face
+    # under either, because that is where the straight edge is. The y=2-at-LEFT difference this
+    # comment used to quote was the 2-D hull's missing tie-break, not a meaning (T116, T159).
     if str(atype) not in _RECT_ANCHOR_TYPES:
         raise Bosl2ValueError(
             f"rect(): atype must be one of {', '.join(repr(a) for a in _RECT_ANCHOR_TYPES)}, got {atype!r}."
         )
     if complex_shape and str(atype) == RectAnchorType.PERIM:
-        offset = _anchor_offset_hull(path, anchor)
+        offset = PathAnchor2D(path).offset(anchor)
         return _finish(shape, offset, spin, size=sz, anchor=anchor)
     offset = _anchor_offset_box(sz, anchor)
     return _finish(shape, offset, spin, size=sz, anchor=anchor)
@@ -270,112 +263,19 @@ def polygon(
     # Iterating a Path2D yields numpy rows: the native accepts them, but no annotation of
     # `polygon()` describes that, and every other native polygon call in this package already
     # hands over plain floats because the FFI boundary rejects numpy scalars elsewhere (T124).
-    return _finish(_opolygon([[float(point[0]), float(point[1])] for point in path]), anchor, spin)
+    points = [[float(point[0]), float(point[1])] for point in path]
+    # `_finish`'s second argument is an *offset* in millimetres, and every other constructor in
+    # this package computes one. This one handed it the anchor **vector**, so `anchor=RIGHT`
+    # moved the polygon 1 mm right instead of bringing its right-hand extreme to the origin --
+    # a 21 mm disagreement with the field backend on a 20x14 outline, and the only one of the
+    # nine flat constructors whose anchor did not land on the shape at all (T159).
+    offset = PathAnchor2D(points).offset(anchor)
+    return _finish(_opolygon(points), offset, spin)
 
 
 # ---------------------------------------------------------------------------
 # Section: Polygons
 # ---------------------------------------------------------------------------
-
-
-def _ngon_treatment_inset(sides: int, radius: float, rounding: float, chamfer: float) -> float:
-    """Return how far a corner treatment pulls a vertex in, or refuse a size that cannot fit.
-
-    Both treatments inset the vertex by ``amount / sin(half_angle)`` along its own axis, so the
-    inset is shared; the limits are **not**, and conflating them is the defect T157 found.
-
-    * A **rounding**'s arcs meet exactly when ``inset >= radius``, so that is its limit and it is
-      the one BOSL2 states. Measured exact against the field right up to it.
-    * A **chamfer**'s face reaches ``chamfer * cot(180/n)`` either side of the inset vertex, which
-      runs out of room far sooner: it has to stay inside its own half-step, or neighbouring faces
-      cross and the outline self-intersects. For a 12-gon of radius 10 the two limits are 9.66 and
-      0.668 -- a factor of 14 -- and every crossed shape in between was built and extruded in
-      silence, because the rounding's guard was the only one there (SPEC E-8).
-
-    Args:
-        sides: the number of sides.
-        radius: the circumradius.
-        rounding: the rounding asked for, or 0.
-        chamfer: the chamfer asked for, or 0.
-
-    Returns:
-        The inset, in mm.
-
-    Raises:
-        Bosl2ValueError: if the treatment is too large for this polygon, with the limit named.
-
-    """
-    half_angle = math.radians((180 - 360.0 / sides) / 2)
-    inset = (chamfer or rounding) / math.sin(half_angle)
-    if inset >= radius:
-        treatment = "chamfer" if chamfer else "rounding"
-        raise Bosl2ValueError(
-            f"{treatment} value {chamfer or rounding} is too large for a {sides}-gon of radius {radius}."
-        )
-    step = math.radians(180.0 / sides)
-    limit = radius / (1 / math.tan(step) ** 2 + 1 / math.cos(step))
-    if chamfer > limit:
-        raise Bosl2ValueError(
-            f"chamfer value {chamfer} is too large for a {sides}-gon of radius {radius}: "
-            f"above {limit:.6g} the chamfer faces of neighbouring corners cross each "
-            f"other. Use a smaller chamfer, or more sides."
-        )
-    return inset
-
-
-def _regular_ngon_path(
-    sides: int,
-    radius: float,
-    rounding: float = 0,
-    chamfer: float = 0,
-    realign: bool = False,
-    align_tip: Sequence[float] | None = None,
-    align_side: Sequence[float] | None = None,
-    fn: int | None = None,
-    fa: float | None = None,
-    fs: float | None = None,
-) -> list[list[float]]:
-    if not rounding and not chamfer:
-        path = _circle_pts(radius, sides)
-    else:
-        if rounding and chamfer:  # pragma: no cover
-            # defensive: regular_ngon(), the only caller, rejects the combination before it builds
-            # the path.
-            raise Bosl2ValueError("Cannot set both rounding and chamfer at the same time on an n-gon.")
-        half_angle = math.radians((180 - 360.0 / sides) / 2)
-        inset: float = _ngon_treatment_inset(sides, radius, rounding, chamfer)
-        steps = max(1, int(_frag_count(radius, fn, fa, fs) // sides))
-        path2: list[list[float]] = []
-        for i in range(sides):
-            a = 360 - i * 360.0 / sides
-            p = _polar_to_xy(radius - inset, a)
-            if chamfer:
-                half_angle = math.radians(180.0 / sides)
-                chamf_len = chamfer / math.sin(half_angle) * math.cos(half_angle)
-                c1 = [
-                    p[0] + chamf_len * math.cos(math.radians(a - 90)),
-                    p[1] + chamf_len * math.sin(math.radians(a - 90)),
-                ]
-                c2 = [
-                    p[0] + chamf_len * math.cos(math.radians(a + 90)),
-                    p[1] + chamf_len * math.sin(math.radians(a + 90)),
-                ]
-                path2.append(c1)
-                path2.append(c2)
-            else:
-                path2.extend(_arc_points(steps, rounding, a + 180.0 / sides, -360.0 / sides, p))
-        maxx_idx = max(range(len(path2)), key=lambda k: path2[k][0])
-        path = path2[maxx_idx:] + path2[:maxx_idx]
-    extra_rot = 0.0
-    if align_tip is not None:
-        extra_rot += math.degrees(math.atan2(align_tip[1], align_tip[0]))
-    elif align_side is not None:
-        extra_rot += math.degrees(math.atan2(align_side[1], align_side[0])) + 180.0 / sides
-    if realign:
-        extra_rot -= 180.0 / sides
-    if extra_rot:
-        path = [_rotate2d(p, extra_rot) for p in path]
-    return path
 
 
 @backend_only("csg")
@@ -472,7 +372,9 @@ def regular_ngon(
         fs=fs,
     )
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    # `reorient(..., path=path, extent=false)`: BOSL2 anchors a regular polygon by casting a ray
+    # from the centre, not by its extreme vertex, and gives it no anchor type to choose (T159).
+    offset = PathAnchor2D(path, extent=False).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -885,5 +787,8 @@ def trapezoid(
         raise Bosl2ValueError("Degenerate trapezoid geometry.")
     path = _trapezoid_path(height, width1, width2, shift, chamfer, rounding, flip, fn, fa, fs)
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    # `reorient(..., size=[w1, h], size2=w2, shift=shift)`: the X anchor is interpolated at the
+    # anchor's own height, so `RIGHT` is the midpoint of the slanted side. The hull answered the
+    # wider base's corner instead -- 6.5 mm away on a 20/10 trapezoid of height 12 (T159).
+    offset = TrapezoidAnchor2D(width1=width1, height=height, width2=width2, shift=shift).offset(anchor)
     return _finish(shape, offset, spin)

@@ -19,8 +19,12 @@ change rather than a fix; what the fix owes is that an unrecognised value refuse
 
 `rect(atype=)` had the same shape and T115's scan missed it, because that scan required a
 `raise` mentioning the parameter and this one has none -- `atype` was compared against `"perim"`
-and nothing else, so every other value fell to the box branch. A rounded 20x10 rect anchored LEFT
-centres at y=0 under `"box"` and y=2 under `"perim"`, and `"prim"` gave y=0 in silence (T116).
+and nothing else, so every other value fell to the box branch, and `"prim"` anchored to the box in
+silence (T116). The *difference* recorded here when that was fixed was itself a defect: a rounded
+20x10 rect anchored LEFT came back at y=2 under `"perim"` because the hull anchor had no
+tie-breaking and took one of the two tangent points on the left edge instead of the middle of
+them. BOSL2's PERIM moves the four **corner** anchors onto the middle of each corner's arc and
+leaves an edge anchor on the box face, so that is where the two differ now (T159).
 
 Its vocabulary is **not** `AnchorType`'s. `AnchorType` is `hull`/`box`/`intersect` and there is a
 `norm_atype` that validates against it -- but BOSL2 gives `rect()` a box/perimeter choice and the
@@ -148,13 +152,20 @@ def test_an_unknown_rect_anchor_type_refuses(mode: str) -> None:
 
 @pytest.mark.parametrize("mode", RECT_ATYPES)
 def test_both_rect_anchor_types_are_accepted_and_differ(mode: str) -> None:
-    """And they must do different things, or validating them guards nothing (T106's lesson)."""
-    from pybosl2 import LEFT, use_defaults
+    """And they must do different things, or validating them guards nothing (T106's lesson).
+
+    The anchor they differ at is a **corner**: BOSL2's perimeter anchor overrides the four corner
+    anchors and leaves the edges at the box face, which is why this asks at BACK_RIGHT and not at
+    LEFT as it did before T159. `test_the_anchor_lands_on_the_shape.py` measures both halves of
+    that -- equal at the four edges, apart by the arc's own offset at the four corners.
+    """
+    from pybosl2 import use_defaults
+    from pybosl2._edges_lang import Anchor
     from pybosl2.shapes2d.square import rect
 
     with use_defaults(fn=32):
         centres = {
-            at: float(rect(size=[20.0, 10.0], rounding=3.0, atype=at, anchor=LEFT).bounds().center[1])
+            at: float(rect(size=[20.0, 10.0], rounding=3.0, atype=at, anchor=Anchor.BACK_RIGHT).bounds().center[1])
             for at in RECT_ATYPES
         }
     assert mode in centres

@@ -12,12 +12,55 @@ minor bump is the signal that **rendered geometry has changed**, not that an API
 
 **This changeset changes rendered geometry**: every rim treatment on a *tapered* cylinder, every
 `squircle()` with a squareness above 0, a `flat.square` with a rounding or a chamfer on the SDF
-backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, and any
-`ellipse(uniform=True)`. An n-gon chamfer that used to build a self-intersecting outline, and a
-`rect(atype=)` outside its own vocabulary, now raise. Read "Output changes" before upgrading a
-model that uses one.
+backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, any
+`ellipse(uniform=True)`, every `regular_ngon(chamfer=)`, and **any 2-D shape built with an
+`anchor=` other than `CENTER`** — the last two are worth reading about below before you upgrade a
+model that positions flat shapes. An n-gon chamfer that used to build a self-intersecting outline,
+and a `rect(atype=)` outside its own vocabulary, now raise. Read "Output changes" before upgrading
+a model that uses one.
 
 ### Output changes
+
+- **`regular_ngon(chamfer=)` built a self-crossing outline, on the CSG backend.** Each corner's two
+  chamfer points were emitted in the opposite order to the traversal, which tied every corner into
+  a bowtie: a hexagon of radius 10 chamfered by 1 enclosed **149.52mm²** where the shape is 241.51
+  — more than a third of it missing. The point *set* was right, so the bounding box was right, the
+  convex hull was right, and the field sampled on those points agreed to 1.3e-06; nothing was
+  reading the order. `pentagon`/`hexagon`/`octagon` and the 3-D prisms built from them are affected
+  too. A chamfered n-gon is now the shape it looks like.
+
+- **Where a 2-D `anchor=` lands has changed, on both backends.** BOSL2 does not anchor a flat shape
+  to its bounding box: it attaches a geometry — the ideal curve for a circle or ellipse, the box
+  (with a slanted side interpolated) for a rect, square or trapezoid, the outline with a hull or
+  ray rule for a polygon — and reads the anchor off that. Each backend had its own approximation of
+  this, and they were up to **21mm apart**; the field backend answered every anchor off its box,
+  which for six of the nine `pybosl2.flat` constructors is a point *off the shape* — 11.18mm
+  outside a 5-pointed star at a corner anchor, 4.14mm outside a circle. Both backends now read one
+  implementation of BOSL2's own rules, and agree to within the OpenSCAD dump's own printing
+  precision at every anchor of every flat shape. **If you positioned a 2-D shape with anything
+  other than `anchor=CENTER`, it will move.** The specific corrections:
+
+  - `flat.polygon(anchor=)` was handed the anchor's direction *vector* where millimetres were
+    wanted, so `anchor=RIGHT` moved the outline 1mm to the right instead of bringing its
+    right-hand extreme to the origin.
+  - A hull anchor with several outline points tied for extreme took whichever one it reached first
+    instead of the midpoint of them, so `regular_ngon(sides=6, anchor=BACK)` slid **5mm sideways**
+    — the rule the 3-D anchor has always had.
+  - `flat.circle(anchor=)` on the CSG backend anchored to the *tessellation*, moving a radius-10
+    circle 1.045mm sideways at `anchor=FRONT` and by a different amount at a different facet count.
+    It is closed form over the ideal curve now, as BOSL2's is.
+  - `flat.trapezoid(anchor=)` anchored to the hull on CSG and the box on the field; BOSL2
+    interpolates the X anchor at the anchor's own height, so `RIGHT` is the midpoint of the slanted
+    side (7.5 on a 20/10 trapezoid, not the base corner's 10).
+  - `flat.regular_ngon(anchor=)` casts a ray from the centre, which is what BOSL2 does, rather than
+    taking the extreme vertex.
+
+- **`rect(atype=PERIM)` differs from `atype=BOX` at the corner anchors, and only there.** It used
+  to differ at the *edge* anchors too — a 20x10 rect rounded by 2 and anchored `LEFT` came back 2mm
+  off centre — which was recorded as what `PERIM` means. It was a missing tie-break in the hull
+  anchor: a straight edge is at the box face whichever anchor type is asked for. A corner anchor
+  moves onto the middle of the corner's arc or chamfer, `r − r/√2` in on each axis, which is
+  BOSL2's rule.
 
 - **`flat.square(rounding=)`, `flat.square(chamfer=)` and `flat.square(center=False)` now do
   something on the SDF backend.** All three were declared, documented and dropped: on
@@ -266,6 +309,26 @@ model that uses one.
   `TypeError` about a keyword from inside.
 
 ### Backend parity
+
+- **`rect(atype=PERIM)` builds on the SDF backend.** It was refused by name, the stated reason
+  being that the perimeter anchor needs an outline and a field keeps none. It needed the outline
+  `rect_path` already draws, which is the same one the CSG constructor anchors to, so the two agree
+  to 1e-05.
+
+- **`star(atype=)` is offered on both backends.** It was held back as "not a missing option but a
+  missing agreement": the two backends did not anchor a star to the same place, so a choice between
+  anchor rules could not honestly be offered. All three values now agree across the backends to
+  4e-05. `atype=INTERSECT` is the one to reach for when a `hull` anchor's answer is out in the air
+  between two tips — which is BOSL2's default and 6.71mm clear of the outline on a five-point star
+  at `anchor=LEFT`.
+
+- **The 2-D per-option parity measure reads zero.** Both of the remaining gaps were `atype`, and
+  both were the anchoring disagreement above. The two ratchets that record them —
+  `test_option_parity.py`'s `OPTION_GAPS_2D` and `test_the_flat_facade_is_the_union.py`'s
+  `RECORDED` — are empty tables now, and both fail if a gap comes back.
+
+- **An intersect anchor whose ray misses the outline raises instead of answering the hull.** The
+  fallback was silent, and a hull answer is a different point by any amount at all.
 
 - **A 2-D anchor can be written with two components again.** `anchor=[-1, -1]` — the front-left
   corner of a plane shape — raised `No Anchor member matches vector [-1, -1]` from `flat.circle`,

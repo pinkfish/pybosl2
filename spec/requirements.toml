@@ -932,6 +932,12 @@ One enum (`Anchor`) covers faces, edges, corners, and axis presets, each member 
 '''
 enforced_by = [
     "tests/test_anchor.py",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_an_anchor_lands_on_the_shape",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_a_flat_anchor_is_a_direction_and_not_a_distance",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_a_tie_for_the_extreme_anchors_at_the_middle_of_it",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_a_circle_anchors_on_the_circle_whatever_the_facet_count",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_a_trapezoid_anchors_up_its_own_slanted_side",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_an_ellipse_anchor_point_is_on_the_ellipse_and_in_the_anchors_direction",
 ]
 candidates = [
     "tests/test_sdf_flat_parity.py::test_distribute_on_path_unions_the_copies_into_one_shape",
@@ -939,6 +945,8 @@ candidates = [
 status = "enforced"
 note = '''
 The anchor language is exercised across faces, edges, corners and axis presets.
+
+**Accepting the vocabulary is not the same as answering it, and in two dimensions it was measured only for the first.** Every 2-D constructor took an `Anchor`; where that anchor *landed* was a different answer in each of four places, and `flat.polygon` did not answer it at all -- it handed the `Anchor`'s direction vector to a parameter that wanted millimetres, so `anchor=RIGHT` moved the shape 1mm right instead of 20mm left. T159 gave both backends one 2-D anchor model, `pybosl2._anchoring`'s port of BOSL2's `_find_anchor`, under the invariant worth stating: **for any anchor but CENTER the point lands on the shape's outline** -- on its convex hull where `atype=HULL` is asked for, which is the one case BOSL2 allows to be off the outline, and which is why `atype=INTERSECT` exists. A bounding-box corner satisfies neither: it is 4.14mm outside a circle of radius 10. See PAR-5 for the measurements and the other three defects.
 '''
 
 [[requirement]]
@@ -2660,6 +2668,11 @@ enforced_by = [
     "tests/test_the_two_spiral_sweeps_agree.py::test_the_thread_grid_and_the_field_are_the_same_rod",
     "tests/test_the_two_spiral_sweeps_agree.py::test_the_two_rods_agree_on_starts_and_handedness",
     "tests/test_the_two_spiral_sweeps_agree.py::test_the_comparison_is_sensitive_to_half_a_turn",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_the_two_backends_put_a_flat_anchor_in_the_same_place",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_an_anchor_lands_on_the_shape",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_both_backends_offer_a_stars_anchor_types",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_both_backends_offer_a_treated_rects_anchor_types",
+    "tests/test_the_anchor_lands_on_the_shape.py::test_the_scan_can_see_an_anchor_that_misses",
 ]
 candidates = [
     "tests/test_backend_matrix.py",
@@ -2681,6 +2694,17 @@ note = '''
 * **`_AXIS_LEAN`, which carries `shift` through the rotation that turns a `cyl` into an `xcyl`, had every sign inverted** in its first version. `shift=[3, 3]` on a symmetric cone passes with the signs backwards, so the tests use an asymmetric shift on each axis.
 
 **T42 found a third way the two can disagree, and a third instrument for seeing it.** The CSG backend states a cylinder's rim as a 2-D *profile* it revolves, so there is an exact question available: is the field zero at every vertex of that profile? On a taper it was not. BOSL2 puts a treated rim's inner endpoint at the **nominal** end radius and runs the wall from there to the other end's endpoint, so a chamfered cone's wall is not the line through its two nominal corners; this backend measured against that nominal line and built a different cone from the same call -- 0.39mm out on an 8-to-4 taper with a 2mm chamfer, and the same for a rounding. Wrong since the rim treatment was written. Neither of the other two instruments could have found it: on a plain cylinder the two constructions coincide, and the bounding box is set by the widest ring, which the wall between the rims never touches. Three defects, three instruments, and each was invisible to the other two -- which is the argument for asking what a check *cannot* see before trusting that it passed.
+
+**In two dimensions, "agree on anchoring" was unmeasured and false.** Twenty-seven tests enforced this requirement and not one asked where a *flat* anchor lands. Measured one shape and one anchor at a time, the two backends were up to **21mm** apart (`polygon(anchor=RIGHT)` on a 20x14 outline), and the field backend's answer was **off the shape itself** for six of the nine flat constructors -- 11.18mm outside a 5-pointed star at a corner anchor, 4.14mm outside a circle. The cause is one sentence: BOSL2 does not anchor a 2-D shape to its bounding box, it attaches a geometry (`r=` for a circle or ellipse, `size=`/`size2=`/`shift=` for a rectangle or trapezoid, the outline with `extent=` for a polygon) and reads the anchor off that; the CSG backend did roughly that and the field backend read its box. T159 ported the three geometries into `pybosl2._anchoring` and gave **both** backends the one implementation, which took the disagreement to zero at every anchor of every flat shape.
+
+Four more defects came out of the measurement, and only one of them was on the field side:
+
+* **`flat.polygon` spent the anchor vector as millimetres.** Every other 2-D constructor computes an offset and hands it to `_finish`; this one handed over the `Anchor`'s own direction vector, so `anchor=RIGHT` moved the polygon 1mm right instead of bringing its right-hand extreme to the origin. The only one of the nine whose anchor landed nowhere near the shape on *either* backend.
+* **The 2-D hull anchor had no tie-breaking, though the 3-D one has had it since it was written** -- and the tests beside it name the rule ("face is face centre", "edge is edge midpoint"). BOSL2 takes the midpoint of the tied extremes; taking whichever one `max()` reached first slid a hexagon of radius 10 at `anchor=BACK` **5mm sideways**. It also made `rect(rounding=2, atype=PERIM, anchor=LEFT)` answer 2mm off centre, which T116 recorded in the `RectAnchorType` docstring as what PERIM *means*. It was the tie: BOSL2's perimeter anchor moves the four **corner** anchors onto the middle of each corner's arc and leaves an edge anchor on the box face.
+* **The CSG circle anchored to its tessellation**, so `anchor=FRONT` moved a radius-10 circle 1.045mm *sideways* and the distance moved with the facet count. BOSL2's is closed form over the ideal curve, and so is this now.
+* **`regular_ngon(chamfer=)` built a self-crossing outline.** The chamfer branch emitted each corner's two points in the opposite order to the traversal, tying every corner into a bowtie: a hexagon of radius 10 chamfered by 1 enclosed **149.52mm2** where the shape is 241.51 -- 38% of the shape missing. The point *set* was right, so the bounding box was right and a field sampled on those points agreed. Nothing was looking at the order.
+
+The two instruments are kept apart on purpose, because each is unsound where the other is used. Agreement is the maximum field magnitude over the vertices of the outline the *other* backend built, which is exact because a field is a true distance on its own zero set whatever it does elsewhere. "The anchor landed on the shape" is the distance from the origin to the CSG outline, an exact polygon -- **not** a field sample, because `polygon2d`'s convex-deficiency decomposition reads 0.0 in the notch of a star where the real distance is 6.71.
 
 **T48 closed the last of them, and found two defects that had nothing to do with the option it was closing.** The box `multmatrix` computes after a shear is the *old box's corners carried along*, which is too wide for a prism whose rims are treated -- 14 for a solid 13.2 wide. And the anchor was measured on the polygon hull where the CSG backend measures it on the **circumscribed cylinder**, putting `regular_prism(sides=6, anchor=BACK)` 0.67mm apart on the two backends. That second one was pre-existing, unrelated to `shift`, and invisible until a test used an anchor other than `CENTER`: a sheared hull is still symmetric about the origin, so the centre anchor cannot tell the two measurements apart. **176 option gaps to 2, and neither of the two is something one backend can do and the other cannot.**
 

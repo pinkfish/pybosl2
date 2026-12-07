@@ -480,13 +480,16 @@ FACADE_BUILT: dict[str, frozenset[str]] = {
 #: by T158 (`pybosl2._helpers.ellipse_uniform_points`), having been declared and ignored there.
 TESSELLATION_2D = TESSELLATION | {"uniform"}
 
-#: How many options the SDF 2-D constructors lack, per shape. Both are `atype`, and both are
-#: honest: `rect(atype=PERIM)` is refused by name on the field, which has no outline to measure
-#: the tangent against (T157), and `star(atype=)` is held behind an anchoring disagreement the
-#: two backends have not settled -- the CSG star anchors to a +/-radius box and the field to the
-#: star's real bounding box, 1.91mm apart on `tips=5, radius=20, inner_radius=8, anchor=LEFT`
-#: (T157, SPEC PAR-5). Only shrinks.
-OPTION_GAPS_2D: dict[str, int] = {"rect": 1, "star": 1}
+#: How many options the SDF 2-D constructors lack, per shape. **Empty, and it got there by
+#: measurement.** The last two were both `atype`, and both were held by the same thing: the two
+#: backends did not anchor a flat shape to the same place, so neither anchor type could be
+#: offered. `rect(atype=PERIM)` was refused by name on the field for want of an outline to measure
+#: and `star(atype=)` sat behind an anchoring disagreement of up to 11.18mm (T157, T158). T159
+#: measured where a 2-D anchor actually lands, found the field answering every one off its
+#: bounding box -- off the shape entirely for six of the nine constructors -- and gave both
+#: backends BOSL2's own 2-D anchor geometries, after which both options are just options.
+#: `tests/test_the_anchor_lands_on_the_shape.py` holds the measurement. Only shrinks.
+OPTION_GAPS_2D: dict[str, int] = {}
 
 
 def _facade_shapes_2d() -> list[str]:
@@ -560,6 +563,18 @@ def test_both_backends_were_actually_compared_in_the_plane() -> None:
     # its own exemptions rather than the backends.
     assert SdfBackend._OWN_NAMES_2D, "the 2-D translation table is empty"
     assert set(FACADE_BUILT) <= set(_facade_shapes_2d())
+
+
+def test_no_flat_shape_has_an_option_gap_at_all() -> None:
+    """SPEC PAR-4 in the plane, stated directly now that the 2-D measure is zero.
+
+    The per-shape ratchet below parametrizes over the shapes carrying debt, so with none left it
+    has only its `or ["(none)"]` fallback to run -- which keeps it audible but cannot state the
+    rule. This states it. `test_both_backends_were_actually_compared_in_the_plane` is the floor
+    that says nine shapes were looked at; this says what was found.
+    """
+    live = {shape: sorted(options) for shape, options in GAPS_2D.items() if options}
+    assert not live, f"2-D options one backend takes and the other does not: {live}"
 
 
 @pytest.mark.parametrize("shape", sorted(set(GAPS_2D) | set(OPTION_GAPS_2D)) or ["(none)"])

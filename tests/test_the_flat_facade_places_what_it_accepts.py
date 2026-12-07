@@ -52,7 +52,11 @@ SHAPES: dict[str, dict[str, Any]] = {
     "square": {"size": [20, 10]},
     "rect": {"size": [20, 10]},
     "ellipse": {"radius": 5},
-    "polygon": {"points": Path2D([[0, 0], [10, 0], [10, 5]])},
+    # Not a triangle with a vertex on the origin: `anchor=LEFT` brings the outline's leftmost
+    # extreme there, so such a fixture is *already* left-anchored and the anchor is a no-op. It
+    # read as a move before T159 only because each backend moved it somewhere wrong -- the CSG
+    # constructor by the anchor vector's 1mm and the field by its bounding box.
+    "polygon": {"points": Path2D([[4, 2], [14, 2], [14, 7]])},
     "regular_ngon": {"sides": 5, "radius": 5},
     "star": {"tips": 5, "radius": 10, "inner_radius": 4},
     "trapezoid": {"height": 10, "width1": 20, "width2": 10},

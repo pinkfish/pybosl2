@@ -17,17 +17,12 @@ import math
 import random
 from typing import TYPE_CHECKING, cast
 
+from pybosl2._anchoring import PathAnchor2D, path_anchor_2d
 from pybosl2._backend import backend_only
 
 # Import base class and helper functions from shapes2d.base
 from pybosl2._helpers import (
     AnchorType,
-)
-from pybosl2._helpers import (
-    anchor_offset_generic as _anchor_offset_generic,
-)
-from pybosl2._helpers import (
-    anchor_offset_hull as _anchor_offset_hull,
 )
 from pybosl2._helpers import (
     circle_pts as _circle_pts,
@@ -151,7 +146,7 @@ def star(
         extra_rot -= 180.0 / tips
     path = [_rotate2d(p, extra_rot) for p in path1] if extra_rot else path1
     shape = _opolygon(path)
-    offset = _anchor_offset_generic(path, anchor, atype)
+    offset = path_anchor_2d(path, atype).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -223,7 +218,7 @@ def teardrop2d(
     if not pointy:
         path.append([-cap_top[0], cap_top[1]])
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -281,7 +276,7 @@ def egg(
         raise Bosl2ValueError("egg(): must give length")
     path = _egg_path(length, radius1, radius2, arc_r, fn, fa, fs)
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -418,7 +413,7 @@ def supershape(
         for i in range(n_pts)
     ]
     shape = _opolygon(path)
-    offset = _anchor_offset_generic(path, anchor, atype)
+    offset = path_anchor_2d(path, atype).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -524,7 +519,7 @@ def squircle(
         raise Bosl2ValueError('squircle(): only the default "fg" style is ported.')
     path = _squircle_fg_path(sz, squareness, fn, fa, fs)
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)
 
 

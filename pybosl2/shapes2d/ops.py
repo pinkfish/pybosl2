@@ -15,11 +15,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
 from pybosl2._backend import backend_only
 from pybosl2._edges_lang import Anchor
-from pybosl2._helpers import (
-    anchor_offset_box as _anchor_offset_box,
-)
 from pybosl2._native import native
 from pybosl2.constants import CENTER
 from pybosl2.exceptions import Bosl2ValueError

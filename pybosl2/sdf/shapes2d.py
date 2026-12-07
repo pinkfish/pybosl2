@@ -21,15 +21,20 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
+from pybosl2._anchoring import AnchorGeom2D, EllipseAnchor2D, PathAnchor2D, TrapezoidAnchor2D
+from pybosl2._anchoring import path_anchor_2d as _path_anchor_2d
 from pybosl2._backend import check_operand_backend as _check_operand_backend
 from pybosl2._backend import require_same_backend as _require_same_backend
 from pybosl2._backend import unsupported_feature as _unsupported_feature
 from pybosl2._edges_lang import Anchor
+from pybosl2._helpers import AnchorType
 from pybosl2._helpers import pick_radius as _pick_radius
+from pybosl2._helpers import rect_path as _rect_path
+from pybosl2._helpers import regular_ngon_path as _regular_ngon_path
 from pybosl2.bounds import Bounds2D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
-from pybosl2.enums import EdgeMode, HAlign, VAlign
+from pybosl2.enums import EdgeMode, HAlign, RectAnchorType, VAlign
 from pybosl2.exceptions import BackendRuntimeMissingError, Bosl2ValueError, UnsupportedByBackendError
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
@@ -171,6 +176,18 @@ class SdfShape2D(Colorable, Distributable):
         #: hullable itself (T140). `hull` prefers this when set and derives it from `_hull`
         #: otherwise; `bounds` does not read it, because `_hull` already answers that question.
         self._hull_discs: "list[tuple[float, float, float]] | None" = None
+        #: What `anchor=` is measured against, and where that geometry's centre now sits. A 2-D
+        #: field shape used to answer every anchor off its bounding box, which put the anchor
+        #: *off the shape* for six of the nine flat constructors -- 11.18mm outside a 5-pointed
+        #: star, 4.14mm outside a circle at a corner anchor -- and disagreed with the CSG backend
+        #: by up to 21mm, where SPEC PAR-5 requires the two to agree on anchoring. The constructor
+        #: records the same geometry BOSL2 attaches to the shape and `anchor_point` reads the
+        #: anchor off that instead (T159). `translate` carries the centre along; everything else
+        #: drops the claim, for the reason `Symmetry2D` gives -- a shape that has been cut,
+        #: unioned, turned or scaled is no longer the shape whose geometry was recorded, and the
+        #: box is the honest answer again.
+        self._anchor_geom: "AnchorGeom2D | None" = None
+        self._anchor_origin: list[float] = [0.0, 0.0]
         #: Whether `_hull` is the shape's *extreme set* and not merely something containing it.
         #: `bounds` only needs containment, and is happy with a loose claim; `hull` needs
         #: tightness, because an over-claiming hull adds material the caller can see. Exactly one
@@ -318,12 +335,18 @@ class SdfShape2D(Colorable, Distributable):
     ) -> list[float]:
         """Return the 2-D point for the given anchor.
 
-        The same anchor *vocabulary* the CSG 2-D shape uses (SPEC C-10), read off the bounding box,
-        which an SDF shape carries exactly. Not the same arithmetic: for a shape whose outline does
-        not touch every corner of its box, the CSG backend anchors to the geometry and this anchors
-        to the box. A pentagon of radius 5 at ``anchor=LEFT`` is the smallest example -- CSG brings
-        the vertex at (-4.045, -2.939) to the origin, this brings the box's left-edge midpoint
-        (-4.045, 0), and the two differ by 2.939 in y. They agree exactly for a rect or an ellipse.
+        The same anchor vocabulary *and the same arithmetic* the CSG 2-D shape uses (SPEC C-10,
+        PAR-5): the constructor records the geometry BOSL2 attaches to this shape -- `r=` for a
+        circle, `size=`/`size2=` for a rectangle or trapezoid, the outline with `extent=` for a
+        polygon -- and the anchor is read off that, by the one implementation in
+        :mod:`pybosl2._anchoring`.
+
+        It used to be read off the bounding box, which is a different answer for every shape whose
+        outline does not touch all four sides of its box: a pentagon of radius 5 at ``anchor=LEFT``
+        came back at the box's left-edge midpoint while CSG brought the vertex 2.939 in y away, and
+        a corner anchor on a circle of radius 10 came back 4.142 **outside** the circle (T159). A
+        shape with no recorded geometry -- `text2d`, anything built by a boolean or a transform
+        other than `translate` -- still answers off the box, which is all it knows.
 
         Args:
             anchor: an :class:`~pybosl2._edges_lang.Anchor` or a 2-vector.
@@ -332,6 +355,9 @@ class SdfShape2D(Colorable, Distributable):
         Returns:
             The ``[x, y]`` point.
         """
+        if bbox is None and self._anchor_geom is not None:
+            at = self._anchor_geom.point(anchor)
+            return [self._anchor_origin[i] + at[i] for i in range(2)]
         centre, size = self._resolve_bounds(bbox)
         vec = list(anchor.vector_2d) if isinstance(anchor, Anchor) else list(anchor)
         return [centre[i] + vec[i] * size[i] / 2 for i in range(2)]
@@ -516,6 +542,9 @@ class SdfShape2D(Colorable, Distributable):
             out._hull_tight = self._hull_tight
         if self._hull_discs is not None:
             out._hull_discs = [(c[0] + tx, c[1] + ty, c[2]) for c in self._hull_discs]
+        if self._anchor_geom is not None:
+            out._anchor_geom = self._anchor_geom
+            out._anchor_origin = [self._anchor_origin[0] + tx, self._anchor_origin[1] + ty]
         return out
 
     def rotate(self, a: float | Sequence[float]) -> PyShape2D:
@@ -1312,6 +1341,7 @@ def circle2d(radius: float | None = None, diameter: float | None = None, res: in
     """
     rad = _radius(radius=radius, diameter=diameter, dflt=1)
     out = PyShape2D(lambda x, y: _lv_hypot(x, y) - rad, [-rad, -rad], [rad, rad], res)
+    out._anchor_geom = EllipseAnchor2D(rad, rad)
     out._symmetry = ((0.0, 0.0), 0.0)
     # A circle *is* a point grown by a disc, which is the `Hull2D` claim exactly. The symmetry
     # above already keeps the box through a turn about the origin; the hull is what keeps it once
@@ -1369,6 +1399,7 @@ def rect2d(  # type: ignore[no-untyped-def]
     rounding: "float | Sequence[float]" = 0,
     chamfer: "float | Sequence[float]" = 0,
     anchor: "Anchor | Sequence[float]" = CENTER,
+    atype: "RectAnchorType | str" = RectAnchorType.BOX,
     res: int = 10,
 ) -> PyShape2D:
     """Return an axis-aligned rectangle with optional corner rounding or chamfering -- a single radius.
@@ -1382,10 +1413,23 @@ def rect2d(  # type: ignore[no-untyped-def]
         rounding: Corner rounding radius: one value, or one per corner.
         chamfer: Corner chamfer size: one value, or one per corner.
         anchor: Anchor as a direction vector, e.g. ``[-1, 0]`` for the left edge.
+        atype: What the anchor measures against: :attr:`~pybosl2.enums.RectAnchorType.BOX`, the
+            bounding box, or :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the treated outline --
+            which moves the four *corner* anchors onto the middle of each corner's arc or chamfer
+            and leaves the edge anchors where they were. It was refused on this backend until
+            T159, for want of an outline to measure; the outline is `rect_path`'s, the same one
+            the CSG constructor anchors to, so the two agree.
         res: Sampling resolution for the SDF backend. Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
+    Raises:
+        Bosl2ValueError: If *atype* is neither BOX nor PERIM, or rounding and chamfer are both set.
+
     """
+    if str(atype) not in tuple(member.value for member in RectAnchorType):
+        raise Bosl2ValueError(
+            f"rect(): atype must be one of {', '.join(repr(m.value) for m in RectAnchorType)}, got {atype!r}."
+        )
     sz = [float(size), float(size)] if isinstance(size, (int, float)) else [float(v) for v in size]
     hx, hy = sz[0] / 2, sz[1] / 2
     has_rounding = (rounding != 0) if isinstance(rounding, (int, float)) else any(rounding)
@@ -1408,10 +1452,12 @@ def rect2d(  # type: ignore[no-untyped-def]
     shape = PyShape2D(sdf_fn, [-hx, -hy], [hx, hy], res)
     shape._symmetry = ((0.0, 0.0), 90.0 if abs(hx - hy) < 1e-12 else 180.0)
     shape._hull, shape._hull_tight = _rect_hull(hx, hy, per_corner, mode)
-    ax, ay = (list(anchor) + [0, 0])[:2]
-    if ax or ay:
-        shape = shape.translate([-ax * hx, -ay * hy])
-    return shape
+    treated = has_rounding or has_chamfer
+    if treated and str(atype) == RectAnchorType.PERIM:
+        shape._anchor_geom = PathAnchor2D(_rect_path(sz, rounding=rounding, chamfer=chamfer))
+    else:
+        shape._anchor_geom = TrapezoidAnchor2D(width1=sz[0], height=sz[1])
+    return shape.reanchor(anchor)
 
 
 def supershape2d(
@@ -1498,6 +1544,10 @@ def polygon2d(paths: "Path2D | Sequence[Path2D]", res: int = 10) -> PyShape2D:
     # `star2d`, `trapezoid2d` and `supershape2d` all build through here, which is why a star turned
     # off its symmetry step stops reporting a box 4.5 too wide (T136).
     out._hull = ([[float(p[0]), float(p[1])] for path in path_list for p in path], 0.0)
+    # The same points are what the anchor is measured against, hull-wise, which is BOSL2's
+    # `extent=true`. `regular_ngon2d` and `star2d` build through here and then say which of the two
+    # outline anchor types they want (T159).
+    out._anchor_geom = PathAnchor2D([[float(p[0]), float(p[1])] for path in path_list for p in path])
     return out
 
 
@@ -1975,8 +2025,110 @@ def ellipse2d(
         return _lv_hypot(x / max(rx, 1e-9), y / max(ry, 1e-9)) - 1.0
 
     out = PyShape2D(sdf_fn, [-rx, -ry], [rx, ry], res)
+    out._anchor_geom = EllipseAnchor2D(rx, ry)
     out._symmetry = ((0.0, 0.0), 0.0 if abs(rx - ry) < 1e-12 else 180.0)
     return out
+
+
+def _ngon_anchor_geom(
+    ring: "Sequence[Sequence[float]]",
+    num_sides: int,
+    rad: float,
+    *,
+    rounding: float,
+    chamfer: float,
+    realign: bool,
+    align_tip: "Sequence[float] | None",
+    align_side: "Sequence[float] | None",
+) -> PathAnchor2D:
+    """Return what `anchor=` is measured against on a regular polygon.
+
+    `reorient(..., path=path, extent=false)`: BOSL2 anchors a regular polygon by casting a ray from
+    the centre, against the **treated** outline, and gives it no anchor type to choose. A rounding
+    insets the tip, so the untreated vertex ring is a different answer -- 0.309mm on a hexagon of
+    radius 10 rounded by 2 -- which is why a rounded one builds the same path the CSG constructor
+    draws rather than reusing the ring that is already to hand (T159). A chamfer is baked into the
+    ring itself, so there the ring *is* the outline.
+
+    Args:
+        ring: the vertex ring the field was built from, chamfered and turned.
+        num_sides: how many sides.
+        rad: the circumradius.
+        rounding: the corner rounding, or 0.
+        chamfer: the corner chamfer, or 0.
+        realign: whether a face centre faces +X.
+        align_tip: the direction vertex 0 was turned to, or None.
+        align_side: the direction side 0's normal was turned to, or None.
+
+    Returns:
+        The ray anchor geometry over the treated outline.
+
+    """
+    if not rounding:
+        return PathAnchor2D(ring, extent=False)
+    outline = _regular_ngon_path(
+        num_sides,
+        rad,
+        rounding=rounding,
+        chamfer=chamfer,
+        realign=realign,
+        align_tip=align_tip,
+        align_side=align_side,
+    )
+    return PathAnchor2D(outline, extent=False)
+
+
+def _ngon_radius(
+    num_sides: int,
+    *,
+    radius: float | None,
+    diameter: float | None,
+    outer_radius: float | None,
+    outer_diameter: float | None,
+    inner_radius: float | None,
+    inner_diameter: float | None,
+    side: float | None,
+) -> float:
+    """Return a regular polygon's circumradius from whichever of BOSL2's seven spellings was given.
+
+    The apothem and the side length are converted to a circumradius first, as BOSL2 does, so the
+    precedence below is a plain `_radius` call: inner, then outer, then plain, then side.
+
+    Args:
+        num_sides: how many sides, which is what relates an apothem or a side to the circumradius.
+        radius: the circumradius.
+        diameter: twice the circumradius.
+        outer_radius: the circumradius (BOSL2 ``or``).
+        outer_diameter: twice it (BOSL2 ``od``).
+        inner_radius: the apothem, to the middle of a face.
+        inner_diameter: twice the apothem.
+        side: the length of one side.
+
+    Returns:
+        The circumradius.
+
+    Raises:
+        Bosl2ValueError: if none of them resolves, which cannot happen while `side` falls back to 1.
+
+    """
+    scale = 1 / math.cos(math.radians(180.0 / num_sides))
+    from_side = side / 2 / math.sin(math.radians(180.0 / num_sides)) if side is not None else None
+    rad = _radius(
+        radius1=inner_radius * scale if inner_radius is not None else None,
+        diameter1=inner_diameter * scale if inner_diameter is not None else None,
+        radius2=outer_radius,
+        diameter2=outer_diameter,
+        radius=radius,
+        diameter=diameter,
+        dflt=from_side if from_side is not None else 1,
+    )
+    if rad is None:  # pragma: no cover
+        # defensive: _radius() falls back to dflt (the side-derived radius, or 1), so it returns
+        # None only when dflt is None too -- which cannot happen here.
+        raise Bosl2ValueError(
+            "regular_ngon2d(): need one of radius, diameter, outer_radius, outer_diameter, inner_radius, inner_diameter, or side."  # noqa: E501
+        )
+    return float(rad)
 
 
 def regular_ngon2d(
@@ -2024,26 +2176,16 @@ def regular_ngon2d(
     """
     import math as _m
 
-    sc = 1 / _m.cos(_m.radians(180.0 / num_sides))
-    ir_s = inner_radius * sc if inner_radius is not None else None
-    id_s = inner_diameter * sc if inner_diameter is not None else None
-    side_s = side / 2 / _m.sin(_m.radians(180.0 / num_sides)) if side is not None else None
-    rad = _radius(
-        radius1=ir_s,
-        diameter1=id_s,
-        radius2=outer_radius,
-        diameter2=outer_diameter,
+    rad = _ngon_radius(
+        num_sides,
         radius=radius,
         diameter=diameter,
-        dflt=side_s if side_s is not None else 1,
+        outer_radius=outer_radius,
+        outer_diameter=outer_diameter,
+        inner_radius=inner_radius,
+        inner_diameter=inner_diameter,
+        side=side,
     )
-    if rad is None:  # pragma: no cover
-        # defensive: _radius() falls back to dflt (the side-derived radius, or 1), so it returns
-        # None only when dflt is None too -- which cannot happen here.
-        raise Bosl2ValueError(
-            "regular_ngon2d(): need one of radius, diameter, outer_radius, outer_diameter, inner_radius, inner_diameter, or side."  # noqa: E501
-        )
-
     pts = [[_m.cos(2 * _m.pi * i / num_sides) * rad, _m.sin(2 * _m.pi * i / num_sides) * rad] for i in range(num_sides)]
     round_by = _uniform_treatment(rounding, "rounding", "regular_ngon")
     chamfer_by = _uniform_treatment(chamfer, "chamfer", "regular_ngon")
@@ -2060,6 +2202,16 @@ def regular_ngon2d(
         pts = [[p[0] * cosine - p[1] * sine, p[0] * sine + p[1] * cosine] for p in pts]
 
     out = _treated_convex2d(pts, rounding=round_by, chamfer=0.0, res=res, function="regular_ngon2d")
+    out._anchor_geom = _ngon_anchor_geom(
+        pts,
+        num_sides,
+        rad,
+        rounding=round_by,
+        chamfer=chamfer_by,
+        realign=realign,
+        align_tip=align_tip,
+        align_side=align_side,
+    )
     # The turn is a whole number of steps only when nothing turned it off-step, so the symmetry
     # claim travels with the shape only then: `align_tip=[1, 1]` on a hexagon is not symmetric
     # about the x axis any more, and a box read off the old claim came out 4.5 too wide (T136).
@@ -2156,6 +2308,7 @@ def star2d(
     realign: bool = False,
     align_tip: "Sequence[float] | None" = None,
     align_pit: "Sequence[float] | None" = None,
+    atype: "str | AnchorType" = AnchorType.HULL,
     res: int = 10,
 ) -> PyShape2D:
     """Return a num_sides-pointed star polygon as a signed-distance field.
@@ -2172,6 +2325,11 @@ def star2d(
         realign: put edge midpoint on +X instead of tip (default False)
         align_tip: turn the star so tip 0 points this way (before any spin).
         align_pit: turn the star so inner corner 0 points this way (before any spin).
+        atype: what ``anchor=`` measures against -- :attr:`~pybosl2._helpers.AnchorType.HULL`, the
+            star's convex hull, which is BOSL2's default and puts a side anchor out in the air
+            between two tips, or :attr:`~pybosl2._helpers.AnchorType.INTERSECT`, the outline
+            itself, which brings the notch to the origin instead. The choice could not be offered
+            until the two backends anchored a star the same way (T159, SPEC PAR-4).
         res: meshing resolution (default 10). Omitted, the ambient ``use_defaults(res=...)`` value applies.
             Higher is finer -- ``1/res`` mm is the finest feature that survives meshing (SPEC R-8).
 
@@ -2198,6 +2356,7 @@ def star2d(
         pts = [[p[0] * cosine - p[1] * sine, p[0] * sine + p[1] * cosine] for p in pts]
 
     out = polygon2d(Path2D(pts), res=res)
+    out._anchor_geom = _path_anchor_2d(pts, atype)
     if not turn % (360.0 / num_sides):
         out._symmetry = ((0.0, 0.0), 360.0 / num_sides)
     return out
@@ -2370,13 +2529,17 @@ def trapezoid2d(
         [width1 / 2, -height / 2],
     ]
     _ = flip  # see the docstring: nothing to turn while negative treatments are refused
-    return _treated_convex2d(
+    out = _treated_convex2d(
         pts,
         rounding=_uniform_treatment(rounding, "rounding", "trapezoid"),
         chamfer=_uniform_treatment(chamfer, "chamfer", "trapezoid"),
         res=res,
         function="trapezoid2d",
     )
+    # `reorient(..., size=[w1, h], size2=w2, shift=shift)`: the X anchor is interpolated at the
+    # anchor's own height, so RIGHT is the middle of the slanted side and not a box corner (T159).
+    out._anchor_geom = TrapezoidAnchor2D(width1=width1, height=height, width2=width2, shift=shift)
+    return out
 
 
 _KEYHOLE_EPS = 1e-9

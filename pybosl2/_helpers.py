@@ -444,66 +444,6 @@ def anchor_vector(anchor: Anchor | Sequence[float]) -> list[float]:
     return [float(v) for v in anchor.vector] if isinstance(anchor, Anchor) else [float(v) for v in anchor]
 
 
-def dir2(anchor: Anchor | Sequence[float]) -> list[float]:
-    a = anchor_vector(anchor) + [0, 0, 0]
-    return [a[0], a[1] + a[2]]
-
-
-def anchor_offset_box(size: Sequence[float], anchor: Anchor | Sequence[float]) -> list[float]:
-    d = dir2(anchor)
-    return [-d[0] * size[0] / 2, -d[1] * size[1] / 2]
-
-
-def anchor_offset_hull(points: PathLike, anchor: Anchor | Sequence[float]) -> list[float]:
-    d = dir2(anchor)
-    if d[0] == 0 and d[1] == 0:
-        return [0.0, 0.0]
-    best = max(points, key=lambda p: p[0] * d[0] + p[1] * d[1])
-    return [-best[0], -best[1]]
-
-
-def anchor_offset_generic(
-    points: PathLike,
-    anchor: Anchor | Sequence[float],
-    atype: str | AnchorType,
-) -> list[float]:
-    atype_enum = norm_atype(atype)
-    if atype_enum == AnchorType.BOX:
-        min_x = min(p[0] for p in points)
-        max_x = max(p[0] for p in points)
-        min_y = min(p[1] for p in points)
-        max_y = max(p[1] for p in points)
-        size = [max_x - min_x, max_y - min_y]
-        return anchor_offset_box(size, anchor)
-    elif atype_enum == AnchorType.INTERSECT:
-        d = dir2(anchor)
-        if d[0] == 0 and d[1] == 0:
-            return [0.0, 0.0]
-        best_t = 0.0
-        best_pt = [0.0, 0.0]
-        n = len(points)
-        for i in range(n):
-            p1 = points[i]
-            p2 = points[(i + 1) % n]
-            x1, y1 = p1[0], p1[1]
-            x2, y2 = p2[0], p2[1]
-            dx, dy = d[0], d[1]
-
-            denom = (y2 - y1) * dx - (x2 - x1) * dy
-            if abs(denom) > 1e-9:
-                u = (x1 * dy - y1 * dx) / denom
-                if 0.0 <= u <= 1.0:
-                    t = (x1 + u * (x2 - x1)) / dx if abs(dx) > 1e-9 else (y1 + u * (y2 - y1)) / dy
-                    if t >= 0.0 and t > best_t:
-                        best_t = t
-                        best_pt = [t * dx, t * dy]
-        if best_t > 0.0:
-            return [-best_pt[0], -best_pt[1]]
-        return anchor_offset_hull(points, anchor)
-    else:
-        return anchor_offset_hull(points, anchor)
-
-
 def anchor_offset_box3(size: Sequence[float], anchor: Anchor | Sequence[float]) -> list[float]:
     """3-D box anchor offset: returns the translation vector for a box of *size* at *anchor*.
 
@@ -747,6 +687,118 @@ def circle_fit_2d(
         rad = pick_radius(radius=radius, diameter=diameter, dflt=1)
         return circle_from_corner(corner, rad), rad
     return None
+
+
+# `regular_ngon`'s outline, down here beside `rect_path` because *both* backends need it: the
+# CSG constructor draws it, and the field constructor anchors to it. A rounded n-gon's anchor
+# is read off the treated path on either backend, and reading it off the untreated vertex ring
+# instead put the field's `anchor=LEFT` 0.309mm away from the CSG one on a hexagon of radius 10
+# rounded by 2 -- the inset the rounding pulls the tip in by (T159).
+def ngon_treatment_inset(sides: int, radius: float, rounding: float, chamfer: float) -> float:
+    """Return how far a corner treatment pulls a vertex in, or refuse a size that cannot fit.
+
+    Both treatments inset the vertex by ``amount / sin(half_angle)`` along its own axis, so the
+    inset is shared; the limits are **not**, and conflating them is the defect T157 found.
+
+    * A **rounding**'s arcs meet exactly when ``inset >= radius``, so that is its limit and it is
+      the one BOSL2 states. Measured exact against the field right up to it.
+    * A **chamfer**'s face reaches ``chamfer * cot(180/n)`` either side of the inset vertex, which
+      runs out of room far sooner: it has to stay inside its own half-step, or neighbouring faces
+      cross and the outline self-intersects. For a 12-gon of radius 10 the two limits are 9.66 and
+      0.668 -- a factor of 14 -- and every crossed shape in between was built and extruded in
+      silence, because the rounding's guard was the only one there (SPEC E-8).
+
+    Args:
+        sides: the number of sides.
+        radius: the circumradius.
+        rounding: the rounding asked for, or 0.
+        chamfer: the chamfer asked for, or 0.
+
+    Returns:
+        The inset, in mm.
+
+    Raises:
+        Bosl2ValueError: if the treatment is too large for this polygon, with the limit named.
+
+    """
+    half_angle = math.radians((180 - 360.0 / sides) / 2)
+    inset = (chamfer or rounding) / math.sin(half_angle)
+    if inset >= radius:
+        treatment = "chamfer" if chamfer else "rounding"
+        raise Bosl2ValueError(
+            f"{treatment} value {chamfer or rounding} is too large for a {sides}-gon of radius {radius}."
+        )
+    step = math.radians(180.0 / sides)
+    limit = radius / (1 / math.tan(step) ** 2 + 1 / math.cos(step))
+    if chamfer > limit:
+        raise Bosl2ValueError(
+            f"chamfer value {chamfer} is too large for a {sides}-gon of radius {radius}: "
+            f"above {limit:.6g} the chamfer faces of neighbouring corners cross each "
+            f"other. Use a smaller chamfer, or more sides."
+        )
+    return inset
+
+
+def regular_ngon_path(
+    sides: int,
+    radius: float,
+    rounding: float = 0,
+    chamfer: float = 0,
+    realign: bool = False,
+    align_tip: Sequence[float] | None = None,
+    align_side: Sequence[float] | None = None,
+    fn: int | None = None,
+    fa: float | None = None,
+    fs: float | None = None,
+) -> list[list[float]]:
+    if not rounding and not chamfer:
+        path = circle_pts(radius, sides)
+    else:
+        if rounding and chamfer:  # pragma: no cover
+            # defensive: regular_ngon(), the only caller, rejects the combination before it builds
+            # the path.
+            raise Bosl2ValueError("Cannot set both rounding and chamfer at the same time on an n-gon.")
+        half_angle = math.radians((180 - 360.0 / sides) / 2)
+        inset: float = ngon_treatment_inset(sides, radius, rounding, chamfer)
+        steps = max(1, int(frag_count(radius, fn, fa, fs) // sides))
+        path2: list[list[float]] = []
+        for i in range(sides):
+            a = 360 - i * 360.0 / sides
+            p = polar_to_xy(radius - inset, a)
+            if chamfer:
+                half_angle = math.radians(180.0 / sides)
+                chamf_len = chamfer / math.sin(half_angle) * math.cos(half_angle)
+                c1 = [
+                    p[0] + chamf_len * math.cos(math.radians(a - 90)),
+                    p[1] + chamf_len * math.sin(math.radians(a - 90)),
+                ]
+                c2 = [
+                    p[0] + chamf_len * math.cos(math.radians(a + 90)),
+                    p[1] + chamf_len * math.sin(math.radians(a + 90)),
+                ]
+                # Corner *i* is reached from the `a + 90` side and left on the `a - 90` side,
+                # because `a` counts down: the loop walks the outline clockwise. Appending them the
+                # other way round traversed every chamfer face backwards, which tied each corner
+                # into a bowtie -- one self-crossing per corner, and a hexagon of radius 10 chamfered
+                # by 1 enclosing 149.52mm2 where the shape is 241.51. The point *set* was right, so
+                # the bounding box was right and the field sampled on those points agreed; nothing
+                # was looking at the order (T159).
+                path2.append(c2)
+                path2.append(c1)
+            else:
+                path2.extend(arc_points(steps, rounding, a + 180.0 / sides, -360.0 / sides, p))
+        maxx_idx = max(range(len(path2)), key=lambda k: path2[k][0])
+        path = path2[maxx_idx:] + path2[:maxx_idx]
+    extra_rot = 0.0
+    if align_tip is not None:
+        extra_rot += math.degrees(math.atan2(align_tip[1], align_tip[0]))
+    elif align_side is not None:
+        extra_rot += math.degrees(math.atan2(align_side[1], align_side[0])) + 180.0 / sides
+    if realign:
+        extra_rot -= 180.0 / sides
+    if extra_rot:
+        path = [rotate2d(p, extra_rot) for p in path]
+    return path
 
 
 def rect_path(

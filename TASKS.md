@@ -43,6 +43,7 @@ spec renumbers as items close, and all but S-46a have.
 | — | S-46a / PAR-1 | [T14](docs/tasks-archive.md#t14--give-parts-an-sdf-form-where-they-have-one-) ✅ | XL |
 | 23 | B-9 / PAR-4 | [T157](#t157--the-flat-façade-is-narrower-than-the-shapes-under-it-) ✅ | L |
 | 23 | B-9 / PAR-4 / B-3 | [T158](#t158--a-declared-option-that-quietly-does-nothing-) ✅ | L |
+| 24 | PAR-5 / C-10 / B2-1 | [T159](#t159--an-anchor-that-lands-in-thin-air-) ✅ | L |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8721,6 +8722,134 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T159 — An anchor that lands in thin air ✅
+
+**Requirement:** SPEC PAR-5 (the two backends agree on placement, orientation, **anchoring**,
+bounds and units, differing only in tessellation detail), C-10 (one anchor vocabulary, accepted
+everywhere), B2-1 (feature compatible with BOSL2).
+
+**Why:** T157 left `star(atype=)` open and T158 left `rect(atype=)` with it, both for the same
+stated reason — "not a missing option but a missing agreement" about what a 2-D anchor measures.
+Measuring that agreement properly is what this task was for. PAR-5 has twenty-seven tests behind
+it and **none of them asked where a flat anchor lands.**
+
+### What the two backends did, before
+
+Agreement is the largest `|field|` over the vertices of the outline the *other* backend built
+(T47's instrument, in the plane). Zero means the two put the shape in the same place.
+
+| `pybosl2.flat` call, one anchor at a time | worst disagreement | at |
+|---|---|---|
+| `polygon(Path2D([[0,0],[20,0],[20,10],[0,14]]))` | **21.00 mm** | `RIGHT` |
+| `star(tips=5, radius=20, inner_radius=8)` | **11.18 mm** | `LEFT`, `BACK_RIGHT` |
+| `trapezoid(height=12, width1=20, width2=10)` | 9.23 mm | `FRONT` |
+| `regular_ngon(sides=5, radius=10)` | 5.59 mm | `LEFT`, `BACK_RIGHT` |
+| `circle(radius=10)` | 4.19 mm | the four corners |
+| `ellipse(radius=[10, 6])` | 1.41 mm | the four corners |
+| `rect(size=[20, 12])`, `square(size=20)` | 0.00 | — |
+
+And the invariant that explains all of it: **an anchor names a point on the shape.** Distance from
+the origin to the realized outline, which should be 0 for every anchor but `CENTER`:
+
+| | CSG, before | field, before | both, after |
+|---|---|---|---|
+| `circle` | 0.0030 face / 0.0120 corner | 0.0 face / **4.1421** corner | 0.0 |
+| `ellipse` | 0.0 | 0.0 face / 0.4142 corner | 0.0 (0.033 to the drawn polygon; see below) |
+| `polygon` | up to **1.4142** | up to 3.9223 | 0.0 |
+| `regular_ngon` | 0.0 | 0.6598 face / **5.5902** corner | 0.0 |
+| `star` | 0.0 | 1.3197 face / **11.1803** corner | 0.0 (`atype=HULL` is 6.71 by design) |
+| `trapezoid` | 0.0 | 2.3077 side / 4.6154 corner | 0.0 |
+| `rect`, `square` | 0.0 | 0.0 | 0.0 |
+
+### The cause, in one sentence of BOSL2's
+
+BOSL2 does not anchor a 2-D shape to its bounding box. `attachable()` is given a *geometry* and
+`attachments.scad::_find_anchor` reads the anchor off it. Fetched and read rather than guessed:
+
+| shape | BOSL2's `attachable`/`reorient` | ours, before | ours, now |
+|---|---|---|---|
+| `circle` | `r=r` | hull of the **tessellation** | `EllipseAnchor2D` |
+| `ellipse` | `r=[rx, ry]`, even for the faceted forms | hull of the tessellation | `EllipseAnchor2D` |
+| `rect` | `size=size` + a corner override for `atype="perim"` | box; hull with no tie for PERIM | `TrapezoidAnchor2D`; the treated outline for PERIM |
+| `square` | `size=size` | box; hull with no tie when treated | `TrapezoidAnchor2D` |
+| `trapezoid` | `size=[w1,h], size2=w2, shift=shift` | hull | `TrapezoidAnchor2D` |
+| `regular_ngon` | `path=path, extent=false` | hull, and an `atype` BOSL2 does not have | `PathAnchor2D(extent=False)` |
+| `star` | `path=path, extent=atype=="hull"` | hull/box/intersect, no tie-breaking | `PathAnchor2D`, by `atype` |
+| `polygon` | BOSL2's `polygon()` is the OpenSCAD builtin and has no anchor | **the anchor vector, as millimetres** | `PathAnchor2D` (hull) |
+| `text` | n/a — `halign`/`valign` | unchanged | unchanged |
+
+The three geometries live in `pybosl2._anchoring`, whose own docstring already said why: anchoring
+is "one implementation rather than two on purpose", after `partitions.py` spent a release as a
+drifted duplicate with a passing test suite over code that never ran. The 2-D anchor was the one
+that *was* two implementations.
+
+### Four defects the measurement found, and only one on the field side
+
+| defect | measured |
+|---|---|
+| **`flat.polygon` spent the anchor vector as millimetres.** `_finish`'s second argument is an offset and every other 2-D constructor computes one; this one passed the `Anchor`'s direction vector. | `anchor=RIGHT` moved a 20x14 outline **+1 mm** instead of −20 mm. Box `[1, 21]` where it should be `[-20, 0]`. |
+| **The 2-D hull anchor had no tie-breaking.** The 3-D twin has had it since it was written and its tests name the rule — "face is face centre", "edge is edge midpoint". BOSL2 takes the midpoint of the tied extremes. | A hexagon of radius 10 at `anchor=BACK` slid **5 mm sideways**: box x `[-5, 15]`. `rect(rounding=2, atype=PERIM, anchor=LEFT)` answered a tangent point, y=2 — **recorded in the `RectAnchorType` docstring as what PERIM means** (T116), and corrected there now. |
+| **The CSG circle anchored to its tessellation.** The anchor went to whichever vertex of the `$fa=12` polygon lay nearest the direction asked for. | `anchor=FRONT` moved a radius-10 circle **1.045 mm sideways** (offset `(1.0453, 9.9452)` for a requested `(0, 10)`), and the error moved with the facet count. |
+| **`regular_ngon(chamfer=)` built a self-crossing outline.** Each corner's two points came out in the opposite order to the traversal, so every corner was a bowtie. | Hexagon radius 10, chamfer 1: **149.52 mm² enclosed, where the shape is 241.51** — 38% missing. 6 self-crossings. Triangle chamfer 0.5: 93.42 vs 116.81, 3 crossings. Octagon chamfer 1: 158.00 vs 258.89, 8 crossings. |
+
+The bowtie is the one worth dwelling on: the point *set* was right, so the bounding box was right,
+the convex hull was right, and a field sampled on those points agreed to 1.3e-06. Three checks
+pass on a shape with more than a third of it missing. Only the traversal order was wrong, and
+nothing read the order.
+
+### Two instruments, each refused where it would lie
+
+* **Agreement** — the largest `|field|` over the other backend's outline vertices. Exact: a field
+  is a true distance on its own zero set whatever it does elsewhere. The CSG outline is read back
+  out of the OpenSCAD dump, which prints 6 significant digits, so a perfect match measures as a
+  few times 1e-5 rather than 0.
+* **"it landed on the shape"** — the distance from the origin to the **CSG** outline, an exact
+  polygon. Deliberately *not* a field sample: `polygon2d`'s convex-deficiency decomposition is a
+  true distance only on the boundary, and sampled in the notch of a star it reads **0.0** where the
+  real distance is 6.71. Used together with agreement, the CSG number carries the claim for both.
+
+The one shape that does not land on its outline is the one BOSL2 says should not: a `hull` anchor
+is on the convex **hull**, so a five-point star's `LEFT` is the midpoint of its two tied leftmost
+tips — 6.7146 mm clear of the outline, out in the notch between them. That is what
+`atype=INTERSECT` is for, and `atype=INTERSECT` brings the pit itself to the origin (box x
+`[-8.18, 28.0]` against the hull's `[0.0, 36.18]`). `ellipse` keeps a 0.033 mm gap to its *drawn*
+polygon, which is BOSL2's behaviour too — `reorient(r=[rx, ry], p=path)` anchors to the ideal
+curve — and is bounded by the facet's own sagitta, `r·(1 − cos(180/n))`.
+
+### What it closed
+
+* `rect(atype=PERIM)` on the field backend, which T158 refused by name for want of an outline. It
+  now differs from `BOX` **only at the four corner anchors**, by `r − r/√2` on each axis, which is
+  BOSL2's override rule exactly; an edge anchor is the box face under either. Agreement 1e-05.
+* `star(atype=)` on both backends, all three values, agreement 4e-05.
+* **The 2-D per-option parity measure is zero** — `OPTION_GAPS_2D` and
+  `test_the_flat_facade_is_the_union.py`'s `RECORDED` are both empty tables now, and both are
+  ratchets that fail if a gap comes back.
+* A 0.309 mm residue on a *rounded* n-gon's vertex-facing anchors, found while fixing the rest:
+  the CSG side anchors to the treated path and the field side had only its vertex ring.
+  `regular_ngon_path` and `ngon_treatment_inset` moved down to `pybosl2._helpers`, beside
+  `rect_path`, so both backends draw the anchor off one function.
+
+### Found and not fixed
+
+Four CSG-only 2-D shapes still anchor by hull where BOSL2 uses something else. None is on the
+façade, so none is a PAR-5 or B-9 matter; all four are measured rather than asserted:
+
+| shape | BOSL2 | ours | worst difference |
+|---|---|---|---|
+| `reuleaux_polygon` | `path=path, extent=false` | hull | **5.0586 mm** at `FRONT` |
+| `squircle` | `size=size` (its `atype` defaults to `"box"`) | hull, and no `atype` at all | 1.6441 mm at `FRONT_LEFT` |
+| `teardrop2d` | `path=path, extent=false` | hull | 0.5241 mm at `FRONT_LEFT` |
+| `ring` | `region=..., extent=false` | a box of ±outer radius | not measured: `ring` composes two circles and keeps no outline to cast a ray against |
+
+`keyhole`, `egg`, `glued_circles`, `supershape` and `right_triangle` were checked against the same
+table and already match (`extent=true`, `extent=true`, `extent=true`, `extent=atype=="hull"`,
+`size=`). `squircle`'s missing `atype` is a BOSL2 option gap, not a reach gap.
+
+**Also changed, deliberately:** the intersect anchor used to fall back to the hull answer when the
+ray missed the outline, silently. It raises now, naming the hull as the alternative, which is
+B-9's rule applied to an answer rather than an argument.
 
 ## T158 — A declared option that quietly does nothing ✅
 
