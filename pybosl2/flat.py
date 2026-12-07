@@ -17,11 +17,11 @@ from typing import TYPE_CHECKING, Any, Protocol, Self, cast, runtime_checkable
 
 from pybosl2._backend import Shape, current_backend
 from pybosl2._edges_lang import resolve_anchor
-from pybosl2._helpers import circle_fit_2d
+from pybosl2._helpers import AnchorType, circle_fit_2d
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_res as _resolve_res
 from pybosl2.enums import HAlign, RectAnchorType, VAlign
-from pybosl2.exceptions import Bosl2ValueError, UnsupportedByBackendError
+from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.groups import EdgeTreatment, Placement, resolve_edge_treatment, resolve_placement_2d
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
@@ -407,44 +407,6 @@ def _check_rect_atype(atype: "RectAnchorType | str") -> None:
         raise Bosl2ValueError(f"rect(): atype must be one of {', '.join(repr(a) for a in legal)}, got {atype!r}.")
 
 
-def _refuse_perim_anchor(
-    rounding: float | Sequence[float],
-    chamfer: float | Sequence[float],
-    atype: "RectAnchorType | str",
-) -> None:
-    """Refuse `atype=PERIM` on the SDF backend, where it would change the answer (SPEC B-9).
-
-    The field anchors to the bounding box, which is what ``BOX`` asks for -- measured identical to
-    the CSG backend's, to the last digit. ``PERIM`` measures to where the *treated* edge is
-    tangent, which needs the outline the rounding was cut from, and a field does not keep one. On
-    an untreated rectangle the two are the same point, so that case is not refused: a value that
-    asks for nothing is not a request (SPEC B-9's carve-out, and the hole T40 found in it).
-
-    Args:
-        rounding: the rounding asked for, which is what makes the two differ.
-        chamfer: the chamfer asked for, likewise.
-        atype: what the caller asked the anchor to measure against.
-
-    Raises:
-        UnsupportedByBackendError: for ``PERIM`` on a rectangle that has a treatment.
-
-    """
-    if str(atype) != RectAnchorType.PERIM:
-        return
-    treated = any(rounding) if isinstance(rounding, (list, tuple)) else bool(rounding)
-    treated = treated or (any(chamfer) if isinstance(chamfer, (list, tuple)) else bool(chamfer))
-    if not treated:
-        return
-    raise UnsupportedByBackendError(
-        "rect(atype=PERIM)",
-        "sdf",
-        hint=(
-            "the perimeter anchor measures to where the rounded edge is tangent, which needs the "
-            "outline and not the field. Anchor to the box, or build it on the csg backend."
-        ),
-    )
-
-
 def rect(
     size: float | Sequence[float] = 1,
     *,
@@ -473,10 +435,11 @@ def rect(
             rounding= or chamfer= raises (SPEC G-3).
         atype: What the anchor measures against:
             :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box, or
-            :attr:`~pybosl2.enums.RectAnchorType.PERIM`, where the treated edge is tangent. The
-            two coincide on an untreated rectangle and differ by the treatment otherwise -- a
-            20x10 rounded by 3 and anchored LEFT centres at y=0 under BOX and y=2 under PERIM.
-            ``PERIM`` is refused by name on the SDF backend, which anchors to the box (SPEC B-9).
+            :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the treated outline. They coincide on an
+            untreated rectangle, and on a treated one they differ **at the four corner anchors
+            only**: PERIM puts the corner on the middle of its own arc or chamfer, ``r - r/sqrt(2)``
+            in on each axis for a rounding of ``r``, while an edge anchor is at the box face under
+            either -- because that is where the straight edge is. Both backends build both (T159).
         anchor: Anchor point.
         spin: Z-axis rotation in degrees after anchor.
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
@@ -505,8 +468,6 @@ def rect(
     if current_backend() == "sdf":
         from pybosl2.sdf.shapes2d import rect2d
 
-        _refuse_perim_anchor(rounding, chamfer, atype)
-
         try:
             resolved_anchor = resolve_anchor(cast("Any", anchor)).vector_2d.tolist()
         except Exception:
@@ -519,6 +480,7 @@ def rect(
                     rounding=rounding,
                     chamfer=chamfer,
                     anchor=resolved_anchor,
+                    atype=atype,
                     res=_resolve_res(res) or 10,
                 ),
                 spin,
@@ -805,6 +767,7 @@ def star(
     align_pit: "Sequence[float] | None" = None,
     anchor: Anchor | Sequence[float] = CENTER,
     spin: float = 0,
+    atype: "str | AnchorType" = AnchorType.HULL,
     placement: Placement | None = None,
     res: int | None = None,
 ) -> Flat:
@@ -823,6 +786,12 @@ def star(
             *align_tip* is given too, which is BOSL2's own precedence.
         anchor: Anchor point.
         spin: Z-axis rotation in degrees after anchor.
+        atype: What ``anchor=`` measures against: :attr:`~pybosl2._helpers.AnchorType.HULL`, the
+            star's convex hull -- BOSL2's default, and the reason ``anchor=LEFT`` on a 5-pointed
+            star of radius 20 and inner radius 8 brings a point 6.71 mm clear of the outline to the
+            origin, halfway between two tips -- or
+            :attr:`~pybosl2._helpers.AnchorType.INTERSECT`, which casts a ray and brings the notch
+            itself to the origin. Both backends answer the same (SPEC PAR-4, PAR-5).
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
             orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).
         res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.
@@ -855,6 +824,7 @@ def star(
                     realign=realign,
                     align_tip=align_tip,
                     align_pit=align_pit,
+                    atype=atype,
                     res=_resolve_res(res) or 10,
                 ),
                 spin,
@@ -878,6 +848,7 @@ def star(
             align_pit=align_pit,
             anchor=anchor,
             spin=spin,
+            atype=atype,
         ),
     )
 

@@ -18,12 +18,10 @@ from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 import numpy as np
 
+from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
 from pybosl2._backend import backend_only
 from pybosl2._backend import require_same_backend as _require_same_backend
 from pybosl2._edges_lang import Anchor, resolve_anchor
-from pybosl2._helpers import (
-    anchor_offset_box as _anchor_offset_box,
-)
 from pybosl2._helpers import (
     arc_points as _arc_points,
 )

@@ -16,23 +16,16 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, cast
 
+from pybosl2._anchoring import EllipseAnchor2D, PathAnchor2D
+from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
 from pybosl2._backend import backend_only
 
 # Import base class and helper functions from shapes2d.base
-from pybosl2._helpers import (
-    anchor_offset_box as _anchor_offset_box,
-)
-from pybosl2._helpers import (
-    anchor_offset_hull as _anchor_offset_hull,
-)
 from pybosl2._helpers import (
     arc_points as _arc_points,
 )
 from pybosl2._helpers import (
     circle_fit_2d as _circle_fit_2d,
-)
-from pybosl2._helpers import (
-    circle_pts as _circle_pts,
 )
 from pybosl2._helpers import (
     ellipse_uniform_points as _ellipse_uniform_points,
@@ -139,8 +132,11 @@ def circle(
         return _finish(_ocircle(r=rad, fn=fn, fa=fa, fs=fs), center, 0, size=[2 * rad, 2 * rad])
     rad = _pick_radius(radius=radius, diameter=diameter, dflt=1)
     shape = _ocircle(r=rad, fn=fn, fa=fa, fs=fs)
-    n = _frag_count(rad, fn, fa, fs)
-    offset = _anchor_offset_hull(_circle_pts(rad, n), anchor)
+    # BOSL2 anchors a circle with `attachable(r=r)`, which is the ideal circle in closed form.
+    # Reading the anchor off the *tessellation* instead put it on whichever facet vertex of the
+    # `$fa=12` polygon was nearest the direction asked for, so `anchor=FRONT` moved a radius-10
+    # circle 1.045 mm sideways and the answer depended on the facet count (T159).
+    offset = EllipseAnchor2D(rad, rad).offset(anchor)
     return _finish(shape, offset, spin, size=[2 * rad, 2 * rad], anchor=anchor)
 
 
@@ -220,7 +216,9 @@ def ellipse(
             for i in range(n)
         ]
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    # `reorient(..., r=[r.x, r.y] * sc)`: BOSL2 anchors to the ideal ellipse, circumscribed or
+    # not, and not to the polygon it drew for it (T159).
+    offset = EllipseAnchor2D(rad[0] * scale, rad[1] * scale).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -304,7 +302,7 @@ def keyhole(
         )
         path += _arc(radius=r1v, center=cp1, start=180, angle=-180)  # type: ignore[no-untyped-call]
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -456,7 +454,7 @@ def glued_circles(
     maxx_idx = max(range(len(path)), key=lambda i: path[i][0])
     path = list(reversed(path[maxx_idx:] + path[:maxx_idx]))
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -506,5 +504,5 @@ def reuleaux_polygon(
         center = _polar_to_xy(rad, ca)
         path += _arc_points(ssegs - 1, slen, sa, ea - sa, center, endpoint=False)
     shape = _opolygon(path)
-    offset = _anchor_offset_hull(path, anchor)
+    offset = PathAnchor2D(path).offset(anchor)
     return _finish(shape, offset, spin)

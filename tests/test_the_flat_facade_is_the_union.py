@@ -31,10 +31,11 @@ façade finds none:
 | `star` | `align_pit`, `align_tip`, `atype` |
 | `trapezoid` | `chamfer`, `flip`, `rounding`, `fn`, `fa`, `fs` |
 
-Fourteen of the fifteen are closed, and `tests/test_a_corner_treatment_is_a_dilation.py` is what
-says the SDF halves are exact rather than approximate. The one left is `star(atype=)`, and the
-reason is in `RECORDED` below -- it is not a missing option but a missing agreement about what a
-star's anchor measures, which this scan found by asking the question.
+Fourteen of the fifteen were closed by T157, and `tests/test_a_corner_treatment_is_a_dilation.py`
+is what says the SDF halves are exact rather than approximate. The fifteenth, `star(atype=)`, was
+recorded as a missing *agreement* rather than a missing option -- the two backends did not anchor a
+flat shape to the same place -- and T159 settled that, so `RECORDED` below is empty and all fifteen
+are reachable.
 
 This file is the instrument, so it has to fail if the gap comes back -- a new CSG-only 2-D option
 is as easy to add and forget as a 3-D one was.
@@ -64,18 +65,15 @@ SYNONYMS: dict[str, tuple[str, ...]] = {
     "outer_diameter": ("diameter",),
 }
 
-#: The one option still out of reach, and why. A row here is a promise the façade does not make,
-#: so it needs a reason that is a measurement rather than a plan.
-RECORDED: dict[str, str] = {
-    "star": (
-        "atype -- not a missing option but a missing agreement. The CSG star anchors to a box of "
-        "+-radius in both axes; the field anchors to the star's real bounding box. At "
-        "anchor=LEFT on tips=5, radius=20, inner_radius=8 those differ by 1.91mm, and the field "
-        "matches none of the three atypes CSG offers. Exposing atype would promise a choice "
-        "between anchor rules while the default rule itself disagrees across the backends, so "
-        "the anchoring has to be reconciled first (T157)."
-    ),
-}
+#: Options still out of reach, and why. A row here is a promise the façade does not make, so it
+#: needs a reason that is a measurement rather than a plan. **Empty.** The one entry was
+#: `star(atype=)`, recorded as a missing *agreement* rather than a missing option: the two backends
+#: did not anchor a flat shape to the same place, so a choice between anchor rules could not
+#: honestly be offered while the default rule disagreed. T159 measured where a 2-D anchor lands,
+#: found the field answering every one off its bounding box, gave both backends BOSL2's own anchor
+#: geometries, and `atype` became an ordinary option -- on `rect` too, which was the same story
+#: (`tests/test_the_anchor_lands_on_the_shape.py`).
+RECORDED: dict[str, str] = {}
 
 #: Parameters that are the façade's own vocabulary rather than a backend's, so a backend not
 #: declaring one is not a gap: the group objects, and `res`, which only one backend has.
@@ -138,9 +136,28 @@ def test_no_option_is_reachable_only_through_a_backend() -> None:
     )
 
 
-@pytest.mark.parametrize("shape", sorted(RECORDED))
+def test_no_option_is_recorded_as_out_of_reach_at_all() -> None:
+    """SPEC B-9, stated directly now that `RECORDED` is empty.
+
+    The ratchet below parametrizes over the recorded gaps, so with none left it parametrizes over
+    nothing -- and a test that runs no cases is indistinguishable from one whose table broke. The
+    `or ["(none)"]` fallback keeps it audible; this states the rule, which is the part a fallback
+    cannot do: **every** option either backend's 2-D constructor takes is reachable from the
+    façade, with no exemptions outstanding.
+    """
+    assert RECORDED == {}, (
+        f"RECORDED carries {sorted(RECORDED)} again. A row here is a promise the façade does not "
+        f"make, so it needs a measurement rather than a plan -- and the ratchet below is what "
+        f"keeps it from being forgotten once it is written."
+    )
+
+
+@pytest.mark.parametrize("shape", sorted(RECORDED) or ["(none)"])
 def test_a_recorded_gap_is_still_there_and_still_only_one(shape: str) -> None:
     """The ratchet: a recorded gap that closes has to leave this table, and nothing may join it."""
+    if shape == "(none)":
+        assert not RECORDED
+        return
     assert shape in GAP, (
         f"{shape} no longer has an unreachable option, so its row in RECORDED is stale -- delete "
         f"it, and the reason with it"

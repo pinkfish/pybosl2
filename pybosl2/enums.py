@@ -167,10 +167,16 @@ class TextAnchorType(StrEnum):
 class RectAnchorType(StrEnum):
     """What a rounded or chamfered rectangle anchors to (BOSL2 ``rect(atype=)``).
 
-    ``BOX`` is the bounding box, ``PERIM`` the rounded perimeter itself, and the two genuinely
-    differ: a 20x10 rect anchored LEFT centres at y=0 under ``BOX``, and under ``PERIM`` at
-    ``5 - rounding`` -- 4.0, 3.0 and 2.0 for roundings of 1, 2 and 3, measured -- because the
-    anchor lands where the rounded edge is tangent rather than on the box face (T116).
+    ``BOX`` is the bounding box and ``PERIM`` the treated outline, and the two differ **at the
+    four corner anchors**: a 20x10 rect rounded by 2 anchors its BACK_RIGHT corner 0.586mm in on
+    each axis under ``PERIM``, on the middle of the corner's arc, where ``BOX`` puts it on the box
+    corner the arc has cut away. An *edge* anchor is the same point under either, because a
+    straight edge is at the box face -- which is what BOSL2 does, overriding only the corners.
+
+    This docstring used to say the two differ at LEFT as well, by ``5 - rounding``. They did, and
+    it was a defect rather than a meaning: the perimeter anchor read the hull of the treated
+    outline, the 2-D hull had no tie-breaking, and the left edge's two tangent points tie for
+    leftmost -- so it answered one of them instead of the middle (T159).
 
     A third meaning of BOSL2's ``atype`` parameter name, alongside :class:`TextAnchorType` and the
     attachment type, which is why each of the three is its own enum.
