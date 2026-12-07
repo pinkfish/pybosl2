@@ -2996,10 +2996,15 @@ question under the same BOSL2 parameter name.</p>
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">pybosl2.enums.</span></span><span class="sig-name descname"><span class="pre">RectAnchorType</span></span><span class="sig-paren">(</span><span class="sig-param-decl"><em class="sig-param"><span class="o"><span class="pre">*</span></span><a class="n reference internal" href="#pybosl2.enums.RectAnchorType" title="pybosl2.enums.RectAnchorType.__init__.values (Python parameter)"><span class="n"><span class="pre">values</span></span></a></em></span><span class="sig-paren">)</span><a class="reference internal" href="../_modules/pybosl2/enums.html#RectAnchorType"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#pybosl2.enums.RectAnchorType" title="Link to this definition">¶</a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">StrEnum</span></code></p>
 <p>What a rounded or chamfered rectangle anchors to (BOSL2 <code class="docutils literal notranslate"><span class="pre">rect(atype=)</span></code>).</p>
-<p><code class="docutils literal notranslate"><span class="pre">BOX</span></code> is the bounding box, <code class="docutils literal notranslate"><span class="pre">PERIM</span></code> the rounded perimeter itself, and the two genuinely
-differ: a 20x10 rect anchored LEFT centres at y=0 under <code class="docutils literal notranslate"><span class="pre">BOX</span></code>, and under <code class="docutils literal notranslate"><span class="pre">PERIM</span></code> at
-<code class="docutils literal notranslate"><span class="pre">5</span> <span class="pre">-</span> <span class="pre">rounding</span></code> – 4.0, 3.0 and 2.0 for roundings of 1, 2 and 3, measured – because the
-anchor lands where the rounded edge is tangent rather than on the box face (T116).</p>
+<p><code class="docutils literal notranslate"><span class="pre">BOX</span></code> is the bounding box and <code class="docutils literal notranslate"><span class="pre">PERIM</span></code> the treated outline, and the two differ <strong>at the
+four corner anchors</strong>: a 20x10 rect rounded by 2 anchors its BACK_RIGHT corner 0.586mm in on
+each axis under <code class="docutils literal notranslate"><span class="pre">PERIM</span></code>, on the middle of the corner’s arc, where <code class="docutils literal notranslate"><span class="pre">BOX</span></code> puts it on the box
+corner the arc has cut away. An <em>edge</em> anchor is the same point under either, because a
+straight edge is at the box face – which is what BOSL2 does, overriding only the corners.</p>
+<p>This docstring used to say the two differ at LEFT as well, by <code class="docutils literal notranslate"><span class="pre">5</span> <span class="pre">-</span> <span class="pre">rounding</span></code>. They did, and
+it was a defect rather than a meaning: the perimeter anchor read the hull of the treated
+outline, the 2-D hull had no tie-breaking, and the left edge’s two tangent points tie for
+leftmost – so it answered one of them instead of the middle (T159).</p>
 <p>A third meaning of BOSL2’s <code class="docutils literal notranslate"><span class="pre">atype</span></code> parameter name, alongside <a class="reference internal" href="#pybosl2.enums.TextAnchorType" title="pybosl2.enums.TextAnchorType (Python class) — Bases: StrEnum"><code class="xref py py-class docutils literal notranslate"><span class="pre">TextAnchorType</span></code></a> and the
 attachment type, which is why each of the three is its own enum.</p>
 <dl class="py attribute objdesc">

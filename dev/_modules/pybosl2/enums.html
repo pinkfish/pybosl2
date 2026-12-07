@@ -2359,10 +2359,16 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">RectAnchorType</span><span class="p">(</span><span class="n">StrEnum</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""What a rounded or chamfered rectangle anchors to (BOSL2 ``rect(atype=)``).</span>
 
-<span class="sd">    ``BOX`` is the bounding box, ``PERIM`` the rounded perimeter itself, and the two genuinely</span>
-<span class="sd">    differ: a 20x10 rect anchored LEFT centres at y=0 under ``BOX``, and under ``PERIM`` at</span>
-<span class="sd">    ``5 - rounding`` -- 4.0, 3.0 and 2.0 for roundings of 1, 2 and 3, measured -- because the</span>
-<span class="sd">    anchor lands where the rounded edge is tangent rather than on the box face (T116).</span>
+<span class="sd">    ``BOX`` is the bounding box and ``PERIM`` the treated outline, and the two differ **at the</span>
+<span class="sd">    four corner anchors**: a 20x10 rect rounded by 2 anchors its BACK_RIGHT corner 0.586mm in on</span>
+<span class="sd">    each axis under ``PERIM``, on the middle of the corner's arc, where ``BOX`` puts it on the box</span>
+<span class="sd">    corner the arc has cut away. An *edge* anchor is the same point under either, because a</span>
+<span class="sd">    straight edge is at the box face -- which is what BOSL2 does, overriding only the corners.</span>
+
+<span class="sd">    This docstring used to say the two differ at LEFT as well, by ``5 - rounding``. They did, and</span>
+<span class="sd">    it was a defect rather than a meaning: the perimeter anchor read the hull of the treated</span>
+<span class="sd">    outline, the 2-D hull had no tie-breaking, and the left edge's two tangent points tie for</span>
+<span class="sd">    leftmost -- so it answered one of them instead of the middle (T159).</span>
 
 <span class="sd">    A third meaning of BOSL2's ``atype`` parameter name, alongside :class:`TextAnchorType` and the</span>
 <span class="sd">    attachment type, which is why each of the three is its own enum.</span>

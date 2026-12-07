@@ -2168,11 +2168,11 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Shape</span><span class="p">,</span> <span class="n">current_backend</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_anchor</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">circle_fit_2d</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">circle_fit_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.defaults</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_res</span> <span class="k">as</span> <span class="n">_resolve_res</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.enums</span><span class="w"> </span><span class="kn">import</span> <span class="n">HAlign</span><span class="p">,</span> <span class="n">RectAnchorType</span><span class="p">,</span> <span class="n">VAlign</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span><span class="p">,</span> <span class="n">UnsupportedByBackendError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.groups</span><span class="w"> </span><span class="kn">import</span> <span class="n">EdgeTreatment</span><span class="p">,</span> <span class="n">Placement</span><span class="p">,</span> <span class="n">resolve_edge_treatment</span><span class="p">,</span> <span class="n">resolve_placement_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.paths</span><span class="w"> </span><span class="kn">import</span> <span class="n">require_path</span>
@@ -2588,44 +2588,6 @@
         <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"rect(): atype must be one of </span><span class="si">{</span><span class="s1">', '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">legal</span><span class="p">)</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">atype</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_refuse_perim_anchor</span><span class="p">(</span>
-    <span class="n">rounding</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
-    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
-    <span class="n">atype</span><span class="p">:</span> <span class="s2">"RectAnchorType | str"</span><span class="p">,</span>
-<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Refuse `atype=PERIM` on the SDF backend, where it would change the answer (SPEC B-9).</span>
-
-<span class="sd">    The field anchors to the bounding box, which is what ``BOX`` asks for -- measured identical to</span>
-<span class="sd">    the CSG backend's, to the last digit. ``PERIM`` measures to where the *treated* edge is</span>
-<span class="sd">    tangent, which needs the outline the rounding was cut from, and a field does not keep one. On</span>
-<span class="sd">    an untreated rectangle the two are the same point, so that case is not refused: a value that</span>
-<span class="sd">    asks for nothing is not a request (SPEC B-9's carve-out, and the hole T40 found in it).</span>
-
-<span class="sd">    Args:</span>
-<span class="sd">        rounding: the rounding asked for, which is what makes the two differ.</span>
-<span class="sd">        chamfer: the chamfer asked for, likewise.</span>
-<span class="sd">        atype: what the caller asked the anchor to measure against.</span>
-
-<span class="sd">    Raises:</span>
-<span class="sd">        UnsupportedByBackendError: for ``PERIM`` on a rectangle that has a treatment.</span>
-
-<span class="sd">    """</span>
-    <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">atype</span><span class="p">)</span> <span class="o">!=</span> <span class="n">RectAnchorType</span><span class="o">.</span><span class="n">PERIM</span><span class="p">:</span>
-        <span class="k">return</span>
-    <span class="n">treated</span> <span class="o">=</span> <span class="nb">any</span><span class="p">(</span><span class="n">rounding</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">rounding</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="nb">bool</span><span class="p">(</span><span class="n">rounding</span><span class="p">)</span>
-    <span class="n">treated</span> <span class="o">=</span> <span class="n">treated</span> <span class="ow">or</span> <span class="p">(</span><span class="nb">any</span><span class="p">(</span><span class="n">chamfer</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">chamfer</span><span class="p">,</span> <span class="p">(</span><span class="nb">list</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">))</span> <span class="k">else</span> <span class="nb">bool</span><span class="p">(</span><span class="n">chamfer</span><span class="p">))</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">treated</span><span class="p">:</span>
-        <span class="k">return</span>
-    <span class="k">raise</span> <span class="n">UnsupportedByBackendError</span><span class="p">(</span>
-        <span class="s2">"rect(atype=PERIM)"</span><span class="p">,</span>
-        <span class="s2">"sdf"</span><span class="p">,</span>
-        <span class="n">hint</span><span class="o">=</span><span class="p">(</span>
-            <span class="s2">"the perimeter anchor measures to where the rounded edge is tangent, which needs the "</span>
-            <span class="s2">"outline and not the field. Anchor to the box, or build it on the csg backend."</span>
-        <span class="p">),</span>
-    <span class="p">)</span>
-
-
 <div class="viewcode-block" id="rect">
 <a class="viewcode-back" href="../../foundational/flat.html#pybosl2.flat.rect">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">rect</span><span class="p">(</span>
@@ -2656,10 +2618,11 @@
 <span class="sd">            rounding= or chamfer= raises (SPEC G-3).</span>
 <span class="sd">        atype: What the anchor measures against:</span>
 <span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box, or</span>
-<span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.PERIM`, where the treated edge is tangent. The</span>
-<span class="sd">            two coincide on an untreated rectangle and differ by the treatment otherwise -- a</span>
-<span class="sd">            20x10 rounded by 3 and anchored LEFT centres at y=0 under BOX and y=2 under PERIM.</span>
-<span class="sd">            ``PERIM`` is refused by name on the SDF backend, which anchors to the box (SPEC B-9).</span>
+<span class="sd">            :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the treated outline. They coincide on an</span>
+<span class="sd">            untreated rectangle, and on a treated one they differ **at the four corner anchors</span>
+<span class="sd">            only**: PERIM puts the corner on the middle of its own arc or chamfer, ``r - r/sqrt(2)``</span>
+<span class="sd">            in on each axis for a rounding of ``r``, while an edge anchor is at the box face under</span>
+<span class="sd">            either -- because that is where the straight edge is. Both backends build both (T159).</span>
 <span class="sd">        anchor: Anchor point.</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
@@ -2688,8 +2651,6 @@
     <span class="k">if</span> <span class="n">current_backend</span><span class="p">()</span> <span class="o">==</span> <span class="s2">"sdf"</span><span class="p">:</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.sdf.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">rect2d</span>
 
-        <span class="n">_refuse_perim_anchor</span><span class="p">(</span><span class="n">rounding</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">,</span> <span class="n">atype</span><span class="p">)</span>
-
         <span class="k">try</span><span class="p">:</span>
             <span class="n">resolved_anchor</span> <span class="o">=</span> <span class="n">resolve_anchor</span><span class="p">(</span><span class="n">cast</span><span class="p">(</span><span class="s2">"Any"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">))</span><span class="o">.</span><span class="n">vector_2d</span><span class="o">.</span><span class="n">tolist</span><span class="p">()</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
@@ -2702,6 +2663,7 @@
                     <span class="n">rounding</span><span class="o">=</span><span class="n">rounding</span><span class="p">,</span>
                     <span class="n">chamfer</span><span class="o">=</span><span class="n">chamfer</span><span class="p">,</span>
                     <span class="n">anchor</span><span class="o">=</span><span class="n">resolved_anchor</span><span class="p">,</span>
+                    <span class="n">atype</span><span class="o">=</span><span class="n">atype</span><span class="p">,</span>
                     <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">spin</span><span class="p">,</span>
@@ -3000,6 +2962,7 @@
     <span class="n">align_pit</span><span class="p">:</span> <span class="s2">"Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">atype</span><span class="p">:</span> <span class="s2">"str | AnchorType"</span> <span class="o">=</span> <span class="n">AnchorType</span><span class="o">.</span><span class="n">HULL</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">res</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Flat</span><span class="p">:</span>
@@ -3018,6 +2981,12 @@
 <span class="sd">            *align_tip* is given too, which is BOSL2's own precedence.</span>
 <span class="sd">        anchor: Anchor point.</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
+<span class="sd">        atype: What ``anchor=`` measures against: :attr:`~pybosl2._helpers.AnchorType.HULL`, the</span>
+<span class="sd">            star's convex hull -- BOSL2's default, and the reason ``anchor=LEFT`` on a 5-pointed</span>
+<span class="sd">            star of radius 20 and inner radius 8 brings a point 6.71 mm clear of the outline to the</span>
+<span class="sd">            origin, halfway between two tips -- or</span>
+<span class="sd">            :attr:`~pybosl2._helpers.AnchorType.INTERSECT`, which casts a ray and brings the notch</span>
+<span class="sd">            itself to the origin. Both backends answer the same (SPEC PAR-4, PAR-5).</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
 <span class="sd">        res: Sampling resolution (SDF backend only). Omitted, the ambient ``use_defaults(res=...)`` value applies.</span>
@@ -3050,6 +3019,7 @@
                     <span class="n">realign</span><span class="o">=</span><span class="n">realign</span><span class="p">,</span>
                     <span class="n">align_tip</span><span class="o">=</span><span class="n">align_tip</span><span class="p">,</span>
                     <span class="n">align_pit</span><span class="o">=</span><span class="n">align_pit</span><span class="p">,</span>
+                    <span class="n">atype</span><span class="o">=</span><span class="n">atype</span><span class="p">,</span>
                     <span class="n">res</span><span class="o">=</span><span class="n">_resolve_res</span><span class="p">(</span><span class="n">res</span><span class="p">)</span> <span class="ow">or</span> <span class="mi">10</span><span class="p">,</span>
                 <span class="p">),</span>
                 <span class="n">spin</span><span class="p">,</span>
@@ -3073,6 +3043,7 @@
             <span class="n">align_pit</span><span class="o">=</span><span class="n">align_pit</span><span class="p">,</span>
             <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
             <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
+            <span class="n">atype</span><span class="o">=</span><span class="n">atype</span><span class="p">,</span>
         <span class="p">),</span>
     <span class="p">)</span></div>
 

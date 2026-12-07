@@ -2167,23 +2167,16 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span><span class="p">,</span> <span class="n">cast</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">EllipseAnchor2D</span><span class="p">,</span> <span class="n">PathAnchor2D</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">anchor_offset_box</span> <span class="k">as</span> <span class="n">_anchor_offset_box</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">backend_only</span>
 
 <span class="c1"># Import base class and helper functions from shapes2d.base</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">anchor_offset_box</span> <span class="k">as</span> <span class="n">_anchor_offset_box</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">anchor_offset_hull</span> <span class="k">as</span> <span class="n">_anchor_offset_hull</span><span class="p">,</span>
-<span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">arc_points</span> <span class="k">as</span> <span class="n">_arc_points</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">circle_fit_2d</span> <span class="k">as</span> <span class="n">_circle_fit_2d</span><span class="p">,</span>
-<span class="p">)</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-    <span class="n">circle_pts</span> <span class="k">as</span> <span class="n">_circle_pts</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">ellipse_uniform_points</span> <span class="k">as</span> <span class="n">_ellipse_uniform_points</span><span class="p">,</span>
@@ -2292,8 +2285,11 @@
         <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">_ocircle</span><span class="p">(</span><span class="n">r</span><span class="o">=</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">),</span> <span class="n">center</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">rad</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">rad</span><span class="p">])</span>
     <span class="n">rad</span> <span class="o">=</span> <span class="n">_pick_radius</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">,</span> <span class="n">dflt</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_ocircle</span><span class="p">(</span><span class="n">r</span><span class="o">=</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">)</span>
-    <span class="n">n</span> <span class="o">=</span> <span class="n">_frag_count</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_hull</span><span class="p">(</span><span class="n">_circle_pts</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">n</span><span class="p">),</span> <span class="n">anchor</span><span class="p">)</span>
+    <span class="c1"># BOSL2 anchors a circle with `attachable(r=r)`, which is the ideal circle in closed form.</span>
+    <span class="c1"># Reading the anchor off the *tessellation* instead put it on whichever facet vertex of the</span>
+    <span class="c1"># `$fa=12` polygon was nearest the direction asked for, so `anchor=FRONT` moved a radius-10</span>
+    <span class="c1"># circle 1.045 mm sideways and the answer depended on the facet count (T159).</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">EllipseAnchor2D</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">rad</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="p">[</span><span class="mi">2</span> <span class="o">*</span> <span class="n">rad</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">rad</span><span class="p">],</span> <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">)</span></div>
 
 
@@ -2376,7 +2372,9 @@
             <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">n</span><span class="p">)</span>
         <span class="p">]</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_hull</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">)</span>
+    <span class="c1"># `reorient(..., r=[r.x, r.y] * sc)`: BOSL2 anchors to the ideal ellipse, circumscribed or</span>
+    <span class="c1"># not, and not to the polygon it drew for it (T159).</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">EllipseAnchor2D</span><span class="p">(</span><span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">scale</span><span class="p">,</span> <span class="n">rad</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">scale</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
@@ -2463,7 +2461,7 @@
         <span class="p">)</span>
         <span class="n">path</span> <span class="o">+=</span> <span class="n">_arc</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">r1v</span><span class="p">,</span> <span class="n">center</span><span class="o">=</span><span class="n">cp1</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="mi">180</span><span class="p">,</span> <span class="n">angle</span><span class="o">=-</span><span class="mi">180</span><span class="p">)</span>  <span class="c1"># type: ignore[no-untyped-call]</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_hull</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
@@ -2621,7 +2619,7 @@
     <span class="n">maxx_idx</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">path</span><span class="p">)),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">i</span><span class="p">:</span> <span class="n">path</span><span class="p">[</span><span class="n">i</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span>
     <span class="n">path</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">reversed</span><span class="p">(</span><span class="n">path</span><span class="p">[</span><span class="n">maxx_idx</span><span class="p">:]</span> <span class="o">+</span> <span class="n">path</span><span class="p">[:</span><span class="n">maxx_idx</span><span class="p">]))</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_hull</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
@@ -2674,7 +2672,7 @@
         <span class="n">center</span> <span class="o">=</span> <span class="n">_polar_to_xy</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">ca</span><span class="p">)</span>
         <span class="n">path</span> <span class="o">+=</span> <span class="n">_arc_points</span><span class="p">(</span><span class="n">ssegs</span> <span class="o">-</span> <span class="mi">1</span><span class="p">,</span> <span class="n">slen</span><span class="p">,</span> <span class="n">sa</span><span class="p">,</span> <span class="n">ea</span> <span class="o">-</span> <span class="n">sa</span><span class="p">,</span> <span class="n">center</span><span class="p">,</span> <span class="n">endpoint</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
-    <span class="n">offset</span> <span class="o">=</span> <span class="n">_anchor_offset_hull</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">PathAnchor2D</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 </code></pre></div>
