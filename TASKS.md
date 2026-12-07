@@ -45,6 +45,7 @@ spec renumbers as items close, and all but S-46a have.
 | 23 | B-9 / PAR-4 / B-3 | [T158](#t158--a-declared-option-that-quietly-does-nothing-) ✅ | L |
 | 24 | PAR-5 / C-10 / B2-1 | [T159](#t159--an-anchor-that-lands-in-thin-air-) ✅ | L |
 | 25 | B2-1 / C-10 | [T160](#t160--the-four-shapes-the-last-task-wrote-down-) ✅ | M |
+| 26 | C-10 / E-4 | [T161](#t161--a-cross-anchored-in-its-own-notch-) ✅ | S |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8724,6 +8725,70 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T161 — A cross anchored in its own notch ✅
+
+**Requirement:** SPEC C-10 (one anchor vocabulary, accepted *and answered* everywhere), E-4 (bad
+input raises, naming the fix).
+
+**Why:** T160 closed every 2-D anchor against the geometry BOSL2's own source names and left one
+behind that BOSL2 has no opinion about. `cross` anchored to its bounding box, and a cross is
+concave, so that corner is out in a notch — **10 mm** from the outline for
+`cross(size=30, anchor=BACK_RIGHT)`.
+
+### BOSL2 has no `cross` to follow
+
+And not in the sense of "not ported". Its only `cross` is an
+**example in `WRITING_DOCS.md`** — `square([size, size/3], center=true)` unioned with
+`square([size/3, size], center=true)` — a bare pair of squares with no `attachable()` at all,
+which is where this constructor's arms-at-a-third default comes from. So the rule was ours to
+pick, and all three were measured before picking one:
+
+| `cross(size=30)` at `BACK_RIGHT` | anchor point | distance from the outline |
+|---|---|---|
+| `atype=BOX` (what it did) | (15, 15) | **10.0 mm** |
+| `atype=HULL` | (10, 10) | 5.0 mm |
+| `atype=INTERSECT` (the default now) | (5, 5) | **0.0** |
+
+The ray is the only one of the three that lands on the shape at every anchor and every arm width,
+and it degenerates to the box exactly when the arms fill the size, which is the other end of the
+range a rule has to be right at. The box is still reachable as `atype=BOX`, so this is a change of
+default rather than a loss of behaviour.
+
+**The hull was rejected for a reason worth recording:** its answer changes *kind* with the arm
+width. On an equal-armed cross the two extremes tie across the notch and the midpoint of them is
+5 mm clear of the shape; with unequal arms there is no tie and the answer is a vertex, on the
+shape. A rule that is sometimes on the outline and sometimes not, depending on an argument, is a
+poor default even where each individual answer is defensible.
+
+Two things fell out of making the change:
+
+* **`center=` is a bounding-box alignment, not an anchor.** It was spelled as
+  `anchor=LEFT+FRONT`, which was harmless only while the anchor rule *was* the box — under the ray
+  it would have put `center=False`'s corner 10 mm inside, at (−10, −10) instead of (0, 0). It is
+  computed as a box offset directly now, independent of `atype`, which is what it always meant.
+* **An arm wider than the overall size on its own axis is refused.** It is a plus with overhanging
+  arms rather than a cross, the twelve-point outline is self-crossing for it, and it used to build
+  in silence (E-4). The boundary case, an arm exactly as wide as the size, is legal: that is a
+  rectangle, and all three rules agree on it.
+
+### One note on the instrument
+
+`cross` is built as a **union** of two overlapping rectangles, so its dump holds two polygons and
+neither is the shape. The ray and hull rules survive reading the components back — the farthest
+crossing over them is the union's crossing, and the extreme over all their points is the union's
+extreme — but *"it landed on the outline"* does not: a point on one rectangle's boundary can be
+well inside the union, so the distance to the nearer component boundary is not the distance to the
+outline. That one claim is made against a transcription of the twelve-point cross outline instead,
+which is also the independent second implementation the rest of the module uses. The previous
+test, written in T160, read component zero and got 10.0 — the right number, by the symmetry of an
+equal-armed cross at a corner anchor, for the wrong reason.
+
+**Tests:** `tests/test_every_flat_shape_anchors_as_bosl2_does.py` — `cross` joins the main sweep
+under the ray rule, with four tests of its own for the rule choice, the hull's change of
+character, the arms-fill-the-size degenerate end, and `center=`'s independence from `atype`, plus
+one for the refusal.
+
+
 ## T160 — The four shapes the last task wrote down ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-10 (one anchor vocabulary, accepted
@@ -8814,16 +8879,14 @@ digits, and the hull-versus-ray control writes the teardrop's tied points out as
   The fallback is only consulted when the native layer cannot report its own bounds, which is why
   neither was visible. `_finish` takes the realized box now, and both pass it.
 
-### Found and not fixed
+### Found and not fixed, and closed by T161
 
-`cross` is ours — BOSL2's `shapes2d.scad` has no `cross` — and it anchors to its bounding box,
-which on a concave shape is nowhere near the outline: `cross(size=30, anchor=BACK_RIGHT)` puts the
-origin **10 mm** out in a notch, the largest remaining 2-D anchor-off-the-shape in the library.
-The box is what makes a cross lay out in a grid; the ray is what every BOSL2 2-D shape that is
-neither a box nor a hull does. With no upstream rule to follow that is a decision rather than a
-defect, so the number is asserted where it stands
-(`test_a_cross_anchors_to_its_box_and_that_is_ten_millimetres_off_the_shape`) and cannot drift
-without someone choosing to move it.
+`cross` is ours — and more so than it looked: BOSL2's only `cross` is an *example* in
+`WRITING_DOCS.md`, two squares unioned with no `attachable()` at all. It anchored to its bounding
+box, which on a concave shape is nowhere near the outline: `cross(size=30, anchor=BACK_RIGHT)` put
+the origin **10 mm** out in a notch, the largest remaining 2-D anchor-off-the-shape in the library.
+With no upstream rule to follow, T160 asserted the number where it stood rather than moving it.
+T161 measured all three rules and moved it.
 
 ## T159 — An anchor that lands in thin air ✅
 
