@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
 import numpy as np
 
-from pybosl2.enums import HAlign, TextAnchorType, VAlign
+from pybosl2.enums import HAlign, RectAnchorType, TextAnchorType, VAlign
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.vectors import is_vector
 
@@ -280,6 +280,36 @@ def norm_atype(atype: str | AnchorType) -> AnchorType:
         return AnchorType(atype.lower())
     except (ValueError, AttributeError):
         raise Bosl2ValueError(f"Invalid atype: {atype!r}. Expected one of {list(AnchorType)}") from None
+
+
+def norm_perim_atype(atype: "RectAnchorType | str", *, caller: str) -> RectAnchorType:
+    """Return *atype* as a :class:`~pybosl2.enums.RectAnchorType`, rejecting anything else.
+
+    BOSL2 spells ``atype=`` with **two** vocabularies, and this is the second one. `ellipse`,
+    `star` and `supershape` take "hull"/"box"/"intersect", which is :func:`norm_atype` above;
+    `rect` and `squircle` take "box"/"perim", which is this. The same parameter name carrying two
+    meanings is faithful to BOSL2, and keeping them as separate enums is what stops a value from
+    one being silently accepted by the other.
+
+    Three callers needed it and two had grown their own copy, each hardcoding ``rect():`` in the
+    message -- so `squircle`'s new `atype` would have been a third (T160). The *caller* argument
+    is why one function can serve all three.
+
+    Args:
+        atype: The value as given, as the enum or its string spelling.
+        caller: The constructor's name, for the message.
+
+    Returns:
+        The matching enum member.
+
+    Raises:
+        Bosl2ValueError: If *atype* is neither ``BOX`` nor ``PERIM``.
+
+    """
+    legal = tuple(member.value for member in RectAnchorType)
+    if str(atype) not in legal:
+        raise Bosl2ValueError(f"{caller}(): atype must be one of {', '.join(repr(a) for a in legal)}, got {atype!r}.")
+    return RectAnchorType(str(atype))
 
 
 def quantup(x: float, y: float) -> float:

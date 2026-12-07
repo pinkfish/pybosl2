@@ -230,6 +230,7 @@ def _finish(
     spin: float,
     size: Sequence[float] | None = None,
     anchor: Anchor | Sequence[float] | None = None,
+    bbox: "tuple[Sequence[float], Sequence[float]] | None" = None,
 ) -> "Bosl2Shape2D":
     """Anchor-translate and spin a freshly built native 2-D shape, then wrap it.
 
@@ -237,6 +238,14 @@ def _finish(
     return a :class:`Bosl2Shape2D` rather than a bare native handle. *size*/*anchor* are the
     nominal box metadata to carry on the wrapper, for the shapes that have one. A shape that is
     already wrapped (``ring()`` composes two circles) is unwrapped first, never double-wrapped.
+
+    *bbox* is for a shape whose nominal size is genuine but whose anchor is **not** the box rule.
+    Given *size* and *anchor* alone the wrapper derives its fallback bounding box by applying the
+    box anchor offset, which is the right box only for a shape anchored that way -- so a ring,
+    anchored on its outer circle, would report a box 4.14mm off at a corner anchor, and a rounded
+    rect under ``atype=PERIM`` one 0.59mm off. The fallback is only consulted when the native layer
+    cannot report its own bounds, which is why neither was visible; passing the realized box closes
+    it rather than leaving a wrong answer behind a door (T160).
     """
     # A separate name, because it is a different thing: `shape` is "handle or wrapper" and
     # `native` is the handle `_unwrap` returned. Reusing the parameter kept its declared union
@@ -248,7 +257,7 @@ def _finish(
     if spin:
         # Native 2-D rotate needs the 3-vector form; a bare scalar is rejected.
         native = native.rotate([0, 0, spin])
-    return Bosl2Shape2D(native, size=size, anchor=anchor)
+    return Bosl2Shape2D(native, size=size, anchor=anchor, _bbox=bbox)
 
 
 class CsgShape2D(BaseShape):

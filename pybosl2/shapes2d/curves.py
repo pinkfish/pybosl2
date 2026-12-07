@@ -17,7 +17,7 @@ import math
 import random
 from typing import TYPE_CHECKING, cast
 
-from pybosl2._anchoring import PathAnchor2D, path_anchor_2d
+from pybosl2._anchoring import PathAnchor2D, TrapezoidAnchor2D, path_anchor_2d
 from pybosl2._backend import backend_only
 
 # Import base class and helper functions from shapes2d.base
@@ -31,6 +31,9 @@ from pybosl2._helpers import (
     frag_count as _frag_count,
 )
 from pybosl2._helpers import (
+    norm_perim_atype as _norm_perim_atype,
+)
+from pybosl2._helpers import (
     pick_radius as _pick_radius,
 )
 from pybosl2._helpers import (
@@ -38,6 +41,7 @@ from pybosl2._helpers import (
 )
 from pybosl2._native import native
 from pybosl2.constants import CENTER
+from pybosl2.enums import RectAnchorType
 from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.paths import require_path
 from pybosl2.vectors import unit
@@ -218,7 +222,12 @@ def teardrop2d(
     if not pointy:
         path.append([-cap_top[0], cap_top[1]])
     shape = _opolygon(path)
-    offset = PathAnchor2D(path).offset(anchor)
+    # BOSL2 is `attachable(path=path, extent=false)`: the **ray**, not the hull. The hull answered
+    # a vertex of the circular part for the diagonal anchors, so `anchor=BACK_LEFT` on a radius-10
+    # teardrop came back at (-3.5355, 10.6066) where the ray crosses at (-7.0711, 7.0711) -- 5.0 mm
+    # away, and 3.54 mm of that is sideways off the anchor's own line. The four edge anchors already
+    # agreed. The ray always crosses: a teardrop is convex and contains its centre (T160).
+    offset = PathAnchor2D(path, extent=False).offset(anchor)
     return _finish(shape, offset, spin)
 
 
@@ -481,6 +490,7 @@ def squircle(
     size: float | Sequence[float],
     squareness: float = 0.5,
     style: str = "fg",
+    atype: "RectAnchorType | str" = RectAnchorType.BOX,
     *,
     anchor: Anchor | Sequence[float] = CENTER,
     spin: float = 0,
@@ -497,12 +507,22 @@ def squircle(
         size:       scalar or [x, y] size of the bounding box
         squareness: 0 (circle) .. 1 (square); default 0.5
         style:      only "fg" is supported
+        atype:      what ``anchor=`` measures against:
+                    :attr:`~pybosl2.enums.RectAnchorType.BOX`, the bounding box (BOSL2's default
+                    here too), or :attr:`~pybosl2.enums.RectAnchorType.PERIM`, the squircle's own
+                    outline. The two coincide at the four edge anchors and differ at the corners.
+                    A string still works, since the enum is a ``StrEnum``.
         anchor:     standard BOSL2 2-D anchor
         spin:       standard BOSL2 2-D spin
         fn: smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back out
             to fa/fs.
         fa: smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
         fs: smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
+
+    Raises:
+        Bosl2ValueError: If *squareness* is outside 0..1, *style* is not ``"fg"``, or *atype* is
+            neither :attr:`~pybosl2.enums.RectAnchorType.BOX` nor
+            :attr:`~pybosl2.enums.RectAnchorType.PERIM`.
 
     Examples:
         .. pythonscad-example::
@@ -519,7 +539,19 @@ def squircle(
         raise Bosl2ValueError('squircle(): only the default "fg" style is ported.')
     path = _squircle_fg_path(sz, squareness, fn, fa, fs)
     shape = _opolygon(path)
-    offset = PathAnchor2D(path).offset(anchor)
+    # BOSL2 offers both, and its default is the **box**: `attachable(size=size, extent=false)` for
+    # `atype="box"`, `attachable(path=path, extent=true)` for `atype="perim"`. We had neither the
+    # option nor the default -- always the hull -- so `anchor=FRONT_LEFT` on `squircle(20)` put the
+    # corner 2.0711 mm inside BOSL2's, and there was no spelling that reached the box at all. The
+    # two values coincide at the four edge anchors, because a squircle meets its box there, and
+    # differ at the corners, where `BOX` is out past the curve and `PERIM` is on it (T160).
+    if _norm_perim_atype(atype, caller="squircle") is RectAnchorType.PERIM:
+        offset = PathAnchor2D(path).offset(anchor)
+    else:
+        offset = TrapezoidAnchor2D(width1=sz[0], height=sz[1]).offset(anchor)
+    # No `size=`/`anchor=` metadata, deliberately: `_finish` turns those into a *fallback* bounding
+    # box computed with the box anchor rule, which would be 1.46 mm wrong under `atype=PERIM`. The
+    # native polygon reports its own bounds, so the fallback would only ever be the wrong answer.
     return _finish(shape, offset, spin)
 
 

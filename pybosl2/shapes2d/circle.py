@@ -17,7 +17,6 @@ import math
 from typing import TYPE_CHECKING, Any, cast
 
 from pybosl2._anchoring import EllipseAnchor2D, PathAnchor2D
-from pybosl2._anchoring import anchor_offset_box as _anchor_offset_box
 from pybosl2._backend import backend_only
 
 # Import base class and helper functions from shapes2d.base
@@ -372,8 +371,22 @@ def ring(
         raise Bosl2ValueError(f"ring(): needs a positive outer radius; got {outer}.")
     fnv = sides if sides is not None else fn
     shape = circle(radius=outer, fn=fnv, fa=fa, fs=fs) - circle(radius=inner, fn=fnv, fa=fa, fs=fs)
-    offset = _anchor_offset_box([2 * outer, 2 * outer], anchor)
-    return _finish(shape, offset, spin, size=[2 * outer, 2 * outer], anchor=anchor)
+    # BOSL2 is `attachable(region=R, extent=false)`, where `R` is `[outer_path, inner_path]`: the
+    # ray from the centre, taking the **farthest** crossing of either path. Both circles are
+    # centred and the inner one is the smaller, so the farthest crossing is always the outer
+    # circle, and the ray against a circle is the circle itself -- which is `EllipseAnchor2D`,
+    # closed form, and already what `circle()` anchors to since T159.
+    #
+    # The bounding box this used to anchor to agreed at the four edge anchors and was 4.1421 mm
+    # out at each corner of a radius-10 ring, in exactly the way a box corner always is: the
+    # anchor landed 4.1421 mm clear of the shape, out in the air past the curve (T160).
+    #
+    # We stay on the ideal curve where BOSL2 rays against its tessellation, as `circle` and
+    # `ellipse` do, so the anchor does not move when the facet count does; the gap is that
+    # facet's sagitta, ``outer * (1 - cos(180/n))``.
+    offset = EllipseAnchor2D(outer, outer).offset(anchor)
+    box = ([offset[0] - outer, offset[1] - outer], [offset[0] + outer, offset[1] + outer])
+    return _finish(shape, offset, spin, size=[2 * outer, 2 * outer], anchor=anchor, bbox=box)
 
 
 @backend_only("csg")
@@ -504,5 +517,11 @@ def reuleaux_polygon(
         center = _polar_to_xy(rad, ca)
         path += _arc_points(ssegs - 1, slen, sa, ea - sa, center, endpoint=False)
     shape = _opolygon(path)
-    offset = PathAnchor2D(path).offset(anchor)
+    # BOSL2 is `attachable(path=path, extent=false)`: the **ray**, not the hull. The hull put
+    # `anchor=FRONT` on whichever vertex of a Reuleaux triangle reached furthest forward, which is
+    # a corner rather than the middle of the opposite arc -- so the shape slid 5.0 mm sideways for
+    # a straight-ahead anchor (offset (5.0, 8.6602) for a requested (0, -r)), and the drift moved
+    # with the facet count. The ray always crosses, because a Reuleaux polygon is convex and
+    # contains its own centre (T160).
+    offset = PathAnchor2D(path, extent=False).offset(anchor)
     return _finish(shape, offset, spin)

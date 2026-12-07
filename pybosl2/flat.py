@@ -17,11 +17,10 @@ from typing import TYPE_CHECKING, Any, Protocol, Self, cast, runtime_checkable
 
 from pybosl2._backend import Shape, current_backend
 from pybosl2._edges_lang import resolve_anchor
-from pybosl2._helpers import AnchorType, circle_fit_2d
+from pybosl2._helpers import AnchorType, circle_fit_2d, norm_perim_atype
 from pybosl2.constants import CENTER
 from pybosl2.defaults import resolve_res as _resolve_res
 from pybosl2.enums import HAlign, RectAnchorType, VAlign
-from pybosl2.exceptions import Bosl2ValueError
 from pybosl2.groups import EdgeTreatment, Placement, resolve_edge_treatment, resolve_placement_2d
 from pybosl2.path2d import Path2D
 from pybosl2.paths import require_path
@@ -398,13 +397,15 @@ def _check_rect_atype(atype: "RectAnchorType | str") -> None:
     Args:
         atype: The value as given.
 
+    The check itself moved to `pybosl2._helpers.norm_perim_atype` in T160, when `squircle` became
+    the third caller of the same two-value vocabulary; this wrapper is kept because the façade
+    must reject the value *before* it picks a backend, so the message is the same either way.
+
     Raises:
         ValueError: If it is not one of `RectAnchorType`'s.
 
     """
-    legal = tuple(member.value for member in RectAnchorType)
-    if str(atype) not in legal:
-        raise Bosl2ValueError(f"rect(): atype must be one of {', '.join(repr(a) for a in legal)}, got {atype!r}.")
+    norm_perim_atype(atype, caller="rect")
 
 
 def rect(

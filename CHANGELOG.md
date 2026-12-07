@@ -15,9 +15,10 @@ minor bump is the signal that **rendered geometry has changed**, not that an API
 backend, a `flat.circle` fitted to `points=` or a `corner=` on the SDF backend, any
 `ellipse(uniform=True)`, every `regular_ngon(chamfer=)`, and **any 2-D shape built with an
 `anchor=` other than `CENTER`** — the last two are worth reading about below before you upgrade a
-model that positions flat shapes. An n-gon chamfer that used to build a self-intersecting outline,
-and a `rect(atype=)` outside its own vocabulary, now raise. Read "Output changes" before upgrading
-a model that uses one.
+model that positions flat shapes, and the anchor change reaches `ring`, `reuleaux_polygon`,
+`teardrop2d` and `squircle` as well as the nine shapes on the façade. An n-gon chamfer that used
+to build a self-intersecting outline, and a `rect(atype=)` or `squircle(atype=)` outside its own
+vocabulary, now raise. Read "Output changes" before upgrading a model that uses one.
 
 ### Output changes
 
@@ -61,6 +62,26 @@ a model that uses one.
   anchor: a straight edge is at the box face whichever anchor type is asked for. A corner anchor
   moves onto the middle of the corner's arc or chamfer, `r − r/√2` in on each axis, which is
   BOSL2's rule.
+
+- **`ring`, `reuleaux_polygon`, `teardrop2d` and `squircle` anchor where BOSL2 anchors them.** All
+  four took the extreme point of their outline in the anchor's direction, which is BOSL2's rule for
+  none of them: `reuleaux_polygon` and `teardrop2d` are `extent=false` (the ray from the centre),
+  `ring` is `extent=false` over its region, and `squircle` anchors to its bounding box. The
+  practical difference is that an extreme-point anchor need not sit on the line the anchor points
+  along, so asking for one moved the shape **sideways** — 5.0mm for a Reuleaux triangle of radius
+  10 at `anchor=FRONT`, and by a different amount at a different facet count. The gaps closed:
+  5.0586mm for `reuleaux_polygon(sides=3, radius=10)`, 5.0mm for `teardrop2d(radius=10)` at
+  `BACK_LEFT`, 4.1421mm at every corner anchor of `ring(radius1=10, radius2=6)` — where the box
+  corner was out past the curve, the same arithmetic that was wrong for a box-anchored circle — and
+  2.0711mm at every corner of `squircle(size=20)`. The four edge anchors were already right for all
+  four shapes. `ring`'s anchor also no longer moves when its facet count does.
+
+- **`squircle(atype=)` exists.** BOSL2 gives a squircle the same two anchor types a rounded `rect`
+  has, `"box"` and `"perim"`, and defaults to `"box"`; this port had neither the parameter nor the
+  default, so BOSL2's own behaviour was unreachable rather than merely unimplemented. The two
+  values are the same point at the four edge anchors, where a squircle touches its bounding box,
+  and 2.0711mm apart at the corners on `squircle(size=20)`. A value from the other `atype`
+  vocabulary (`"hull"`, `"intersect"`) raises, as it does for `rect`.
 
 - **`flat.square(rounding=)`, `flat.square(chamfer=)` and `flat.square(center=False)` now do
   something on the SDF backend.** All three were declared, documented and dropped: on
@@ -219,6 +240,10 @@ a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **`squircle(atype=)`**, BOSL2's two anchor types for a squircle — `RectAnchorType.BOX` (the
+  default, as it is upstream) and `RectAnchorType.PERIM`, the squircle's own outline. See "Output
+  changes" for what the default corrects.
 
 - **`ThinningWall` builds on the SDF backend.** It was one of the four parts that refused -- 24
   hand-written vertices and 44 faces, recorded as needing a new primitive. It did not: the wall is
