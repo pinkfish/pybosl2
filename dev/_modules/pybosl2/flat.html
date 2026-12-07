@@ -2870,7 +2870,7 @@
     <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">circumscribe</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">uniform</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
@@ -2886,14 +2886,18 @@
 <span class="sd">    Args:</span>
 <span class="sd">        radius: Radius, or a per-axis pair.</span>
 <span class="sd">        diameter: Diameter, or a per-axis pair.</span>
-<span class="sd">        realign: Rotate by half a segment so a flat faces +X (CSG backend only).</span>
+<span class="sd">        realign: Rotate by half a segment so a flat faces +X (CSG backend only). Omitted, it</span>
+<span class="sd">            follows BOSL2's own default -- on for a circumscribed polygon that is not uniform,</span>
+<span class="sd">            which is what puts that polygon's edge midpoints, rather than its vertices, on the</span>
+<span class="sd">            axes (T162).</span>
 <span class="sd">        circumscribe: Draw the polygon *around* the ellipse rather than inside it, so it is never</span>
 <span class="sd">            undersized (CSG backend only). Like *realign*, this describes the tessellation and not</span>
 <span class="sd">            the shape, so a field -- which has no segments to place -- accepts it and ignores it;</span>
 <span class="sd">            SPEC B-9 names this option in its carve-out, and :func:`effective_defaults` says so.</span>
 <span class="sd">        uniform: Space the segments evenly along the perimeter instead of evenly in angle (CSG</span>
 <span class="sd">            backend only), which matters only once there are segments -- accepted and ignored on</span>
-<span class="sd">            the SDF backend for the same reason.</span>
+<span class="sd">            the SDF backend for the same reason. With *circumscribe* the side count may be</span>
+<span class="sd">            rounded up, because an equal-sided circumscribed polygon does not exist at every one.</span>
 <span class="sd">        anchor: Anchor point.</span>
 <span class="sd">        spin: Z-axis rotation in degrees after anchor (CSG backend only).</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>

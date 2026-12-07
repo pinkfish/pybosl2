@@ -2178,6 +2178,12 @@
     <span class="n">circle_fit_2d</span> <span class="k">as</span> <span class="n">_circle_fit_2d</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ellipse_circum_sides</span> <span class="k">as</span> <span class="n">_ellipse_circum_sides</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">ellipse_circum_uniform_points</span> <span class="k">as</span> <span class="n">_ellipse_circum_uniform_points</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">ellipse_uniform_points</span> <span class="k">as</span> <span class="n">_ellipse_uniform_points</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
@@ -2192,7 +2198,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">native</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.constants</span><span class="w"> </span><span class="kn">import</span> <span class="n">CENTER</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.defaults</span><span class="w"> </span><span class="kn">import</span> <span class="n">resolve_facets</span> <span class="k">as</span> <span class="n">_resolve_facets</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2NotImplementedError</span><span class="p">,</span> <span class="n">Bosl2ValueError</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span>
 
 <span class="c1"># `arc` moved to `pybosl2.path2d` in T50 -- it is path geometry, not a shape -- and is re-exported</span>
 <span class="c1"># here so BOSL2's own spelling still resolves from where a reader of `shapes2d` expects it (B2-3).</span>
@@ -2299,7 +2305,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">ellipse</span><span class="p">(</span>
     <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">realign</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">circumscribe</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">uniform</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
@@ -2311,17 +2317,22 @@
 <span class="w">    </span><span class="sd">"""Return an ellipse (approximated as a polygon), built directly with polygon().</span>
 
 <span class="sd">    ``uniform`` gives the polygon edges of equal length instead of equal angular step, by</span>
-<span class="sd">    BOSL2's own iterative refinement (:func:`pybosl2._helpers.ellipse_uniform_points`). It was</span>
-<span class="sd">    declared and ignored here until T158. Combining it with ``circumscribe`` is refused by</span>
-<span class="sd">    name: that pair needs a root-find and has no solution for some side counts.</span>
+<span class="sd">    BOSL2's own iterative refinement (:func:`pybosl2._helpers.ellipse_uniform_points`), or, with</span>
+<span class="sd">    ``circumscribe``, by its marching root-find</span>
+<span class="sd">    (:func:`pybosl2._helpers.ellipse_circum_uniform_points`). An equal-sided *circumscribed*</span>
+<span class="sd">    polygon does not exist at every side count; where no ``fn`` names one, the count is rounded</span>
+<span class="sd">    up to one that works, and an ``fn`` that names a count with no solution is refused with both</span>
+<span class="sd">    ways out named (T162).</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        radius:   radius of the circle, or pair of semi-axes of the ellipse</span>
 <span class="sd">        diameter: diameter of the circle, or pair giving the full X/Y axis lengths</span>
-<span class="sd">        realign:  shift the first polygon point off the X+ axis (default False)</span>
+<span class="sd">        realign:  put an edge midpoint, rather than a vertex, on the X+ axis. Omitted, it</span>
+<span class="sd">            follows BOSL2's own default: on for a circumscribed polygon that is not uniform,</span>
+<span class="sd">            which is what makes such a polygon touch the ideal ellipse *on* the axes.</span>
 <span class="sd">        circumscribe: circumscribe rather than inscribe the ideal ellipse (default False)</span>
 <span class="sd">        uniform:  use equal-length approximating segments rather than equal angular steps</span>
-<span class="sd">            (default False). Not combinable with *circumscribe*.</span>
+<span class="sd">            (default False)</span>
 <span class="sd">        anchor:   anchor point (default CENTER)</span>
 <span class="sd">        spin:     Z-axis rotation in degrees after anchor (default 0)</span>
 <span class="sd">        fn: arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back</span>
@@ -2337,7 +2348,13 @@
 <span class="sd">            s2.ellipse(diameter=[30, 20]).linear_extrude(height=5).show()</span>
 
 <span class="sd">    """</span>
-    <span class="n">_</span> <span class="o">=</span> <span class="n">uniform</span>
+    <span class="c1"># BOSL2: `realign = default(realign, circum &amp;&amp; !uniform)`. Left at False here until T162,</span>
+    <span class="c1"># which put a circumscribed polygon's *vertices* on the axes where BOSL2 puts its edge</span>
+    <span class="c1"># midpoints there -- a half-step turn, so `ellipse(radius=10, circumscribe=True)` reached</span>
+    <span class="c1"># 10.0551 mm along X where BOSL2 reaches exactly 10, and every vertex was up to 2.08 mm from</span>
+    <span class="c1"># the one BOSL2 drew (r=[20, 8]).</span>
+    <span class="k">if</span> <span class="n">realign</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">realign</span> <span class="o">=</span> <span class="n">circumscribe</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">uniform</span>
     <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">rad</span> <span class="o">=</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">radius</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">radius</span><span class="p">)]</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="p">(</span><span class="nb">int</span><span class="p">,</span> <span class="nb">float</span><span class="p">))</span> <span class="k">else</span> <span class="p">[</span><span class="nb">float</span><span class="p">(</span><span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">radius</span><span class="p">]</span>
     <span class="k">elif</span> <span class="n">diameter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -2347,22 +2364,23 @@
         <span class="n">rad</span> <span class="o">=</span> <span class="p">[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">]</span>
     <span class="n">n</span> <span class="o">=</span> <span class="n">_frag_count</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="n">rad</span><span class="p">),</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">uniform</span> <span class="ow">and</span> <span class="n">circumscribe</span><span class="p">:</span>
-        <span class="c1"># BOSL2 solves this one with a root-find over a marching construction</span>
-        <span class="c1"># (`_ellipse_circum_uniform` and its two helpers), and the solution does not always</span>
-        <span class="c1"># exist -- it asserts for a non-circular ellipse with realign=true and a multiple of</span>
-        <span class="c1"># four sides. Refused by name rather than approximated: an inscribed uniform polygon</span>
-        <span class="c1"># handed back for a circumscribed one is inside the ellipse everywhere, which is the</span>
-        <span class="c1"># opposite of what `circumscribe` asks for (T158, SPEC B-9).</span>
-        <span class="k">raise</span> <span class="n">Bosl2NotImplementedError</span><span class="p">(</span>
-            <span class="s2">"ellipse(uniform=True, circumscribe=True): the equal-sided *circumscribed* polygon "</span>
-            <span class="s2">"needs a root-find and does not exist for every side count. Use one of the two on "</span>
-            <span class="s2">"its own."</span>
+        <span class="n">resolved_fn</span> <span class="o">=</span> <span class="n">_resolve_facets</span><span class="p">(</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">_ellipse_circum_uniform_points</span><span class="p">(</span>
+            <span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span>
+            <span class="n">rad</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span>
+            <span class="n">_ellipse_circum_sides</span><span class="p">(</span>
+                <span class="n">n</span><span class="p">,</span>
+                <span class="n">realign</span><span class="p">,</span>
+                <span class="n">circular</span><span class="o">=</span><span class="nb">abs</span><span class="p">(</span><span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">rad</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span> <span class="o">&lt;</span> <span class="mf">1e-9</span><span class="p">,</span>
+                <span class="n">fixed_sides</span><span class="o">=</span><span class="n">resolved_fn</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">resolved_fn</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">,</span>
+            <span class="p">),</span>
+            <span class="n">realign</span><span class="p">,</span>
         <span class="p">)</span>
-    <span class="n">scale</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="n">circumscribe</span> <span class="k">else</span> <span class="mf">1.0</span>
-    <span class="k">if</span> <span class="n">uniform</span><span class="p">:</span>
+    <span class="k">elif</span> <span class="n">uniform</span><span class="p">:</span>
         <span class="n">path</span> <span class="o">=</span> <span class="n">_ellipse_uniform_points</span><span class="p">(</span><span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">rad</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">n</span><span class="p">,</span> <span class="n">realign</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">start</span> <span class="o">=</span> <span class="p">(</span><span class="mf">360.0</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span> <span class="k">if</span> <span class="n">realign</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">scale</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="n">n</span><span class="p">)</span> <span class="k">if</span> <span class="n">circumscribe</span> <span class="k">else</span> <span class="mf">1.0</span>
         <span class="n">path</span> <span class="o">=</span> <span class="p">[</span>
             <span class="p">[</span>
                 <span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">scale</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">start</span> <span class="o">+</span> <span class="mf">360.0</span> <span class="o">*</span> <span class="n">i</span> <span class="o">/</span> <span class="n">n</span><span class="p">)),</span>
@@ -2372,7 +2390,10 @@
         <span class="p">]</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_opolygon</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
     <span class="c1"># `reorient(..., r=[r.x, r.y] * sc)`: BOSL2 anchors to the ideal ellipse, circumscribed or</span>
-    <span class="c1"># not, and not to the polygon it drew for it (T159).</span>
+    <span class="c1"># not, and not to the polygon it drew for it (T159). `sc` is read off the polygon that was</span>
+    <span class="c1"># actually built, because a uniform circumscribed one may take more sides than the</span>
+    <span class="c1"># resolution asked for -- which is how it gets a solution at all (T162).</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">pi</span> <span class="o">/</span> <span class="nb">len</span><span class="p">(</span><span class="n">path</span><span class="p">))</span> <span class="k">if</span> <span class="n">circumscribe</span> <span class="k">else</span> <span class="mf">1.0</span>
     <span class="n">offset</span> <span class="o">=</span> <span class="n">EllipseAnchor2D</span><span class="p">(</span><span class="n">rad</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">scale</span><span class="p">,</span> <span class="n">rad</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">*</span> <span class="n">scale</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">_finish</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">offset</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
