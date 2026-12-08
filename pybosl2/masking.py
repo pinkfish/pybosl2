@@ -24,20 +24,24 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from pybosl2._anchoring import path_anchor_2d
 from pybosl2._edges_lang import CORNER_OFFSETS, Anchor, EdgeAtom, _is_plain_vector
 from pybosl2._native import native
 from pybosl2.points import Point
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from pybosl2._backend import Solid
     from pybosl2.path2d import Path2D
     from pybosl2.shapes3d.base import Bosl2Solid
 
 from pybosl2._backend import current_backend
+from pybosl2._helpers import AnchorType, quantup
+from pybosl2._helpers import anchor_vector as _anchor_vector
 from pybosl2._helpers import frag_count as _frag_count
 from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2._helpers import polar_to_xy as _polar_to_xy
-from pybosl2._helpers import quantup
 from pybosl2._helpers import scale_pair as _scale_pair
 from pybosl2.exceptions import Bosl2ValueError, UnsupportedByBackendError
 
@@ -71,6 +75,135 @@ _opolygon = native("polygon")
 _osphere = native("sphere")
 
 
+# ---------------------------------------------------------------------------
+# Section: placing a mask (SPEC C-10, B2-1, G-1)
+# ---------------------------------------------------------------------------
+#
+# All twenty of BOSL2's mask constructors end in `attachable(anchor, spin, ...)` -- the twelve
+# three-dimensional ones with `orient` too -- and until T165 not one of this port's nine took any
+# of the three: a mask was positioned
+# only by the transform methods afterwards, so BOSL2's own documented spelling --
+# `rounding_edge_mask(l=100, r=25, anchor=BOTTOM)` -- had no translation here. The two helpers
+# below are the two shapes that `attachable` call takes in `masks.scad`:
+#
+#   * the 2-D profiles pass `two_d=true, path=path`, which is extent anchoring on the outline, and
+#     `path_anchor_2d(..., HULL)` is already exactly that arithmetic (SPEC PAR-5, T159);
+#   * the 3-D edge masks pass a *size* plus an `override` table, because the box they declare
+#     (`[1, 1, length]` for `rounding_edge_mask`) is a placeholder -- the real anchor points depend
+#     on the two radii. `_rounding_edge_anchor` is that table.
+
+
+def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
+    """Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.
+
+    The order is BOSL2's: `attachable` translates first and spins second, so a spun mask turns
+    about the anchor it was just placed on rather than about the profile's own corner.
+
+    Args:
+        points: the profile, in order.
+        anchor: the point of the outline to bring to the origin (SPEC C-10).
+        spin: degrees about Z, applied after the anchor move.
+
+    Returns:
+        The placed profile.
+
+    """
+    from pybosl2.path2d import Path2D
+
+    path = Path2D(points, closed=True)
+    offset = path_anchor_2d(points, AnchorType.HULL).offset(anchor)
+    if offset[0] or offset[1]:
+        path = path.translate(offset)
+    return path.rotate(spin) if spin else path
+
+
+def _rounding_edge_anchor(
+    anchor: "Anchor | Sequence[float]",
+    radius1: float,
+    radius2: float,
+    length: float,
+) -> list[float]:
+    """Return the point on a rounding edge mask that *anchor* names, in the mask's own frame.
+
+    BOSL2 hands `attachable` a `size` of `[1, 1, length]` for this mask and then overrides every
+    anchor but the Z ones, because the cutter is not a box: it is a quarter-round bar sitting in the
+    +X/+Y quadrant with its sharp edge on the Z axis, so the X and Y anchors are functions of the
+    two radii. Reading the anchor off the declared box instead would put `anchor=RIGHT` half a
+    millimetre from the axis whatever the radius, which is why this table is transcribed rather
+    than approximated.
+
+    Only the right-angled mask is ported (`ang` is not), so each of upstream's 27 entries is
+    evaluated at ``ang == 90``: `tan(ang/2)` is 1, the second face lies in the +Y plane, and
+    `cutfact`, the factor that places the diagonal corner anchors, is ``1/sin(45) - 1``.
+
+    Args:
+        anchor: the anchor to resolve (SPEC C-10).
+        radius1: the radius at the -Z end.
+        radius2: the radius at the +Z end.
+        length: the length along Z.
+
+    Returns:
+        The ``[x, y, z]`` point, in the mask's own unmoved frame.
+
+    """
+    x, y, z = (0 if v == 0 else (1 if v > 0 else -1) for v in _anchor_vector(anchor))
+    zoff = z * length / 2
+    # The radius that governs this end: r1 at the bottom, r2 at the top, their mean across the
+    # middle -- the same rule `anchor_offset_cyl` uses along a tapered cylinder.
+    r_end = radius1 if z < 0 else (radius2 if z > 0 else (radius1 + radius2) / 2)
+    # A flat face's anchor sits at the middle of that face; the far edge's is at its full reach.
+    mid, far = r_end / 2, r_end
+    if x > 0 and y > 0:
+        # The diagonal, out along the bisector to where the arc cuts the corner off.
+        reach = (math.sqrt(2.0) - 1.0) * far / math.sqrt(2.0)
+        return [reach, reach, zoff]
+    if x > 0:
+        # RIGHT and RIGHT+FWD: the far end of the first flat face.
+        return [far, 0.0, zoff]
+    if y > 0:
+        # BACK and BACK+LEFT: the far end of the second one.
+        return [0.0, far, zoff]
+    if x < 0 and y < 0:
+        # The sharp edge itself -- the corner this cutter is aimed at.
+        return [0.0, 0.0, zoff]
+    if x < 0:
+        return [0.0, mid, zoff]
+    if y < 0:
+        return [mid, 0.0, zoff]
+    return [0.0, 0.0, zoff]
+
+
+def _place_mask3d(
+    shape: "Solid",
+    point: "Sequence[float]",
+    spin: float,
+    orient: "Anchor | Sequence[float]",
+) -> "Solid":
+    """Return *shape* with *point* moved to the origin, then spun and oriented.
+
+    `R(UP -> orient) * Zrot(spin) * Translate(-point)`, which is the composition
+    `attachable` applies and the one :func:`pybosl2.transforms.reorient` already builds. The
+    translation is passed separately because a mask's anchor point is not a box point.
+
+    Args:
+        shape: the built mask.
+        point: the point of the mask to bring to the origin.
+        spin: degrees about Z, after the anchor move.
+        orient: the direction the mask's +Z is rotated onto, after the spin.
+
+    Returns:
+        The placed mask.
+
+    """
+    from pybosl2.transforms import reorient as _reorient_matrix
+
+    moved = shape.translate([-point[0], -point[1], -point[2]]) if any(point) else shape
+    turn = _anchor_vector(orient)
+    if not spin and turn[0] == 0 and turn[1] == 0 and turn[2] > 0:
+        return moved
+    return moved.multmatrix(_reorient_matrix(spin=spin, orient=turn))
+
+
 def rounding_edge_mask(
     length: float | None = None,
     radius: float | None = None,
@@ -82,6 +215,9 @@ def rounding_edge_mask(
     height: float | None = None,
     excess: float = 0.1,
     *,
+    anchor: Anchor | Sequence[float] = Anchor.CENTER,
+    spin: float = 0,
+    orient: Anchor | Sequence[float] = Anchor.TOP,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -98,6 +234,12 @@ def rounding_edge_mask(
         diameter1: Rounding diameter at the first end.
         diameter2: Rounding diameter at the second end.
         excess: Amount the flat sides extend past the origin (default 0.1).
+        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``).
+            The anchor box is BOSL2's own: the quadrant the cutter fills, so ``Anchor.RIGHT`` is
+            the far edge of the flat face and ``Anchor.LEFT + Anchor.FRONT`` is the sharp edge
+            itself -- not the ``[1, 1, length]`` placeholder upstream declares (SPEC C-10).
+        spin: Degrees about Z, applied after the anchor move.
+        orient: Direction the cutter's +Z is rotated onto, applied after the spin.
         fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back
             out to fa/fs.
         fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -109,6 +251,20 @@ def rounding_edge_mask(
     Raises:
         UnsupportedByBackendError: If a taper (*radius1* differing from *radius2*) is asked for on
             a backend whose extruder has no `scale`.
+
+    Examples:
+        BOSL2's own documented use, and the one the anchor exists for: a box built from its own
+        near-bottom corner runs 0 to 100, so the cutter has to run 0 to 100 as well.
+
+        .. pythonscad-example::
+
+            from pybosl2 import Anchor
+            from pybosl2.masking import rounding_edge_mask
+            from pybosl2.solid import cuboid
+
+            corner = Anchor.LEFT + Anchor.FRONT + Anchor.BOTTOM
+            block = cuboid([100, 100, 100], anchor=corner)
+            (block - rounding_edge_mask(length=100, radius=25, anchor=Anchor.BOTTOM)).show()
 
     """
     length = length if length is not None else (height if height is not None else 1.0)
@@ -138,10 +294,20 @@ def rounding_edge_mask(
     scale = tip / base if base else 1.0
 
     shape = _extrude_rim_cross_section(cross, length, scale)
-    return shape.mirror([0, 0, 1]) if rad1 < rad2 else shape
+    if rad1 < rad2:
+        shape = shape.mirror([0, 0, 1])
+    return _place_mask3d(shape, _rounding_edge_anchor(anchor, rad1, rad2, length), spin, orient)
 
 
-def chamfer_edge_mask(length: float = 1.0, chamfer: float = 1.0, excess: float = 0.1) -> "Solid":
+def chamfer_edge_mask(
+    length: float = 1.0,
+    chamfer: float = 1.0,
+    excess: float = 0.1,
+    *,
+    anchor: Anchor | Sequence[float] = Anchor.CENTER,
+    spin: float = 0,
+    orient: Anchor | Sequence[float] = Anchor.TOP,
+) -> "Solid":
     """Return a standalone 3-D edge-chamfer cutter of length *length*, on the active backend.
 
     A diamond bar centred on its own Z axis: a square prism of side ``chamfer * sqrt(2)``, turned
@@ -156,6 +322,12 @@ def chamfer_edge_mask(length: float = 1.0, chamfer: float = 1.0, excess: float =
         length: Length of the cutter along its axis (default 1).
         chamfer: Chamfer size (the diamond's half-diagonal along each axis, default 1).
         excess: Extra length past *length* so the cut clears the surface (default 0.1).
+        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``). The
+            box is BOSL2's own ``[2 * chamfer, 2 * chamfer, length]`` -- the diamond's reach along
+            each axis, and *length* rather than ``length + excess``, so the anchor does not move
+            when the excess changes (SPEC C-10).
+        spin: Degrees about Z, applied after the anchor move.
+        orient: Direction the cutter's +Z is rotated onto, applied after the spin.
 
     Returns:
         The cutter, built by whichever backend is active.
@@ -164,7 +336,10 @@ def chamfer_edge_mask(length: float = 1.0, chamfer: float = 1.0, excess: float =
     from pybosl2.solid import cuboid
 
     side = chamfer * math.sqrt(2)
-    return cuboid([side, side, length + excess]).rotate(45, [0, 0, 1])
+    bar = cuboid([side, side, length + excess]).rotate(45, [0, 0, 1])
+    box = (2 * chamfer, 2 * chamfer, length)
+    point = [v * box[i] / 2 for i, v in enumerate(_anchor_vector(anchor))]
+    return _place_mask3d(bar, point, spin, orient)
 
 
 def _pick_axes(vec: Point) -> tuple[int, int, int, float, float]:
@@ -638,6 +813,8 @@ class Mask2D:
         excess: float = 0.01,
         diameter: float | None = None,
         *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
@@ -649,6 +826,10 @@ class Mask2D:
             inset: Scalar or ``(x, y)`` inset of the rounding center from the corner (default 0).
             excess: Amount the flat sides extend past the origin, for a clean boolean cut (default 0.01).
             diameter: Rounding diameter (alternative to *radius*).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
             fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts
                 back out to fa/fs.
             fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -658,8 +839,6 @@ class Mask2D:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
         """
-        from pybosl2.path2d import Path2D
-
         if radius is None:
             if not (diameter is not None):
                 raise Bosl2ValueError("Mask2D.roundover(): must give radius or diameter")
@@ -676,13 +855,16 @@ class Mask2D:
         for i in range(steps + 1):
             p = _polar_to_xy(rad, 180 + i * step)
             path.append([rad + inset_x + p[0], rad + inset_y + p[1]])
-        return Path2D(path, closed=True)
+        return _place_mask2d(path, anchor, spin)
 
     @staticmethod
     def chamfer(
         width: float,
         height: float | None = None,
         excess: float = 0.01,
+        *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
     ) -> "Path2D":
         """Return the 2-D L-shaped cutter cross-section for chamfering a 90-degree edge.
 
@@ -695,6 +877,10 @@ class Mask2D:
             height: Chamfer height, measured back along the second face (default: *width*, a
                 symmetric 45-degree chamfer).
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
 
         Returns:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
@@ -710,8 +896,6 @@ class Mask2D:
                 cuboid([30, 30, 20]).edge_profile(edges=[Anchor.TOP], mask=Mask2D.chamfer(4)).show()
 
         """
-        from pybosl2.path2d import Path2D
-
         if not (width > 0):
             raise Bosl2ValueError(f"Mask2D.chamfer(): width must be positive, got {width}.")
         y_val = width if height is None else float(height)
@@ -724,13 +908,15 @@ class Mask2D:
             [0.0, y_val],
             [width, 0.0],
         ]
-        return Path2D(pts, closed=True)
+        return _place_mask2d(pts, anchor, spin)
 
     @staticmethod
     def cove(
         radius: float,
         excess: float = 0.01,
         *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
@@ -740,14 +926,16 @@ class Mask2D:
         Args:
             radius: Cove radius.
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
             fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts
                 back out to fa/fs.
             fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
             fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
 
         """
-        from pybosl2.path2d import Path2D
-
         steps = max(1, int(quantup(_frag_count(radius, fn, fa, fs), 4) // 4))
         # The arc is centred on the corner, so it bulges *away* from it and the mask scoops the
         # corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,
@@ -763,13 +951,15 @@ class Mask2D:
         for i in range(steps + 1):
             ang = math.radians(90.0 - (90.0 * i / steps))
             path.append([radius * math.cos(ang), radius * math.sin(ang)])
-        return Path2D(path, closed=True)
+        return _place_mask2d(path, anchor, spin)
 
     @staticmethod
     def tear(
         r: float,
         maxgap: float | None = None,
         *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
@@ -779,14 +969,16 @@ class Mask2D:
         Args:
             r: Radius of the teardrop circle.
             maxgap: Maximum gap height (unused, kept for compatibility).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
             fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts
                 back out to fa/fs.
             fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
             fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
 
         """
-        from pybosl2.path2d import Path2D
-
         _ = maxgap
         excess = 0.01
         # An eighth-circle off the wall, then straight at `_MAX_LEAN` -- `os_teardrop` in
@@ -812,13 +1004,16 @@ class Mask2D:
             ang = lean * i / steps
             path.append([r - r * math.cos(ang), r - r * math.sin(ang)])
         path.append([tip_x, 0.0])
-        return Path2D(path, closed=True)
+        return _place_mask2d(path, anchor, spin)
 
     @staticmethod
     def step(
         width: float,
         height: float | None = None,
         excess: float = 0.01,
+        *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
     ) -> "Path2D":
         """Return the 2-D cutter cross-section for cutting a step profile in a corner.
 
@@ -830,6 +1025,10 @@ class Mask2D:
             width: Step width. The one thing no default can invent.
             height: Step height (default: *width*, a square step).
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
 
         Returns:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
@@ -850,8 +1049,6 @@ class Mask2D:
         height = width if height is None else float(height)
         if not (height > 0):
             raise Bosl2ValueError(f"Mask2D.step(): height must be positive, got {height}.")
-        from pybosl2.path2d import Path2D
-
         # The rectangular notch this cuts out of the corner, extended by `excess` on the two outer
         # sides so the boolean is clean.
         #
@@ -866,7 +1063,7 @@ class Mask2D:
             [width, height],
             [-excess, height],
         ]
-        return Path2D(pts, closed=True)
+        return _place_mask2d(pts, anchor, spin)
 
     @staticmethod
     def groove(
@@ -876,6 +1073,8 @@ class Mask2D:
         round_radius: float = 0.0,
         excess: float = 0.01,
         *,
+        anchor: Anchor | Sequence[float] = Anchor.CENTER,
+        spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
@@ -891,6 +1090,10 @@ class Mask2D:
             chamfer: Groove chamfer offset (unused, kept for compatibility).
             round_radius: Groove corner rounding radius (unused, kept for compatibility).
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            anchor: Which point of the profile to bring to the origin (default
+                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
+                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            spin: Degrees about Z, applied after the anchor move.
             fn: Arc smoothness override -- fixed fragment count. Omitted, the ambient ``use_defaults(fn=...)`` value
                 applies; ``fn=0`` opts back out to fa/fs.
             fa: Arc smoothness override -- minimum fragment angle. Omitted, the ambient ``use_defaults(fa=...)`` value
@@ -917,8 +1120,6 @@ class Mask2D:
         depth = width / 2 if depth is None else float(depth)
         if not (depth > 0):
             raise Bosl2ValueError(f"Mask2D.groove(): depth must be positive, got {depth}.")
-        from pybosl2.path2d import Path2D
-
         _ = (chamfer, round_radius, fn, fa, fs)
         half_w = width / 2.0
         # The channel itself, filled. Until T89 this traced the channel's *outline* -- up one wall,
@@ -933,7 +1134,7 @@ class Mask2D:
             [half_w, depth + excess],
             [-half_w, depth + excess],
         ]
-        return Path2D(pts, closed=True)
+        return _place_mask2d(pts, anchor, spin)
 
 
 class Mask3D:

@@ -29,6 +29,8 @@ from pybosl2.exceptions import Bosl2ValueError
 if TYPE_CHECKING:
     from typing import TypeAlias
 
+    from pybosl2._edges_lang import Anchor
+
 
 __all__ = ["Point", "PointLike", "Vector"]
 
@@ -134,19 +136,28 @@ class Point(Sequence[float]):
             arr = [self.x, self.y, self.z]
         return np.array(arr, dtype=dtype or float)
 
-    def __add__(self, other: Sequence[float] | np.ndarray) -> Point:
+    # `Anchor` is in each of these because a *three*-term anchor sum did not type-check without
+    # it, although it has always worked: `Anchor.__add__` returns a `Point`, and adding the third
+    # term then asks `Point + Anchor`. An `Anchor` is iterable and indexable but is an `Enum` and
+    # not a `Sequence`, so `Sequence[float] | ndarray` turned away the one spelling that names a
+    # *corner* -- `Anchor.LEFT + Anchor.FRONT + Anchor.BOTTOM` -- which this library writes
+    # throughout its own tests and examples. Found by T165's docstring example, and fixed in the
+    # signature rather than worked around in the example, as `tests/test_docstring_examples.py`
+    # requires (PLAN T-4, "inputs widen"; PLAN D-P5a).
+
+    def __add__(self, other: "Sequence[float] | np.ndarray | Anchor") -> Point:
         """Return self + other."""
         return Point.from_seq(np.asarray(self) + np.asarray(other, dtype=float))
 
-    def __radd__(self, other: Sequence[float] | np.ndarray) -> Point:
+    def __radd__(self, other: "Sequence[float] | np.ndarray | Anchor") -> Point:
         """Return other + self."""
         return Point.from_seq(np.asarray(other, dtype=float) + np.asarray(self))
 
-    def __sub__(self, other: Sequence[float] | np.ndarray) -> Point:
+    def __sub__(self, other: "Sequence[float] | np.ndarray | Anchor") -> Point:
         """Return self - other."""
         return Point.from_seq(np.asarray(self) - np.asarray(other, dtype=float))
 
-    def __rsub__(self, other: Sequence[float] | np.ndarray) -> Point:
+    def __rsub__(self, other: "Sequence[float] | np.ndarray | Anchor") -> Point:
         """Return other - self."""
         return Point.from_seq(np.asarray(other, dtype=float) - np.asarray(self))
 

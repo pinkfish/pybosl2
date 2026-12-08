@@ -61,6 +61,8 @@ enforced_by = [
     "tests/test_the_arguments_upstream_has.py::test_every_rename_names_an_argument_upstream_really_has",
     "tests/test_the_arguments_upstream_has.py::test_the_scan_reports_the_arguments_the_last_task_found_by_hand",
     "tests/test_the_arguments_upstream_has.py::test_the_fixture_is_pinned_to_the_tree_the_coverage_table_pins",
+    "tests/test_the_masks_that_nothing_could_place.py::test_the_scan_no_longer_reports_the_placement_arguments",
+    "tests/test_the_masks_that_nothing_could_place.py::test_every_mask_constructor_can_be_placed",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -96,7 +98,11 @@ Of upstream's 2146 callables, **251 names exist here**, and of their 2514 argume
 
 **The validation is the previous task.** With `em` put back out of reach by hand, the scan reports `shapes3d.scad:text3d` missing it; the same for `path_text`'s `language` and `script`, and for 2-D `text`'s `em`. So the instrument sees what the four existing B-9 instruments could not, which is the claim T163 recorded and could not check.
 
-**Four findings worth naming out of the 91.** `fillet` takes no `anchor`, `spin` or `orient` at all, which C-12 asks of every shape. `trapezoid` has no `atype`: it is the third of BOSL2's three shapes offering the box-or-perimeter anchor vocabulary, after T160 found `squircle` had none. `regular_prism` is thirty arguments behind -- the whole tapered prism, per-end inner and outer radii, side lengths, cone and chamfer angles, the texture family. And `tube` cannot round or chamfer its inner edges per end although `rect_tube` can, which is a gap between two neighbours rather than against upstream.
+**The first gap the argument scan found by itself** (T165). `masks.scad` is the third file triaged argument by argument, and it was read because the scan pointed at it rather than because a port was being written: all twenty of BOSL2's mask constructors take `anchor` and `spin`, the twelve 3-D ones take `orient`, and not one of this port's nine took any of the three. That gap is *uniform across a whole ported file*, which is precisely what `docs/bosl2_coverage.rst` cannot show -- it has `masks.scad` as ported, and it is, module for module. The vocabulary is S-26's, and so is the fix.
+
+Triaging the file moved **52 arguments** out of the unread upper bound and left **36** as recorded gaps with a note each, and it corrected the scan twice in the direction a vocabulary table is allowed to err: `except` expands to `except_corners` as well as `except_edges`, so `corner_profile(except=)` was a false alarm, and `mask2d_chamfer`'s `x`/`y`/`w` are S-26c's renames to `width`/`height`, recorded against that one callable because `x` and `y` are coordinates elsewhere in BOSL2. Reachable went from 1537 to 1556 of 2514.
+
+**Four findings worth naming out of the 91.** `fillet` took no `anchor`, `spin` or `orient` at all -- closed by T165, which found the same gap on the whole mask family and recorded it against S-26, the requirement that actually asks for it. `trapezoid` has no `atype`: it is the third of BOSL2's three shapes offering the box-or-perimeter anchor vocabulary, after T160 found `squircle` had none. `regular_prism` is thirty arguments behind -- the whole tapered prism, per-end inner and outer radii, side lengths, cone and chamfer angles, the texture family. And `tube` cannot round or chamfer its inner edges per end although `rect_tube` can, which is a gap between two neighbours rather than against upstream.
 
 **A default of BOSL2's was read as `false` because it is written as an expression (T162).** `ellipse`'s `realign` is not `realign=false`: it is `default(realign, circum && !uniform)`, so a circumscribed polygon is realigned unless it is uniform. The reason is geometric -- that half-step turn is what puts the polygon's **edge midpoints** on the axes rather than its vertices, so the polygon touches the ideal ellipse exactly where the radius was asked for. Left at `False` here, `ellipse(radius=10, circumscribe=True)` reached **10.0551 mm** along X where BOSL2 reaches exactly 10, and because the difference is a turn of the whole outline rather than a change of extent, every vertex was off -- up to **2.0832 mm** for `radius=[20, 8]`. It is a tri-state default now (`None` means "BOSL2's rule"), so both values stay reachable in both directions, which is what the test asserts: passing `realign=True` without `circumscribe` and `realign=False` with it both still do what they say. Found by reading `module ellipse` for the circumscribed-uniform port rather than by any instrument -- a default that is an expression of the other arguments is invisible to every signature scan this port has, because the signature says `realign` and not what it defaults to.
 '''
@@ -1631,15 +1637,58 @@ aliases = ["S-26"]
 layer = "contract"
 section = "6.8 Masks, profiles and edge treatments"
 statement = '''
-2-D mask profiles (`mask2d_roundover`, `mask2d_chamfer`, `mask2d_cove`, `mask2d_tear`, `mask2d_step`, `mask2d_groove`, …) and 3-D masks (`mask3d_roundover`, `mask3d_chamfer`, `mask3d_groove`) are first-class shapes, usable on their own or through a solid's `edge_mask`/`edge_profile`/`edge_profile_asym`/`corner_profile`/`face_profile`.
+2-D mask profiles (`mask2d_roundover`, `mask2d_chamfer`, `mask2d_cove`, `mask2d_tear`, `mask2d_step`, `mask2d_groove`, …) and 3-D masks (`mask3d_roundover`, `mask3d_chamfer`, `mask3d_groove`) are first-class shapes, usable on their own or through a solid's `edge_mask`/`edge_profile`/`edge_profile_asym`/`corner_profile`/`face_profile`. A first-class shape is one the caller can **place**: every mask constructor BOSL2 also has MUST take `anchor` and `spin`, and every 3-D one `orient`, resolved against the anchor box **BOSL2 gives that mask** rather than against its bounding box. The composite `mask3d_*` cutters are this port's own, with no upstream anchor box to honour, and are open.
 '''
 enforced_by = [
     "tests/test_contract_typing.py",
+    "tests/test_the_masks_that_nothing_could_place.py::test_the_anchor_lands_where_bosl2_puts_it",
+    "tests/test_the_masks_that_nothing_could_place.py::test_the_diagonal_anchor_is_the_arcs_own_point",
+    "tests/test_the_masks_that_nothing_could_place.py::test_every_mask_constructor_can_be_placed",
+    "tests/test_the_masks_that_nothing_could_place.py::test_an_anchor_moves_the_cutter",
+    "tests/test_the_masks_that_nothing_could_place.py::test_the_centre_anchor_moves_nothing",
+    "tests/test_the_masks_that_nothing_could_place.py::test_a_profiles_anchor_lands_on_its_own_outline",
 ]
 candidates = [
     "tests/test_exports.py::test_the_named_families_are_exported_whole",
 ]
 status = "enforced"
+note = '''
+**The second sentence is T165's, and it was a gap on all nine.** All twenty mask constructors in
+BOSL2's `masks.scad` end in `attachable(anchor, spin, …)` — the twelve 3-D ones with `orient` too —
+and not one of this port's took any of the three. A mask could only be placed by transforming it after the fact,
+so BOSL2's own documented call — `rounding_edge_mask(l=100, r=25, anchor=BOTTOM)`, which is how its
+example subtracts a cutter from `cube(100)` — raised a `TypeError` about an unexpected keyword.
+
+The anchor box is the part worth stating. `rounding_edge_mask` is not a box: it is a quarter-round
+bar in the +X/+Y quadrant with its sharp edge on the Z axis, and upstream hands `attachable` a
+placeholder `size` of `[1, 1, length]` plus a 27-entry `override` table whose X and Y entries are
+functions of the two radii. Reading the anchor off the placeholder would put `anchor=RIGHT` half a
+millimetre from the axis whatever the radius was, so `_rounding_edge_anchor` transcribes the table,
+evaluated at the right angle this port builds. `tests/…::test_the_anchor_lands_where_bosl2_puts_it`
+transcribes it a second time from the same source, because one transcription checked against itself
+passes however wrong it is; `test_the_diagonal_anchor_is_the_arcs_own_point` then derives the one
+entry that needs no table at all — the rounding arc is centred at `(r, r)` with radius `r`, so the
+point of it nearest the sharp edge is at `r * (1 - 1/sqrt(2))` on both axes, which is exactly where
+upstream's `cutfact` puts it.
+
+The 2-D profiles are the easy half and were still wrong by omission: upstream passes
+`two_d=true, path=path`, which is extent anchoring on the outline, and `path_anchor_2d(…, HULL)` has
+been exactly that arithmetic since T159. For an L-shaped mask profile the distinction is not
+academic — a bounding-box corner of one is a point no part of the mask reaches.
+
+**The MUST is scoped to the masks BOSL2 has, and that is deliberate rather than a convenience.**
+`mask3d_roundover`, `mask3d_chamfer` and `mask3d_groove` are this port's own composite cutters —
+upstream has no module of any of those names — so there is no `attachable()` call to read an anchor
+box off, and `reorient` over their own bounding box is *a* rule rather than *the* rule. T160 faced
+the same question for `cross` and measured all three candidate rules before picking one; doing that
+here is a task, not a line, so these three are recorded as open instead of guessed at.
+
+`anchor=CENTER` resolves to the geometry's own centre point, which for both of these is the origin,
+so the default is a no-op — upstream's too. That is what lets the masks keep sitting in the corner
+they cut (SPEC D-10 does not apply to a cutter) and what makes the change invisible to every
+existing caller: `edge_profile`, `corner_profile`, `cubetruss` and `tripod_mounts` all pass no
+anchor and all get what they got before. `test_the_centre_anchor_moves_nothing` is that guarantee.
+'''
 
 [[requirement]]
 id = "SPEC-S-27"

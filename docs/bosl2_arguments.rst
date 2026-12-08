@@ -11,9 +11,15 @@ text constructors did (T163). Both were found by reading the ``.scad`` source by
 that reading, mechanised: every argument BOSL2's own ``module`` and ``function`` headers declare,
 against the pybosl2 callable of the same name.
 
+The third one the scan found itself: all twenty of BOSL2's mask constructors take ``anchor`` and
+``spin``, and the twelve three-dimensional ones take ``orient``, while not one of this port's nine took
+any of the three -- so the whole family could only be placed by transforming it afterwards (T165).
+A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
+for releases, module for module.
+
 Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``). 2146 upstream callables carry
 10453 arguments between them; 251 of those names exist in pybosl2 and are compared here,
-and **1537 of their 2514 arguments can be given**, by upstream's own name or by the
+and **1556 of their 2514 arguments can be given**, by upstream's own name or by the
 name this port spells it with.
 
 What the scan does not claim:
@@ -83,8 +89,8 @@ names, not 53 missing features:
      - ``minor_diameter``
      - the abbreviation spelled out
    * - ``except``
-     - ``except_edges``
-     - `except` is a Python keyword, so this rename is forced
+     - ``except_edges`` or ``except_corners``
+     - `except` is a Python keyword, so this rename is forced; the port says which kind
    * - ``h``
      - ``height`` or ``length``
      - one dimension, named for what it measures
@@ -203,8 +209,8 @@ names, not 53 missing features:
 Arguments with no pybosl2 spelling
 ----------------------------------
 
-``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 91 below is a feature this port
-does not have yet, and the task log says so. The other 886 are measured and not yet
+``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 124 below is a feature this port
+does not have yet, and the task log says so. The other 834 are measured and not yet
 read -- a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.
 
@@ -368,33 +374,30 @@ is an upper bound until each row has been read against the source.
    * - ``lists.scad:slice``
      - ``list``, ``start``, ``end``
      - not yet read against the source
-   * - ``masks.scad:chamfer_edge_mask``
-     - ``anchor``, ``spin``, ``orient``
-     - not yet read against the source
    * - ``masks.scad:corner_profile``
-     - ``except``, ``axis``
-     - not yet read against the source
+     - ``axis``
+     - `axis`, which turns the corner cutter so the 2-D profile is read in the X or Y corner rather than the Z one. This port's corner cutter is built in Z and mirrored into the eight corners.
    * - ``masks.scad:edge_profile``
      - ``excess``
-     - not yet read against the source
+     - `excess`, how far the swept mask runs past each end of the edge so the cut clears the neighbouring faces. This port sweeps `size[axis] + 0.1` -- upstream's own figure to within a factor of five, but a constant in the body where upstream has an argument.
    * - ``masks.scad:edge_profile_asym``
      - ``excess``, ``flip``, ``corner_type``, ``size``
-     - not yet read against the source
+     - what makes an *asymmetric* profile work: `flip`, which turns the profile the other way round on an edge, `corner_type` (`"none"`, `"chamfer"`, `"round"`), which says what to build where two of them meet, the `size` that patch is cut from, and `excess`.
    * - ``masks.scad:face_profile``
      - ``excess``, ``axis``
-     - not yet read against the source
+     - `excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`.
    * - ``masks.scad:mask2d_chamfer``
-     - ``edge``, ``angle``, ``inset``, ``mask_angle``, ``flat_top``, ``x``, ``y``, ``w``, ``anchor``, ``spin``
-     - not yet read against the source
+     - ``edge``, ``angle``, ``inset``, ``mask_angle``, ``flat_top``
+     - the chamfer stated as an `edge` length and an `angle` rather than as two legs, and the arguments shared by the whole 2-D mask family: `mask_angle`, `inset` and `flat_top`.
    * - ``masks.scad:mask2d_cove``
-     - ``inset``, ``mask_angle``, ``flat_top``, ``bulge``, ``d``, ``h``, ``height``, ``quarter_round``, ``anchor``, ``spin``
-     - not yet read against the source
+     - ``inset``, ``mask_angle``, ``flat_top``, ``bulge``, ``d``, ``h``, ``height``, ``quarter_round``
+     - `bulge`, which lifts the scoop off the circular arc, `quarter_round`, which cuts the corner square instead, the `d`/`h`/`height` spellings of its one dimension, and the family arguments `mask_angle`, `inset` and `flat_top`.
    * - ``masks.scad:mask2d_roundover``
-     - ``mask_angle``, ``flat_top``, ``h``, ``height``, ``cut``, ``quarter_round``, ``joint``, ``anchor``, ``spin``, ``clip_angle``
-     - not yet read against the source
+     - ``mask_angle``, ``flat_top``, ``h``, ``height``, ``cut``, ``quarter_round``, ``joint``, ``clip_angle``
+     - the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), `clip_angle`, which cuts the arc flat before its tangent, `quarter_round`, and the family arguments `mask_angle` and `flat_top`.
    * - ``masks.scad:rounding_edge_mask``
-     - ``ang``, ``anchor``, ``spin``, ``orient``, ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
-     - not yet read against the source
+     - ``ang``, ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
+     - `ang`, the dihedral angle of the edge being rounded -- this port builds the right-angled cutter only, and says so -- and the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can be blended into the face it stops at.
    * - ``math.scad:count``
      - ``n``, ``s``, ``step``, ``reverse``
      - not yet read against the source
@@ -567,8 +570,8 @@ is an upper bound until each row has been read against the source.
      - ``style``
      - `style`, which picks the triangulation of the generated VNF.
    * - ``shapes3d.scad:fillet``
-     - ``anchor``, ``spin``, ``orient``, ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
-     - the attachment arguments -- this `fillet` takes no `anchor`, `spin` or `orient` at all, which SPEC C-12 asks of every shape -- and the rounding/chamfer family it forwards to `rounding_edge_mask` upstream.
+     - ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
+     - the `rounding`/`chamfer` family, as `rounding_edge_mask` above: this forwards to it, so the two gaps are one gap. The attachment arguments were the other half of this row until T165 gave the mask family all three.
    * - ``shapes3d.scad:onion``
      - ``realign``
      - `realign`, the half-step turn of the facets T162 built for `ellipse`.

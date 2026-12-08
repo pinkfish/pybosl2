@@ -80,6 +80,14 @@ PAGE = pathlib.Path(__file__).resolve().parent.parent / "docs" / "bosl2_argument
 #: take. A number here only ever goes down; the test fails either way, as PAR-4's does, because a
 #: budget nobody lowers stops being a ratchet.
 ARGUMENT_GAPS = {
+    "masks.scad:corner_profile": 1,
+    "masks.scad:edge_profile": 1,
+    "masks.scad:edge_profile_asym": 4,
+    "masks.scad:face_profile": 2,
+    "masks.scad:mask2d_chamfer": 5,
+    "masks.scad:mask2d_cove": 8,
+    "masks.scad:mask2d_roundover": 8,
+    "masks.scad:rounding_edge_mask": 7,
     "shapes2d.scad:glued_circles": 8,
     "shapes2d.scad:polygon": 1,
     "shapes2d.scad:rect": 1,
@@ -87,7 +95,7 @@ ARGUMENT_GAPS = {
     "shapes2d.scad:trapezoid": 1,
     "shapes3d.scad:cuboid": 2,
     "shapes3d.scad:cyl": 1,
-    "shapes3d.scad:fillet": 9,
+    "shapes3d.scad:fillet": 6,
     "shapes3d.scad:onion": 1,
     "shapes3d.scad:path_text": 1,
     "shapes3d.scad:plot_revolution": 2,
@@ -122,7 +130,6 @@ UNREAD_GAPS = {
     "isosurface.scad": 16,
     "linalg.scad": 2,
     "lists.scad": 7,
-    "masks.scad": 52,
     "math.scad": 12,
     "miscellaneous.scad": 3,
     "partitions.scad": 71,

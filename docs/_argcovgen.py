@@ -39,10 +39,12 @@ SIGNATURES = Path(__file__).resolve().parent / "bosl2_signatures.json"
 
 #: The upstream files whose residue is triaged argument by argument: every name the scan reports
 #: for one of these is either in the vocabulary below with a reason, or in the gap list with a
-#: note. These are the two files the port's own shape constructors come from, and the two T162 and
-#: T163 read by hand. The rest of the catalogue is measured but not yet triaged -- the test carries
-#: a per-file budget for it, which is the honest shape of partial work (SPEC-PAR-4 does the same).
-TRIAGED = ("shapes2d.scad", "shapes3d.scad")
+#: note. `shapes2d.scad` and `shapes3d.scad` are the two files the port's own shape constructors
+#: come from, and the two T162 and T163 read by hand; `masks.scad` is the first file read because
+#: *this* scan pointed at it (T165). The rest of the catalogue is measured but not yet triaged --
+#: the test carries a per-file budget for it, which is the honest shape of partial work
+#: (SPEC-PAR-4 does the same).
+TRIAGED = ("masks.scad", "shapes2d.scad", "shapes3d.scad")
 
 #: Upstream spelling -> (the pybosl2 spellings that mean it, why the names differ).
 #:
@@ -105,7 +107,14 @@ EXPANSIONS: dict[str, tuple[tuple[str, ...], str]] = {
     "cw": (("clockwise",), "the abbreviation spelled out"),
     "ccw": (("counterclockwise",), "the abbreviation spelled out"),
     "circum": (("circumscribe",), "the abbreviation spelled out"),
-    "except": (("except_edges",), "`except` is a Python keyword, so this rename is forced"),
+    # Two spellings, because the port says which kind of thing is being excluded: `edge_profile`
+    # takes `except_edges` and `corner_profile` takes `except_corners`. Reading the row as
+    # `except_edges` alone reported `corner_profile(except=)` as a gap this port really has
+    # (T165) -- the false-alarm direction, which is the one this table is allowed to err in.
+    "except": (
+        ("except_edges", "except_corners"),
+        "`except` is a Python keyword, so this rename is forced; the port says which kind",
+    ),
     "r_maj": (("major_radius",), "the abbreviation spelled out"),
     "r_min": (("minor_radius",), "the abbreviation spelled out"),
     "d_maj": (("major_diameter",), "the abbreviation spelled out"),
@@ -142,6 +151,11 @@ RECORDED: dict[str, dict[str, str]] = {
     "shapes2d.scad:egg": {
         "R": "the blending arc's radius, which this port calls `arc_radius`",
         "D": "the blending arc's diameter, which this port calls `arc_diameter`",
+    },
+    "masks.scad:mask2d_chamfer": {
+        "x": "the chamfer back along the first face, which this port calls `width` (SPEC S-26c)",
+        "y": "the chamfer back along the second face, which this port calls `height` (SPEC S-26c)",
+        "w": "upstream's own second spelling of `x`, so the same `width`",
     },
     "shapes2d.scad:ring": {
         "cp": "`ring` reaches its arc through `circle`'s own three-point form here",
@@ -183,6 +197,43 @@ RECORDED: dict[str, dict[str, str]] = {
 #: triaged callable, read against the upstream source rather than guessed from the names: a note
 #: is the difference between a measured gap and a number.
 GAP_NOTES: dict[str, str] = {
+    "masks.scad:corner_profile": (
+        "`axis`, which turns the corner cutter so the 2-D profile is read in the X or Y corner "
+        "rather than the Z one. This port's corner cutter is built in Z and mirrored into the "
+        "eight corners."
+    ),
+    "masks.scad:edge_profile": (
+        "`excess`, how far the swept mask runs past each end of the edge so the cut clears the "
+        "neighbouring faces. This port sweeps `size[axis] + 0.1` -- upstream's own figure to "
+        "within a factor of five, but a constant in the body where upstream has an argument."
+    ),
+    "masks.scad:edge_profile_asym": (
+        "what makes an *asymmetric* profile work: `flip`, which turns the profile the other way "
+        'round on an edge, `corner_type` (`"none"`, `"chamfer"`, `"round"`), which says what '
+        "to build where two of them meet, the `size` that patch is cut from, and `excess`."
+    ),
+    "masks.scad:face_profile": (
+        "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
+    ),
+    "masks.scad:mask2d_chamfer": (
+        "the chamfer stated as an `edge` length and an `angle` rather than as two legs, and the "
+        "arguments shared by the whole 2-D mask family: `mask_angle`, `inset` and `flat_top`."
+    ),
+    "masks.scad:mask2d_cove": (
+        "`bulge`, which lifts the scoop off the circular arc, `quarter_round`, which cuts the "
+        "corner square instead, the `d`/`h`/`height` spellings of its one dimension, and the "
+        "family arguments `mask_angle`, `inset` and `flat_top`."
+    ),
+    "masks.scad:mask2d_roundover": (
+        "the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), "
+        "`clip_angle`, which cuts the arc flat before its tangent, `quarter_round`, and the "
+        "family arguments `mask_angle` and `flat_top`."
+    ),
+    "masks.scad:rounding_edge_mask": (
+        "`ang`, the dihedral angle of the edge being rounded -- this port builds the "
+        "right-angled cutter only, and says so -- and the `rounding`/`chamfer` family, which "
+        "treats the two *ends* of the cutter so a mask can be blended into the face it stops at."
+    ),
     "shapes2d.scad:glued_circles": (
         "two *different* circle radii, and the blend controls `bulge`, `blendR`/`blendD` and "
         "`width` that shape the join. This port glues two circles of one radius."
@@ -215,9 +266,9 @@ GAP_NOTES: dict[str, str] = {
     "shapes3d.scad:ycyl": "`style`, which picks the triangulation of the generated VNF.",
     "shapes3d.scad:zcyl": "`style`, which picks the triangulation of the generated VNF.",
     "shapes3d.scad:fillet": (
-        "the attachment arguments -- this `fillet` takes no `anchor`, `spin` or `orient` at all, "
-        "which SPEC C-12 asks of every shape -- and the rounding/chamfer family it forwards to "
-        "`rounding_edge_mask` upstream."
+        "the `rounding`/`chamfer` family, as `rounding_edge_mask` above: this forwards to it, so "
+        "the two gaps are one gap. The attachment arguments were the other half of this row "
+        "until T165 gave the mask family all three."
     ),
     "shapes3d.scad:onion": "`realign`, the half-step turn of the facets T162 built for `ellipse`.",
     "shapes3d.scad:path_text": (
@@ -440,6 +491,12 @@ be where the gap was: BOSL2's ``ellipse`` defaults ``realign`` to an expression 
 text constructors did (T163). Both were found by reading the ``.scad`` source by hand. This page is
 that reading, mechanised: every argument BOSL2's own ``module`` and ``function`` headers declare,
 against the pybosl2 callable of the same name.
+
+The third one the scan found itself: all twenty of BOSL2's mask constructors take ``anchor`` and
+``spin``, and the twelve three-dimensional ones take ``orient``, while not one of this port's nine took
+any of the three -- so the whole family could only be placed by transforming it afterwards (T165).
+A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
+for releases, module for module.
 
 Checked against BOSL2 **{version}** (tree ``{tree}``). {callables} upstream callables carry
 {args} arguments between them; {compared} of those names exist in pybosl2 and are compared here,

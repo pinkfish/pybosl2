@@ -288,8 +288,15 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2514 arguments on the 251 upstream names that exist here, **1537 can be given**; 91 of the
-  rest are read and noted, and 886 are measured and not yet read.
+  the 2514 arguments on the 251 upstream names that exist here, **1556 can be given**; 124 of the
+  rest are read and noted, and 834 are measured and not yet read.
+
+- **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
+  because the scan pointed at it rather than because something was being ported: 52 of its
+  arguments left the unread upper bound and 36 stayed as recorded gaps with a note each. The
+  reading corrected the page's own rename table twice — `except` is `except_corners` as well as
+  `except_edges`, and `mask2d_chamfer`'s `x`/`y`/`w` are this port's `width`/`height` — both in the
+  direction that reports a rename as a gap rather than the other way round.
 
 - **BOSL2 is pinned to v2.0.791 (`8158a705`), up from v2.0.751.** The old pin was forty releases
   back and behind the source the last task was read against: at `df336a2c`, `text3d` declares no
@@ -317,6 +324,19 @@ exactly what it built; only `inspect.signature(...)` differs.
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
 
 ### New features
+
+- **Every mask constructor can now be placed where you say.** All twenty of BOSL2's masks take
+  `anchor` and `spin`, and the twelve 3-D ones `orient`; none of this port's nine took any of the three,
+  so a cutter could only be positioned by transforming it after the fact and BOSL2's own
+  documented `rounding_edge_mask(l=100, r=25, anchor=BOTTOM)` raised a `TypeError` here.
+  `rounding_edge_mask`, `chamfer_edge_mask` and `fillet` take all three; `Mask2D.roundover`,
+  `.chamfer`, `.cove`, `.tear`, `.step` and `.groove` (and their `mask2d_*` aliases) take `anchor`
+  and `spin`. The anchor is resolved against the box BOSL2 gives that mask, which for
+  `rounding_edge_mask` is a 27-entry override table of the two radii rather than the
+  `[1, 1, length]` placeholder upstream declares — read off the placeholder, `anchor=RIGHT` would
+  land half a millimetre from the axis whatever the radius. **Nothing existing moves:**
+  `anchor=CENTER` is a no-op, here as upstream, so every caller that passes no anchor builds what
+  it built, and that is asserted per constructor.
 
 - **`text3d` and `path_text` now take the same two names for one depth.** BOSL2 accepts `h`,
   `height` and `thickness` on both and collapses them; this port took `height` on `text3d` and
@@ -432,6 +452,11 @@ exactly what it built; only `inspect.signature(...)` differs.
   `EdgeTreatment` group — so a caller holding one had to unpack it by hand, asking the single
   question the group exists to answer. Both accept one now, and a shape that can only chamfer says
   so by name when handed a rounding.
+- **A three-term anchor sum type-checks.** `Anchor.LEFT + Anchor.FRONT` returns a `Point`, so
+  naming a *corner* -- `Anchor.LEFT + Anchor.FRONT + Anchor.BOTTOM`, which this library writes
+  throughout its own tests and examples -- then asks `Point + Anchor`. That has always worked at
+  runtime, but an `Anchor` is an `Enum` rather than a `Sequence`, so `mypy --strict` rejected it in
+  user code. `Point`'s four vector operators accept an `Anchor` now. No runtime change.
 - `regular_prism` takes `outer_radius` / `outer_diameter`.
 - `Flat.linear_extrude` declares `scale`, `twist` and `slices` on the shared contract. The CSG
   backend builds all three. The SDF backend builds `twist` as an exact field and ignores `slices`
