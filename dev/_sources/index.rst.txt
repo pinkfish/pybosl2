@@ -145,7 +145,9 @@ primitives and transforms most models start from; **Paths, regions & surfaces** 
 ready-made mechanical parts — each with a visual spec sheet in the catalog linked above.
 
 For how far the port goes, see the :doc:`BOSL2 coverage table <bosl2_coverage>`: every upstream
-``.scad`` file against the pybosl2 module that ports it (SPEC B2-1).
+``.scad`` file against the pybosl2 module that ports it, and
+:doc:`BOSL2 argument coverage <bosl2_arguments>` for the same question one argument at a time
+(SPEC B2-1).
 
 
 
@@ -202,6 +204,7 @@ For how far the port goes, see the :doc:`BOSL2 coverage table <bosl2_coverage>`:
    :caption: Coverage
 
    bosl2_coverage
+   bosl2_arguments
 
 
 .. toctree::

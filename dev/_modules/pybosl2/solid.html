@@ -2041,6 +2041,30 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 
               
             
+              
+                
+  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../bosl2_arguments.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    <span>BOSL2 argument coverage</span>
+    
+  </span>
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -4021,7 +4045,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <a class="viewcode-back" href="../../foundational/solid.html#pybosl2.solid.text3d">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">text3d</span><span class="p">(</span>
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
-    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
     <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4038,6 +4062,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">em</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">thickness</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4058,7 +4083,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 
 <span class="sd">    Args:</span>
 <span class="sd">        text: The string to build.</span>
-<span class="sd">        height: Extrusion height along Z (default 1).</span>
+<span class="sd">        height: Extrusion depth along Z (default 1). Give this or *thickness*, not both --</span>
+<span class="sd">            the default is `None` rather than 1 so that "left out" can be told from</span>
+<span class="sd">            "asked for", which is what makes the refusal possible (SPEC D-5).</span>
 <span class="sd">        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*, not</span>
 <span class="sd">            both.</span>
 <span class="sd">        font: Font family name (default "Liberation Sans"), resolved by the host's font engine on</span>
@@ -4088,6 +4115,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        orient: Direction to rotate the top towards, after spin (default UP).</span>
 <span class="sd">        placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any</span>
 <span class="sd">            of those three raises, since the call cannot mean both (SPEC G-3).</span>
+<span class="sd">        thickness: BOSL2's other name for *height*; one depth, two spellings (SPEC C-21).</span>
 <span class="sd">        em: The em square -- the font's own size, unscaled, which is what a typographer means by a</span>
 <span class="sd">            size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's</span>
 <span class="sd">            font-size bug; giving it beside *size* raises (SPEC D-5). It sets the anchor box as</span>
@@ -4135,6 +4163,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
                     <span class="s2">"spin"</span><span class="p">:</span> <span class="n">spin</span><span class="p">,</span>
                     <span class="s2">"orient"</span><span class="p">:</span> <span class="n">orient</span><span class="p">,</span>
                     <span class="s2">"em"</span><span class="p">:</span> <span class="n">em</span><span class="p">,</span>
+                    <span class="s2">"thickness"</span><span class="p">:</span> <span class="n">thickness</span><span class="p">,</span>
                     <span class="s2">"fn"</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span>
                     <span class="s2">"fa"</span><span class="p">:</span> <span class="n">fa</span><span class="p">,</span>
                     <span class="s2">"fs"</span><span class="p">:</span> <span class="n">fs</span><span class="p">,</span>
@@ -4165,6 +4194,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4188,6 +4218,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4214,6 +4245,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
     <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4243,6 +4275,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        size: Font size, one number for the whole string (default 10). Per-character widths go in</span>
 <span class="sd">            *lettersize*.</span>
 <span class="sd">        thickness: Letter depth, for a 3-D path only. Omitted, the letters are 1 deep.</span>
+<span class="sd">        height: BOSL2's other name for *thickness*; one depth, two spellings (SPEC C-21).</span>
 <span class="sd">        lettersize: One width for every letter, or one per letter. Omitted, *textmetrics* measures</span>
 <span class="sd">            them from the font; with neither, the call raises naming both ways out.</span>
 <span class="sd">        offset: Distance to shift the letters "up" towards the reader (default 0, 3-D paths only).</span>
@@ -4304,6 +4337,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
                     <span class="s2">"kern"</span><span class="p">:</span> <span class="n">kern</span><span class="p">,</span>
                     <span class="s2">"language"</span><span class="p">:</span> <span class="n">language</span><span class="p">,</span>
                     <span class="s2">"script"</span><span class="p">:</span> <span class="n">script</span><span class="p">,</span>
+                    <span class="s2">"height"</span><span class="p">:</span> <span class="n">height</span><span class="p">,</span>
                     <span class="s2">"fn"</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span>
                     <span class="s2">"fa"</span><span class="p">:</span> <span class="n">fa</span><span class="p">,</span>
                     <span class="s2">"fs"</span><span class="p">:</span> <span class="n">fs</span><span class="p">,</span>
