@@ -2756,7 +2756,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">text</span><span class="p">(</span>
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
-    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
     <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2767,6 +2767,7 @@
     <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">em</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2778,7 +2779,8 @@
 
 <span class="sd">    Args:</span>
 <span class="sd">        text: The string content.</span>
-<span class="sd">        size: Text height.</span>
+<span class="sd">        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*,</span>
+<span class="sd">            not both.</span>
 <span class="sd">        font: Font family name, resolved by the host's font engine on **both** backends --</span>
 <span class="sd">            glyph outlines come from PythonSCAD's `text()` either way, which is why the two</span>
 <span class="sd">            agree here to the last digit (SPEC B-10). An unknown name does not raise: the</span>
@@ -2795,6 +2797,9 @@
 <span class="sd">        spin: Z-axis rotation in degrees after anchor.</span>
 <span class="sd">        placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets</span>
 <span class="sd">            orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).</span>
+<span class="sd">        em: The em square -- the font's own size, unscaled, which is what a typographer means by a</span>
+<span class="sd">            size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's</span>
+<span class="sd">            font-size bug; giving it beside *size* raises (SPEC D-5).</span>
 <span class="sd">        fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies;</span>
 <span class="sd">            ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">        fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -2823,6 +2828,7 @@
                 <span class="n">text2d</span><span class="p">(</span>
                     <span class="n">text</span><span class="o">=</span><span class="n">text</span><span class="p">,</span>
                     <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
+                    <span class="n">em</span><span class="o">=</span><span class="n">em</span><span class="p">,</span>
                     <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span>
                     <span class="n">halign</span><span class="o">=</span><span class="n">halign</span><span class="p">,</span>
                     <span class="n">valign</span><span class="o">=</span><span class="n">valign</span><span class="p">,</span>
@@ -2847,6 +2853,7 @@
         <span class="n">csg_text</span><span class="p">(</span>
             <span class="n">text</span><span class="o">=</span><span class="n">text</span><span class="p">,</span>
             <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
+            <span class="n">em</span><span class="o">=</span><span class="n">em</span><span class="p">,</span>
             <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span>
             <span class="n">halign</span><span class="o">=</span><span class="n">halign</span><span class="p">,</span>
             <span class="n">valign</span><span class="o">=</span><span class="n">valign</span><span class="p">,</span>

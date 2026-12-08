@@ -4011,7 +4011,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">text3d</span><span class="p">(</span>
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
-    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
     <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4026,6 +4026,7 @@
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
     <span class="n">placement</span><span class="p">:</span> <span class="n">Placement</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">em</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4047,7 +4048,8 @@
 <span class="sd">    Args:</span>
 <span class="sd">        text: The string to build.</span>
 <span class="sd">        height: Extrusion height along Z (default 1).</span>
-<span class="sd">        size: Font size (default 10).</span>
+<span class="sd">        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*, not</span>
+<span class="sd">            both.</span>
 <span class="sd">        font: Font family name (default "Liberation Sans"), resolved by the host's font engine on</span>
 <span class="sd">            **both** backends. An unknown name does **not** raise: the engine substitutes,</span>
 <span class="sd">            silently and differently per machine, so the same call can build different geometry on</span>
@@ -4075,6 +4077,10 @@
 <span class="sd">        orient: Direction to rotate the top towards, after spin (default UP).</span>
 <span class="sd">        placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any</span>
 <span class="sd">            of those three raises, since the call cannot mean both (SPEC G-3).</span>
+<span class="sd">        em: The em square -- the font's own size, unscaled, which is what a typographer means by a</span>
+<span class="sd">            size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's</span>
+<span class="sd">            font-size bug; giving it beside *size* raises (SPEC D-5). It sets the anchor box as</span>
+<span class="sd">            well, which is ``size x size x height`` as BOSL2's is.</span>
 <span class="sd">        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``</span>
 <span class="sd">            value applies; ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient</span>
@@ -4117,6 +4123,7 @@
                     <span class="s2">"anchor"</span><span class="p">:</span> <span class="n">anchor</span><span class="p">,</span>
                     <span class="s2">"spin"</span><span class="p">:</span> <span class="n">spin</span><span class="p">,</span>
                     <span class="s2">"orient"</span><span class="p">:</span> <span class="n">orient</span><span class="p">,</span>
+                    <span class="s2">"em"</span><span class="p">:</span> <span class="n">em</span><span class="p">,</span>
                     <span class="s2">"fn"</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span>
                     <span class="s2">"fa"</span><span class="p">:</span> <span class="n">fa</span><span class="p">,</span>
                     <span class="s2">"fs"</span><span class="p">:</span> <span class="n">fs</span><span class="p">,</span>
@@ -4145,6 +4152,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4166,6 +4175,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4190,6 +4201,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="s2">"float | Sequence[float] | None"</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4231,6 +4244,8 @@
 <span class="sd">            (default False). This is the one argument whose answer comes from the host rather than</span>
 <span class="sd">            from either backend, the way *font* does.</span>
 <span class="sd">        kern: One size adjustment between every pair of letters, or one per gap (default 0).</span>
+<span class="sd">        language: Language the text is in (default "en"), handed to the font engine per glyph.</span>
+<span class="sd">        script: Script the text is in (default "latin"), handed to the font engine per glyph.</span>
 <span class="sd">        fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``</span>
 <span class="sd">            value applies; ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">        fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient</span>
@@ -4276,6 +4291,8 @@
                     <span class="s2">"center"</span><span class="p">:</span> <span class="n">center</span><span class="p">,</span>
                     <span class="s2">"textmetrics"</span><span class="p">:</span> <span class="n">textmetrics</span><span class="p">,</span>
                     <span class="s2">"kern"</span><span class="p">:</span> <span class="n">kern</span><span class="p">,</span>
+                    <span class="s2">"language"</span><span class="p">:</span> <span class="n">language</span><span class="p">,</span>
+                    <span class="s2">"script"</span><span class="p">:</span> <span class="n">script</span><span class="p">,</span>
                     <span class="s2">"fn"</span><span class="p">:</span> <span class="n">fn</span><span class="p">,</span>
                     <span class="s2">"fa"</span><span class="p">:</span> <span class="n">fa</span><span class="p">,</span>
                     <span class="s2">"fs"</span><span class="p">:</span> <span class="n">fs</span><span class="p">,</span>

@@ -2174,6 +2174,9 @@
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
 
+    <span class="kn">from</span><span class="w"> </span><span class="nn">openscad</span><span class="w"> </span><span class="kn">import</span> <span class="n">PyOpenSCAD</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">GlyphPlacement</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path3D</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2Shape2D</span>
@@ -2205,6 +2208,59 @@
     <span class="n">_opolyhedron</span> <span class="o">=</span> <span class="n">native</span><span class="p">(</span><span class="s2">"polyhedron"</span><span class="p">)</span>
     <span class="n">_osphere_native</span> <span class="o">=</span> <span class="n">native</span><span class="p">(</span><span class="s2">"sphere"</span><span class="p">)</span>
     <span class="n">_otextmetrics</span> <span class="o">=</span> <span class="n">native</span><span class="p">(</span><span class="s2">"textmetrics"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_path_glyph</span><span class="p">(</span>
+    <span class="n">place</span><span class="p">:</span> <span class="s2">"GlyphPlacement"</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">font</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"PyOpenSCAD"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return one character of a `path_text` string as a raw native 2-D shape, centred on its pen.</span>
+
+<span class="sd">    The alignment is fixed rather than a parameter: `path_text` places every letter itself, from</span>
+<span class="sd">    the layout `plan_path_text` computed, so a typographic placement must not move it as well. The</span>
+<span class="sd">    shift by half the advance is what puts the glyph's own centre at the point the layout chose.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        place: The character and its advance, from :func:`pybosl2._helpers.plan_path_text`.</span>
+<span class="sd">        size: The resolved font size.</span>
+<span class="sd">        font: Font family name, resolved by the host's font engine (SPEC B-10).</span>
+<span class="sd">        language: Language code handed to the font engine.</span>
+<span class="sd">        script: Script code handed to the font engine.</span>
+<span class="sd">        fn: Fragment count for the glyph outlines.</span>
+<span class="sd">        fa: Minimum fragment angle for the glyph outlines.</span>
+<span class="sd">        fs: Minimum fragment size for the glyph outlines.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The glyph as a raw native, the letters being composed as natives and wrapped once at the</span>
+<span class="sd">        end of `path_text`.</span>
+
+<span class="sd">    """</span>
+    <span class="c1"># `Bosl2Shape2D.shape` is the raw native and is typed `Any`, so the cast is what keeps this</span>
+    <span class="c1"># function's own annotation honest rather than quietly widening it (PLAN T-2).</span>
+    <span class="k">return</span> <span class="n">cast</span><span class="p">(</span>
+        <span class="s2">"PyOpenSCAD"</span><span class="p">,</span>
+        <span class="n">_text2d</span><span class="p">(</span>
+            <span class="n">place</span><span class="o">.</span><span class="n">char</span><span class="p">,</span>
+            <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span>
+            <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span>
+            <span class="n">halign</span><span class="o">=</span><span class="s2">"left"</span><span class="p">,</span>
+            <span class="n">valign</span><span class="o">=</span><span class="s2">"baseline"</span><span class="p">,</span>
+            <span class="n">language</span><span class="o">=</span><span class="n">language</span><span class="p">,</span>
+            <span class="n">script</span><span class="o">=</span><span class="n">script</span><span class="p">,</span>
+            <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
+            <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span>
+            <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="o">.</span><span class="n">translate</span><span class="p">([</span><span class="o">-</span><span class="n">place</span><span class="o">.</span><span class="n">advance</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
+        <span class="o">.</span><span class="n">shape</span><span class="p">,</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_advance</span><span class="p">(</span><span class="n">char</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">font</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
@@ -2276,7 +2332,7 @@
 <span class="k">def</span><span class="w"> </span><span class="nf">text3d</span><span class="p">(</span>
     <span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span>
-    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">10</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">font</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"Liberation Sans"</span><span class="p">,</span>
     <span class="n">halign</span><span class="p">:</span> <span class="s2">"HAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">valign</span><span class="p">:</span> <span class="s2">"VAlign | str | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2290,6 +2346,7 @@
     <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float] | None"</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
+    <span class="n">em</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2299,7 +2356,8 @@
 <span class="sd">    Args:</span>
 <span class="sd">        text:      text to create</span>
 <span class="sd">        height:         extrusion height (default 1)</span>
-<span class="sd">        size:      font size divided by 0.72 (default 10)</span>
+<span class="sd">        size:      OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or</span>
+<span class="sd">                   *em*, not both</span>
 <span class="sd">        font:      font to use (default "Liberation Sans"), resolved by the host's font</span>
 <span class="sd">                   engine. An unknown name does **not** raise: the engine substitutes,</span>
 <span class="sd">                   silently and differently per machine (SPEC B-10)</span>
@@ -2325,6 +2383,9 @@
 <span class="sd">                   old ``"baseline[...]"`` string carried the typographic half (T39)</span>
 <span class="sd">        spin:      Z-axis rotation in degrees (default 0)</span>
 <span class="sd">        orient:    direction to rotate the top towards (default UP)</span>
+<span class="sd">        em:        the em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2``</span>
+<span class="sd">                   (BOSL2's ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5). It</span>
+<span class="sd">                   sets the anchor box too, which is ``size x size x height`` as BOSL2's is</span>
 <span class="sd">        fn: number of fragments for circle resolution. Omitted, the ambient ``use_defaults(fn=...)`` value applies;</span>
 <span class="sd">            ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">        fa: minimum fragment angle for circle resolution. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -2341,7 +2402,9 @@
     <span class="c1"># The typographic half of the placement is one rule shared with the SDF backend's `text3d`,</span>
     <span class="c1"># which builds the same glyph outlines into a field (SPEC PAR-1, B-10). Imported here rather</span>
     <span class="c1"># than at the top because `_helpers` imports this package back (PLAN M-5).</span>
-    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">text_placement</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">text_placement</span><span class="p">,</span> <span class="n">text_size</span>
+
+    <span class="n">size</span> <span class="o">=</span> <span class="n">text_size</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">em</span><span class="p">)</span>
 
     <span class="c1"># BOSL2's own two defaults, in its own order: `center` picks the anchor and what a y-centred</span>
     <span class="c1"># anchor means, and either can still be given explicitly (SPEC B2-1).</span>
@@ -2388,6 +2451,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2408,6 +2473,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2432,6 +2499,8 @@
     <span class="n">center</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">textmetrics</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">kern</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">language</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"en"</span><span class="p">,</span>
+    <span class="n">script</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"latin"</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2458,6 +2527,8 @@
 <span class="sd">        reverse:     reverse the letters if true (default False, 3-D paths only)</span>
 <span class="sd">        textmetrics: use the experimental textmetrics feature when lettersize is not given (default False)</span>
 <span class="sd">        kern:        scalar or array giving per-letter size adjustments (default 0)</span>
+<span class="sd">        language:    language the text is in (default "en"), handed to the font engine per glyph</span>
+<span class="sd">        script:      script the text is in (default "latin"), handed to the font engine per glyph</span>
 <span class="sd">        fn: number of fragments for circle resolution. Omitted, the ambient ``use_defaults(fn=...)`` value applies;</span>
 <span class="sd">            ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">        fa: minimum fragment angle for circle resolution. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -2493,12 +2564,7 @@
 
     <span class="n">letters</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">place</span> <span class="ow">in</span> <span class="n">placements</span><span class="p">:</span>
-        <span class="c1"># .shape: the letters are composed as raw natives and wrapped once, at the end.</span>
-        <span class="n">glyph</span> <span class="o">=</span> <span class="p">(</span>
-            <span class="n">_text2d</span><span class="p">(</span><span class="n">place</span><span class="o">.</span><span class="n">char</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span> <span class="n">halign</span><span class="o">=</span><span class="s2">"left"</span><span class="p">,</span> <span class="n">valign</span><span class="o">=</span><span class="s2">"baseline"</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">)</span>
-            <span class="o">.</span><span class="n">translate</span><span class="p">([</span><span class="o">-</span><span class="n">place</span><span class="o">.</span><span class="n">advance</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span>
-            <span class="o">.</span><span class="n">shape</span>
-        <span class="p">)</span>
+        <span class="n">glyph</span> <span class="o">=</span> <span class="n">_path_glyph</span><span class="p">(</span><span class="n">place</span><span class="p">,</span> <span class="n">size</span><span class="o">=</span><span class="n">size</span><span class="p">,</span> <span class="n">font</span><span class="o">=</span><span class="n">font</span><span class="p">,</span> <span class="n">language</span><span class="o">=</span><span class="n">language</span><span class="p">,</span> <span class="n">script</span><span class="o">=</span><span class="n">script</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">)</span>
         <span class="n">letter</span> <span class="o">=</span> <span class="p">(</span>
             <span class="n">glyph</span><span class="o">.</span><span class="n">linear_extrude</span><span class="p">(</span><span class="n">height</span><span class="o">=</span><span class="n">depth</span><span class="p">,</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">)</span><span class="o">.</span><span class="n">translate</span><span class="p">([</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">offset</span> <span class="o">-</span> <span class="n">depth</span> <span class="o">/</span> <span class="mf">2.0</span><span class="p">])</span>
             <span class="k">if</span> <span class="n">dim</span> <span class="o">==</span> <span class="mi">3</span>
