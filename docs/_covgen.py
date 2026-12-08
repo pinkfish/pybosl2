@@ -22,8 +22,8 @@ from pathlib import Path
 
 #: The upstream file list, pinned so the docs build never needs the network. Refresh with
 #: `python3 docs/_covgen.py --refresh` (which re-reads GitHub) when BOSL2 gains or loses a file.
-BOSL2_VERSION = "v2.0.751"
-BOSL2_TREE = "df336a2c28f31ffc6554d331d8323f48cbe7a04b"
+BOSL2_VERSION = "v2.0.791"
+BOSL2_TREE = "8158a70535ac09fd6d84235a168610f941e10217"
 
 #: status -> how to read it.
 STATUSES = {

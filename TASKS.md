@@ -48,6 +48,7 @@ spec renumbers as items close, and all but S-46a have.
 | 26 | C-10 / E-4 | [T161](#t161--a-cross-anchored-in-its-own-notch-) ✅ | S |
 | 27 | B-9 / B2-1 / E-4 | [T162](#t162--the-refusal-that-fired-on-the-wrong-calls-) ✅ | M |
 | 28 | B2-1 / B-9 / D-5 | [T163](#t163--the-argument-that-says-what-a-size-means-) ✅ | M |
+| 29 | B2-1 / C-21 | [T164](#t164--the-arguments-upstream-has-) ✅ | L |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8726,6 +8727,187 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T164 — The arguments upstream has ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked rather than
+asserted), C-21 (one operation, one name), PLAN B-P2 (name differences live in one table).
+
+**Why:** T162 and T163 each found a missing argument by *reading* a `.scad` file, and each
+recorded the same successor. T163's closing note put it plainly:
+
+> The instrument this task calls for does not exist: an argument-level scan of the port against
+> the BOSL2 sources. Nine arguments were found by *reading* `shapes2d.scad` and `shapes3d.scad`,
+> which is not a method that scales to the catalogue.
+
+`docs/bosl2_coverage.rst` already compares this port to upstream, but one **file** at a time,
+which is exactly the granularity at which one argument is invisible. Everything else that
+measures B-9 compares the two backends to each other, so an argument **neither** backend has
+passes all of it.
+
+### The instrument
+
+`docs/_argcovgen.py` parses the `module` and `function` headers of the BOSL2 tree the project
+pins and compares them to the signatures of the pybosl2 callables of the same names. The parsed
+headers are committed (`docs/bosl2_signatures.json`), so neither the docs build nor the test suite
+needs the network, and `--refresh` re-reads them from the pinned tree. The result is published as
+`docs/bosl2_arguments.rst`, beside the coverage table and from the same pin.
+
+A name declared as both a module and a function -- which is most of BOSL2's shapes -- is read as
+one callable with the union of the two argument lists, because a caller of this port cannot tell
+which upstream spelling it is standing in for. The port side is the union of every public
+spelling of a name, which is the generous direction and the right one: B-9 makes the façade the
+union of what the backends build, so an argument reachable through *any* spelling is reachable.
+Which backend has it is PAR-4's question and `tests/test_option_parity.py`'s instrument.
+
+### The first thing it measured was the pin
+
+`docs/_covgen.py` pinned **v2.0.751** (`df336a2c`). T163 read `shapes3d.scad` from **master**. At
+the pinned tree the header is
+
+```
+module text3d(text, h, size=10, font, spacing=1.0, direction="ltr", language="en", script="latin",
+```
+
+-- no `em`, no `thickness`, no `atype`, no `center`. A scan against that tree would have reported
+`em` as an argument upstream does not have, the week after it was built because upstream has it.
+**A port cannot be measured against a tree older than the source it was read against**, so the
+pin moved to **v2.0.791** (`8158a705`) before anything else. The same 56 files; 1573 → **2146**
+callables; and `text3d` now reads
+
+```
+module text3d(text, h, size, font, spacing=1.0, direction="ltr", language="en", script="latin",
+              height, thickness, atype="baseline", center=false, em, anchor, spin=0, orient=UP)
+```
+
+which is T152's, T163's and this task's work, upstream.
+
+### What it measures
+
+| | |
+|---|---|
+| upstream callables | 2146, carrying 10453 arguments |
+| names that exist in pybosl2 | **251**, carrying 2514 arguments |
+| of those, reachable | **1537** -- under upstream's name or this port's |
+| triaged gaps (`shapes2d.scad`, `shapes3d.scad`) | **91**, each with a note saying what it would take |
+| not yet read (26 other files) | **886**, an upper bound rather than a gap count |
+
+The 886 is explicitly *not* a gap count. A rename this port made that the table does not know
+about looks exactly like a missing feature, so each of those files needs reading before its
+number means anything; `threading.scad` alone accounts for 218 and is mostly the `lead_in*`,
+`blunt_start*` and `end_len*` alias families.
+
+### The renames are tested harder than the scan
+
+BOSL2 writes OpenSCAD's abbreviations, because OpenSCAD has no keyword-only arguments and every
+call site is positional. This port spells them out, so 53 rows of `EXPANSIONS` say "these two
+names are one argument": `r`/`radius`, `cap_h`/`cap_height`, `r_maj`/`major_radius`,
+`except`/`except_edges` (forced -- `except` is a Python keyword), `id`/`inner_diameter` (forced --
+`id` shadows a builtin).
+
+A row with a typo in it marks **every** instance of that argument reachable, and nothing says
+otherwise. That is strictly worse than a false alarm, so each row is asserted in three ways: the
+pybosl2 spelling must appear in some public signature, the BOSL2 spelling in some upstream header,
+and the two may not be the *same* name. **Three failed on the first run, all guesses of mine** --
+`cp` claimed a `center_point` this port has not got, `n` claimed a `segments`, and `isize` renamed
+a name to itself, which can never change an answer and reads as though it had.
+
+Six rows change no answer today and are kept anyway: the numbered inner and outer radii, which
+`SdfBackend._OWN_NAMES` keeps in upstream's spelling, so the union of the public spellings already
+holds them. The CSG side really does make that rename, and a table describing whichever backend is
+currently the more literal one would answer differently for a reason that has nothing to do with
+the caller.
+
+A row in `EXPANSIONS` applies to **every** callable, which is only safe for a name that means one
+thing throughout BOSL2 — `r` is a radius everywhere. `R` and `D` are not: they are `egg`'s
+blending arc in `shapes2d.scad` and a matrix in `linalg.scad`'s `back_substitute`, which no
+name-keyed table can tell apart, so they sit in `RECORDED` against the one callable instead. That
+is the same limit `tests/signature_vocabulary.py` records for its own name-keyed rule, and the
+same answer: read each use.
+
+### The validation is the previous task
+
+With `em` put back out of reach by hand -- `monkeypatch` on the port side rather than a checkout
+of the old tree -- the scan reports `shapes3d.scad:text3d` missing it. Same for `path_text`'s
+`language` and `script`, and for 2-D `text`'s `em`: four of the nine arguments T163 found by
+reading, each now named by an instrument. The other half of the control asserts those rows are
+absent **today** because the arguments are built, not because the scan stopped looking.
+
+### What was fixed: one depth, two names (C-21)
+
+T163's other recorded leftover. BOSL2 takes `h`, `height` **and** `thickness` on both `text3d`
+and `path_text` and collapses them with `one_defined()`. This port took `height` on one and
+`thickness` on the other and neither on both, so the name of the extrusion depth depended on
+which constructor you were in.
+
+Under C-21's own distinction this is D-5's case rather than a synonym pair -- two spellings of a
+*dimension*, which the caller may choose between -- and the defect is that the choice was not the
+caller's: it was made for them, differently, in two places. Both take both now, through one
+resolver (`pybosl2._helpers.text_depth`), on all three spellings of each constructor (CSG, SDF,
+façade). Giving two different depths raises naming the fix (E-4): unlike `size` and `em` these are
+the same *number* as well as the same dimension, so a call giving both cannot mean anything. The
+façade's `height` default moved from `1` to `None` for the reason T163's `size` did -- "left out"
+has to be distinguishable from "asked for" -- and every call giving neither builds byte-identically
+on both backends, which is asserted rather than assumed.
+
+Both rows it occupied are gone from the scan: `shapes3d.scad:text3d` has no residue at all now,
+and `shapes3d.scad:path_text` is down to the one argument T163 recorded as not a pass-through.
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_a_module_and_a_function_of_one_name_are_read_as_one_callable` | the parser's union rule |
+| `test_a_default_value_with_a_comma_in_it_is_not_read_as_two_arguments` | bracket- and string-aware splitting |
+| `test_a_commented_out_argument_is_not_an_argument` | comments stripped before parsing |
+| `test_the_parser_finds_what_the_fixture_was_built_from` | a floor on the corpus, and all 56 files |
+| `test_the_fixture_is_pinned_to_the_tree_the_coverage_table_pins` | one pin for both pages |
+| `test_the_committed_page_matches_the_generator` | the published table is not stale |
+| `test_the_scan_actually_compares_something` | the vacuity control |
+| `test_every_rename_names_a_parameter_this_port_really_has` | a rename cannot hide a gap |
+| `test_every_rename_names_an_argument_upstream_really_has` | and cannot be dead weight |
+| `test_no_triaged_callable_grows_its_gap` | the ratchet, failing in both directions |
+| `test_no_triaged_callable_carries_a_gap_that_is_not_budgeted` | a new row arrives with its note |
+| `test_an_unread_file_does_not_grow` | the per-file upper bounds |
+| `test_every_triaged_gap_says_what_it_would_take` | "triaged" means read |
+| `test_the_scan_reports_the_arguments_the_last_task_found_by_hand` | it would have caught T163 |
+| `test_the_scan_is_quiet_about_those_arguments_now` | its negative control |
+| `test_both_text_constructors_take_both_names_for_one_depth` | C-21, on both constructors |
+| `test_the_two_spellings_build_the_same_text` | the identity, on all three spellings |
+| `test_giving_both_depths_is_refused_naming_the_fix` | E-4 |
+| `test_leaving_both_depths_out_is_still_one_deep` | the `1` → `None` move moves no geometry |
+| `test_the_depth_resolver_handles_the_three_cases_it_has` | the shared helper directly |
+
+The SDF sampling grid caught its own first version: sampled out in the corners of the box, the
+field answers the glyph outline rather than the Z extent, so `height=3` and `height=5` read
+identically and the negative control failed. The points sit inside the letters in X and Y now.
+
+### Found and not fixed
+
+* **The 886 arguments in the other 26 files.** Each file needs reading against its source before
+  its figure means anything, and the big ones are concentrated: `threading.scad` 218,
+  `rounding.scad` 176, `skin.scad` 96, `partitions.scad` 71, `masks.scad` 52, `drawing.scad` 41.
+  A file at a time is the natural unit, and each one is a task-sized piece of reading.
+* **`fillet` takes no `anchor`, `spin` or `orient` at all**, which C-12 asks of every shape, and
+  none of the rounding/chamfer family upstream forwards to `rounding_edge_mask`. Nine arguments,
+  and the attachment three are the part that matters.
+* **`trapezoid` has no `atype`.** It is the third of BOSL2's three shapes offering the
+  box-or-perimeter anchor vocabulary; T160 found `squircle` had none and gave it one, and
+  `norm_perim_atype` is already the shared validator, so this is the smallest of the open rows.
+* **`regular_prism` is thirty arguments behind** -- the whole tapered prism: per-end inner and
+  outer radii and diameters, per-end side lengths, a cone `ang`, the chamfer angles, teardrop and
+  clip-angle shaping, the from-the-end chamfers, the texture family and the VNF `style`.
+* **`tube` cannot treat its inner edges per end although `rect_tube` can.** A gap between two
+  neighbours in this port rather than against upstream, which is the shape of defect PAR-4's
+  reverse scan was built for and this scan found from the third direction.
+* **`path_text(valign=)`**, still, and for T163's stated reason: upstream's is a number *or* a
+  keyword with an optional numeric suffix, computed from the font's ascent and descent, and it
+  asserts `valign=="baseline"` without `textmetrics`. A vocabulary with a host dependency.
+* **The scan compares names, not meanings.** A pybosl2 parameter that happens to share an
+  upstream argument's name but means something else reads as reachable. `tests/signature_vocabulary.py`
+  records the same limit for its own name-keyed rule (`path_text(top=)` is a vector where
+  `rounded_prism(top=)` is a profile), and the answer there was to read each use rather than to
+  trust the name. That reading is what the per-file triage is.
 
 ## T163 — The argument that says what a size means ✅
 

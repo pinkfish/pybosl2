@@ -7,7 +7,7 @@ pybosl2 aims to be **feature** compatible with BOSL2, not API compatible (SPEC B
 things can be built, with an API designed for Python. This table is the evidence for that claim,
 and the gap list where it does not hold yet.
 
-Checked against BOSL2 **v2.0.751** (tree ``df336a2c28f3``); 42 of the 56 upstream files are
+Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``); 42 of the 56 upstream files are
 ported, 3 partial, 0 unported, and 11 have nothing to port.
 
 Status meanings:

@@ -1818,7 +1818,7 @@ def teardrop(
 
 def text3d(
     text: str,
-    height: float | None = 1,
+    height: float | None = None,
     size: float | None = None,
     font: str | None = "Liberation Sans",
     halign: "HAlign | str | None" = None,
@@ -1835,6 +1835,7 @@ def text3d(
     orient: Anchor | Sequence[float] | None = Anchor.TOP,
     placement: Placement | None = None,
     em: float | None = None,
+    thickness: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1855,7 +1856,9 @@ def text3d(
 
     Args:
         text: The string to build.
-        height: Extrusion height along Z (default 1).
+        height: Extrusion depth along Z (default 1). Give this or *thickness*, not both --
+            the default is `None` rather than 1 so that "left out" can be told from
+            "asked for", which is what makes the refusal possible (SPEC D-5).
         size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*, not
             both.
         font: Font family name (default "Liberation Sans"), resolved by the host's font engine on
@@ -1885,6 +1888,7 @@ def text3d(
         orient: Direction to rotate the top towards, after spin (default UP).
         placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any
             of those three raises, since the call cannot mean both (SPEC G-3).
+        thickness: BOSL2's other name for *height*; one depth, two spellings (SPEC C-21).
         em: The em square -- the font's own size, unscaled, which is what a typographer means by a
             size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's
             font-size bug; giving it beside *size* raises (SPEC D-5). It sets the anchor box as
@@ -1932,6 +1936,7 @@ def text3d(
                     "spin": spin,
                     "orient": orient,
                     "em": em,
+                    "thickness": thickness,
                     "fn": fn,
                     "fa": fa,
                     "fs": fs,
@@ -1961,6 +1966,7 @@ def path_text(
     kern: "float | Sequence[float] | None" = 0,
     language: str | None = "en",
     script: str | None = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1984,6 +1990,7 @@ def path_text(
     kern: "float | Sequence[float] | None" = 0,
     language: str | None = "en",
     script: str | None = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -2008,6 +2015,7 @@ def path_text(
     kern: "float | Sequence[float] | None" = 0,
     language: str | None = "en",
     script: str | None = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -2037,6 +2045,7 @@ def path_text(
         size: Font size, one number for the whole string (default 10). Per-character widths go in
             *lettersize*.
         thickness: Letter depth, for a 3-D path only. Omitted, the letters are 1 deep.
+        height: BOSL2's other name for *thickness*; one depth, two spellings (SPEC C-21).
         lettersize: One width for every letter, or one per letter. Omitted, *textmetrics* measures
             them from the font; with neither, the call raises naming both ways out.
         offset: Distance to shift the letters "up" towards the reader (default 0, 3-D paths only).
@@ -2098,6 +2107,7 @@ def path_text(
                     "kern": kern,
                     "language": language,
                     "script": script,
+                    "height": height,
                     "fn": fn,
                     "fa": fa,
                     "fs": fs,

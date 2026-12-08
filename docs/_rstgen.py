@@ -394,7 +394,9 @@ primitives and transforms most models start from; **Paths, regions & surfaces** 
 ready-made mechanical parts — each with a visual spec sheet in the catalog linked above.
 
 For how far the port goes, see the :doc:`BOSL2 coverage table <bosl2_coverage>`: every upstream
-``.scad`` file against the pybosl2 module that ports it (SPEC B2-1).
+``.scad`` file against the pybosl2 module that ports it, and
+:doc:`BOSL2 argument coverage <bosl2_arguments>` for the same question one argument at a time
+(SPEC B2-1).
 """
 
 
@@ -460,6 +462,7 @@ def _generate_index() -> None:
    :caption: Coverage
 
    bosl2_coverage
+   bosl2_arguments
 """
     lines: list[str] = [_INDEX_PROLOGUE] + toctree.split("\n")
 
@@ -625,7 +628,8 @@ def _generate_stubs(modules: dict[str, dict[str, Any]]) -> list[str]:
 
 
 #: Pages that are not module stubs, so the stale-stub sweep must leave them alone: hand-written
-#: prose, and pages written by another generator (`bosl2_coverage` comes from _covgen.py).
+#: prose, and pages written by another generator (`bosl2_coverage` comes from _covgen.py and
+#: `bosl2_arguments` from _argcovgen.py).
 #:
 #: A page missing from here is *deleted* on the next build -- silently, because a file the sweep
 #: removes raises no warning and the generated `index.rst` simply stops mentioning it. That is how
@@ -640,6 +644,7 @@ _HANDWRITTEN_PAGES = frozenset(
         "shapes3d",
         "backends",
         "bosl2_coverage",
+        "bosl2_arguments",
     }
 )
 

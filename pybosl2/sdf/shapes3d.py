@@ -5764,7 +5764,7 @@ def heightfield(
 
 def text3d(
     text: str,
-    height: float = 1,
+    height: float | None = None,
     size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
@@ -5780,6 +5780,7 @@ def text3d(
     spin: float = 0,
     orient: "Anchor | Sequence[float]" = TOP,
     em: float | None = None,
+    thickness: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -5825,6 +5826,7 @@ def text3d(
             given, which is where the typographic half of the placement lives.
         spin: Z-axis rotation in degrees, applied after anchoring.
         orient: Direction to rotate the top towards (default UP).
+        thickness: BOSL2's other name for *height*; one depth, two spellings (SPEC C-21).
         em: The em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2`` (BOSL2's
             ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5). It sets the anchor
             box as well, which is ``size x size x height`` as BOSL2's is.
@@ -5854,10 +5856,11 @@ def text3d(
     # `pybosl2.sdf.shapes2d` imports this module for `PyShape`, so the 2-D side is reached from
     # inside the call (PLAN M-5). `text_placement` is the rule the CSG constructor derives its
     # alignment with, shared rather than transcribed (SPEC PAR-4).
-    from pybosl2._helpers import text_placement, text_size
+    from pybosl2._helpers import text_depth, text_placement, text_size
     from pybosl2.sdf.shapes2d import text2d
 
     size = text_size(size, em)
+    height = text_depth(height, thickness)
 
     # BOSL2's own two defaults, derived here exactly as the CSG constructor derives them -- the
     # rule is shared through `text_placement`, the two `default()`s are two lines (SPEC PAR-4).
@@ -6032,6 +6035,7 @@ def path_text(
     kern: "float | Sequence[float]" = 0,
     language: str = "en",
     script: str = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -6062,6 +6066,7 @@ def path_text(
             raise: the engine substitutes, silently and differently per machine (SPEC B-10).
         size: Font size, one number for the whole string (default 10).
         thickness: Letter depth; not allowed with a 2-D path. ``None`` means 1.
+        height: BOSL2's other name for *thickness*; one depth, two spellings (SPEC C-21).
         lettersize: One width for every letter, or one per letter. Omitted, *textmetrics* measures
             them from the font, and with neither the call raises naming both ways out.
         offset: Distance to shift the letters "up" towards the reader (3-D paths only).
@@ -6102,8 +6107,13 @@ def path_text(
     # `pybosl2.sdf.shapes2d` imports this module for `PyShape`, so the 2-D side is reached from
     # inside the call (PLAN M-5); `_helpers` imports the shape packages back, so it is the same
     # kind of cycle.
-    from pybosl2._helpers import plan_path_text
+    from pybosl2._helpers import plan_path_text, text_depth
     from pybosl2.sdf.shapes2d import PyShape2D, letter_advances
+
+    # Two names for one depth (SPEC C-21): BOSL2 takes `thickness`, `height` and `h` here and
+    # collapses them. `None` is not a default of 1 -- it means "do not extrude", which a 2-D
+    # path requires -- so the shared resolver runs only when one of the two was given.
+    thickness = None if height is None and thickness is None else text_depth(height, thickness)
 
     dim, depth, placements = plan_path_text(
         path,

@@ -467,6 +467,46 @@ def text_size(size: float | None, em: float | None, *, dflt: float = DEFAULT_TEX
     return dflt if size is None else size
 
 
+def text_depth(height: float | None, thickness: float | None, *, dflt: float = 1.0) -> float:
+    """Resolve how deep extruded text is from the *height*/*thickness* spellings.
+
+    BOSL2 takes ``h``, ``height`` and ``thickness`` on both `text3d` and `path_text` and collapses
+    them with ``one_defined()``. This port took `height` on one and `thickness` on the other and
+    neither on both, so the same quantity had two names depending on which constructor you called
+    -- which is what SPEC C-21 is about, and it was T163's second recorded leftover. Both take both
+    now, resolved here, so the vocabulary does not depend on the spelling of the caller.
+
+    Giving both is refused rather than resolved, for the reason `text_size` gives: unlike *size*
+    and *em*, these two are the same number as well as the same dimension, so a call giving two
+    different ones cannot mean anything (SPEC E-4).
+
+    Args:
+        height: The depth, under this port's usual name for a Z dimension.
+        thickness: The same depth, under BOSL2's other name for it.
+        dflt: The depth to use when neither is given.
+
+    Returns:
+        The extrusion depth.
+
+    Raises:
+        Bosl2ValueError: If both *height* and *thickness* are given.
+
+    Examples:
+        Nothing given resolves to 1, and either spelling to itself. The cases are asserted in
+        ``tests/test_the_arguments_upstream_has.py`` rather than shown as an unrun doctest.
+
+    """
+    if height is not None and thickness is not None:
+        raise Bosl2ValueError(
+            f"give height or thickness, not both (height={height}, thickness={thickness}). They "
+            f"are two names for one depth, so there is no call this can mean; drop whichever of "
+            f"the two you did not mean"
+        )
+    if thickness is not None:
+        return thickness
+    return dflt if height is None else height
+
+
 def polar_to_xy(radius: float, angle: float) -> list[float]:
     rad = math.radians(angle)
     return [radius * math.cos(rad), radius * math.sin(rad)]

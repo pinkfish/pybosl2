@@ -178,7 +178,7 @@ def _interior_fillet_path(radius: float, angle: float, overlap: float, sides: in
 @backend_only("csg")
 def text3d(
     text: str,
-    height: float = 1,
+    height: float | None = None,
     size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
@@ -194,6 +194,7 @@ def text3d(
     spin: float = 0,
     orient: Anchor | Sequence[float] = Anchor.TOP,
     em: float | None = None,
+    thickness: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -202,7 +203,7 @@ def text3d(
 
     Args:
         text:      text to create
-        height:         extrusion height (default 1)
+        height:    extrusion depth (default 1). Give this or *thickness*, not both
         size:      OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or
                    *em*, not both
         font:      font to use (default "Liberation Sans"), resolved by the host's font
@@ -233,6 +234,7 @@ def text3d(
         em:        the em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2``
                    (BOSL2's ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5). It
                    sets the anchor box too, which is ``size x size x height`` as BOSL2's is
+        thickness: BOSL2's other name for *height*; one depth, two spellings (SPEC C-21)
         fn: number of fragments for circle resolution. Omitted, the ambient ``use_defaults(fn=...)`` value applies;
             ``fn=0`` opts back out to fa/fs.
         fa: minimum fragment angle for circle resolution. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -249,9 +251,10 @@ def text3d(
     # The typographic half of the placement is one rule shared with the SDF backend's `text3d`,
     # which builds the same glyph outlines into a field (SPEC PAR-1, B-10). Imported here rather
     # than at the top because `_helpers` imports this package back (PLAN M-5).
-    from pybosl2._helpers import text_placement, text_size
+    from pybosl2._helpers import text_depth, text_placement, text_size
 
     size = text_size(size, em)
+    height = text_depth(height, thickness)
 
     # BOSL2's own two defaults, in its own order: `center` picks the anchor and what a y-centred
     # anchor means, and either can still be given explicitly (SPEC B2-1).
@@ -299,6 +302,7 @@ def path_text(
     kern: float | Sequence[float] = 0,
     language: str = "en",
     script: str = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -321,6 +325,7 @@ def path_text(
     kern: float | Sequence[float] = 0,
     language: str = "en",
     script: str = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -345,6 +350,7 @@ def path_text(
     kern: float | Sequence[float] = 0,
     language: str = "en",
     script: str = "latin",
+    height: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -362,7 +368,8 @@ def path_text(
                      engine. An unknown name does **not** raise: the engine substitutes,
                      silently and differently per machine (SPEC B-10)
         size:        font size divided by 0.72 (default 10)
-        thickness:   thickness of the letters (not allowed for a 2-D path)
+        thickness:   depth of the letters (not allowed for a 2-D path)
+        height:      BOSL2's other name for *thickness*; one depth, two spellings (SPEC C-21)
         lettersize:  scalar or array giving the size of the letters
         center:      center text on the path instead of starting at the first point (default False)
         offset:      distance to shift letters "up" towards the reader (default 0, 3-D paths only)
@@ -385,7 +392,12 @@ def path_text(
     # PythonSCAD app -- a hardened-runtime-signed build combined with an ad-hoc-signed or
     # unsigned numpy install fails library validation -- so everything else in this file stays
     # free of it.
-    from pybosl2._helpers import plan_path_text
+    from pybosl2._helpers import plan_path_text, text_depth
+
+    # Two names for one depth (SPEC C-21): BOSL2 takes `thickness`, `height` and `h` here and
+    # collapses them. `None` is not a default of 1 -- it means "do not extrude", which a 2-D
+    # path requires -- so the shared resolver runs only when one of the two was given.
+    thickness = None if height is None and thickness is None else text_depth(height, thickness)
     from pybosl2.shapes2d import Bosl2Shape2D as _Bosl2Shape2D
 
     # The layout is one rule shared with the SDF backend's `path_text`, which places the same

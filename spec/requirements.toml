@@ -55,6 +55,12 @@ enforced_by = [
     "tests/test_the_em_square.py::test_giving_neither_is_still_the_documented_ten",
     "tests/test_the_em_square.py::test_the_em_sets_the_three_dimensional_anchor_box_too",
     "tests/test_the_em_square.py::test_the_two_backends_agree_on_an_em_to_the_last_digit",
+    "tests/test_the_arguments_upstream_has.py::test_no_triaged_callable_grows_its_gap",
+    "tests/test_the_arguments_upstream_has.py::test_no_triaged_callable_carries_a_gap_that_is_not_budgeted",
+    "tests/test_the_arguments_upstream_has.py::test_every_rename_names_a_parameter_this_port_really_has",
+    "tests/test_the_arguments_upstream_has.py::test_every_rename_names_an_argument_upstream_really_has",
+    "tests/test_the_arguments_upstream_has.py::test_the_scan_reports_the_arguments_the_last_task_found_by_hand",
+    "tests/test_the_arguments_upstream_has.py::test_the_fixture_is_pinned_to_the_tree_the_coverage_table_pins",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -81,6 +87,16 @@ Changing `ring` also surfaced a latent wrong answer behind it: `_finish` derives
 One 2-D anchor was left landing clear of its own shape, and T161 closed it: `cross`, whose box corner is 10mm from the outline for `cross(size=30)` because a cross is concave. See C-10.
 
 It was found by re-reading `text.scad` rather than by reasoning. A note recorded in T146 claimed BOSL2 anchors text by the nominal `[size, size, h]` box the way this port does; the source says otherwise -- BOSL2 translates the anchor into the font engine's `halign`/`valign` and uses the box only for the Z component and for attaching children, which is exactly what this port already did. What it lacked was the switch. *The same note was wrong in the other direction too: the nominal box's X and Y are never applied here (`_anchor_offset_box3(..., [0, 0, av[2]])` zeroes them) and neither backend attaches a nominal size at all, so `bounds()` has always reported the real ink -- 19.722 x 10.764 x 3.0, identical on both backends.*
+
+**The instrument T162 and T163 both called for exists now (T164), and the first thing it measured was its own blind spot.** `docs/_argcovgen.py` parses the `module` and `function` headers of the BOSL2 tree this project pins and compares them to the signatures of the pybosl2 callables of the same names, published as `docs/bosl2_arguments.rst`. The pin was the problem before any gap was: `docs/_covgen.py` pinned **v2.0.751**, forty releases back, and T163 read `shapes3d.scad` from master -- so at the pinned tree `text3d` does not declare `em` **at all**, and a scan run against it would have reported the argument T163 had just built as upstream not having it. A port cannot be measured against a tree older than the source it was read against. Re-pinned to **v2.0.791** (`8158a705`), the same 56 files carry 1573 -> **2146** callables, and `text3d`'s header now reads `h, size, ..., height, thickness, atype, center, em` -- which is what the last two tasks built.
+
+Of upstream's 2146 callables, **251 names exist here**, and of their 2514 arguments **1537 can be given**, under upstream's own name or the name this port spells it with. The rest is 977, split by how far it has been read: **91** in `shapes2d.scad` and `shapes3d.scad`, each with a note saying what it would take, and **886** in the other files, which are an upper bound rather than a gap count until each is read.
+
+**The renames are the part that had to be tested hardest, because a wrong one hides a gap.** BOSL2 writes OpenSCAD's abbreviations -- `r`, `d`, `or`, `cp`, `ang`, `cap_h`, `r_maj` -- and this port spells them out, so 53 rows of the scan's table say "these two names are one argument". A row with a typo in it would mark every instance of that argument reachable and nothing would say otherwise, which is strictly worse than a false alarm. So each row is asserted in both directions: the pybosl2 spelling must appear in some public signature, and the BOSL2 spelling in some upstream header, and neither side may be the *same* name as the other. Three rows failed those checks on the first run, all guesses of mine: `cp` claimed a `center_point` this port does not have, `n` claimed a `segments`, and `isize` renamed a name to itself -- a row that can never change an answer and reads as if it did.
+
+**The validation is the previous task.** With `em` put back out of reach by hand, the scan reports `shapes3d.scad:text3d` missing it; the same for `path_text`'s `language` and `script`, and for 2-D `text`'s `em`. So the instrument sees what the four existing B-9 instruments could not, which is the claim T163 recorded and could not check.
+
+**Four findings worth naming out of the 91.** `fillet` takes no `anchor`, `spin` or `orient` at all, which C-12 asks of every shape. `trapezoid` has no `atype`: it is the third of BOSL2's three shapes offering the box-or-perimeter anchor vocabulary, after T160 found `squircle` had none. `regular_prism` is thirty arguments behind -- the whole tapered prism, per-end inner and outer radii, side lengths, cone and chamfer angles, the texture family. And `tube` cannot round or chamfer its inner edges per end although `rect_tube` can, which is a gap between two neighbours rather than against upstream.
 
 **A default of BOSL2's was read as `false` because it is written as an expression (T162).** `ellipse`'s `realign` is not `realign=false`: it is `default(realign, circum && !uniform)`, so a circumscribed polygon is realigned unless it is uniform. The reason is geometric -- that half-step turn is what puts the polygon's **edge midpoints** on the axes rather than its vertices, so the polygon touches the ideal ellipse exactly where the radius was asked for. Left at `False` here, `ellipse(radius=10, circumscribe=True)` reached **10.0551 mm** along X where BOSL2 reaches exactly 10, and because the difference is a turn of the whole outline rather than a change of extent, every vertex was off -- up to **2.0832 mm** for `radius=[20, 8]`. It is a tri-state default now (`None` means "BOSL2's rule"), so both values stay reachable in both directions, which is what the test asserts: passing `realign=True` without `circumscribe` and `realign=False` with it both still do what they say. Found by reading `module ellipse` for the circumscribed-uniform port rather than by any instrument -- a default that is an expression of the other arguments is invisible to every signature scan this port has, because the signature says `realign` and not what it defaults to.
 '''
@@ -650,6 +666,11 @@ A shape operation has exactly one public spelling. Synonym pairs — `move`/`tra
 '''
 enforced_by = [
     "tests/test_shape_contract.py::test_no_public_class_carries_both_spellings_of_one_operation",
+    "tests/test_the_arguments_upstream_has.py::test_both_text_constructors_take_both_names_for_one_depth",
+    "tests/test_the_arguments_upstream_has.py::test_the_two_spellings_build_the_same_text",
+    "tests/test_the_arguments_upstream_has.py::test_giving_both_depths_is_refused_naming_the_fix",
+    "tests/test_the_arguments_upstream_has.py::test_leaving_both_depths_out_is_still_one_deep",
+    "tests/test_the_arguments_upstream_has.py::test_the_depth_resolver_handles_the_three_cases_it_has",
 ]
 candidates = [
     "tests/test_backend_parity.py::test_every_directional_move_stays_in_the_field",
@@ -660,6 +681,8 @@ candidates = [
 ]
 status = "enforced"
 note = '''
+**One quantity, two names, and each constructor had a different one (T164).** BOSL2 takes `h`, `height` and `thickness` on both `text3d` and `path_text` and collapses them with `one_defined()`. This port took `height` on `text3d` and `thickness` on `path_text` and neither on both, so the name of the extrusion depth depended on which of the two you were calling. By this rule's own distinction that is D-5's case rather than a synonym pair -- two spellings of a *dimension*, which the caller may choose between -- and the defect is that the choice was not the caller's: it was made for them, differently, in two places. Both take both now, through one resolver (`pybosl2._helpers.text_depth`), and giving two different depths raises naming the fix (E-4), because unlike `size` and `em` these are the same *number* as well as the same dimension and a call giving both cannot mean anything. The façade's `height` default moved from `1` to `None` for the reason T163's `size` did -- "left out" has to be distinguishable from "asked for" -- and every call giving neither builds byte-identically, asserted on both backends. **It was found by an argument-level scan rather than by reading** (see B2-1), which is also how it was confirmed closed: the two rows it occupied are gone from `docs/bosl2_arguments.rst`.
+
 Closed on the shape surface in T17 and open everywhere the test did not look: Path2D and Path3D each carried three synonym pairs until T32 — deduplicate/deduplicated, subdivide/subdivide_path, resample/resample_path. The check now walks every public class reachable from the top level, not one class family.
 
 **And a fourth, `teardrop_stations` (T46), shared for a different reason than the other three.** Sharing does not make that rule *right* -- a shared defect moves both backends together, and no parity check can see it. What it does is let one explicit assertion of the rule cover both, which is what a cross-backend comparison cannot supply and what the tests there had been leaning on it for.
@@ -4633,6 +4656,8 @@ enforced_by = []
 status = "reviewed"
 note = '''
 `SdfBackend._OWN_NAMES` is the table and it is used, but nothing forbids a name difference being spelled into the façade signature instead.
+
+**T164 built the same idea pointed outwards, and it is a separate table on purpose.** `docs/_argcovgen.py::EXPANSIONS` maps BOSL2's own argument spellings to this port's -- `r` to `radius`, `cap_h` to `cap_height`, `except` to `except_edges`, which is forced because `except` is a Python keyword. That is 53 rows and it is not this rule's table: this one is about two *backends* of this port disagreeing, where that one is about this port and upstream disagreeing, and collapsing them would make each wrong in the other's direction. What the two share is the failure mode, and it is worth stating once: a translation row recorded wrongly reports a capability that is not there, which no amount of parity measurement can see. Both tables are now asserted against the signatures they claim to describe.
 '''
 
 [[requirement]]
