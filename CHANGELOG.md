@@ -22,9 +22,10 @@ own vocabulary, a `cross(arm_width=)` wider than its own `size`, and an `ellipse
 circumscribe=True)` at a side count with no solution, now raise. Read "Output
 changes" before upgrading a model that uses one.
 
-**One signature changed without changing any geometry:** `size` on the six text constructors
-defaults to `None` instead of `10`, so that `em=` can be told apart from a `size` left out. A call
-that gives neither still builds exactly what it built; only `inspect.signature(...)` differs.
+**Two signatures changed without changing any geometry:** `size` on the six text constructors
+defaults to `None` instead of `10`, so that `em=` can be told apart from a `size` left out, and
+`text3d(height=)` does the same so that `thickness=` can. A call that gives neither still builds
+exactly what it built; only `inspect.signature(...)` differs.
 
 ### Output changes
 
@@ -280,6 +281,21 @@ that gives neither still builds exactly what it built; only `inspect.signature(.
 
 ### Documentation
 
+- **New page: [BOSL2 argument coverage](https://pybosl2.org/bosl2_arguments.html).** The coverage
+  table answers the parity question one upstream *file* at a time, and an argument is invisible at
+  that granularity — twice in a row, an argument turned out to be where the gap was, and both were
+  found by reading the `.scad` source by hand. The new page is that reading, mechanised: every
+  argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
+  same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
+  listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
+  the 2514 arguments on the 251 upstream names that exist here, **1537 can be given**; 91 of the
+  rest are read and noted, and 886 are measured and not yet read.
+
+- **BOSL2 is pinned to v2.0.791 (`8158a705`), up from v2.0.751.** The old pin was forty releases
+  back and behind the source the last task was read against: at `df336a2c`, `text3d` declares no
+  `em` at all, so a scan against it would have reported an argument that had just been built as
+  one upstream does not have. Same 56 files; 1573 → 2146 upstream callables.
+
 - **The dev docs now say DEV, and the released docs say which version they are.** The two builds
   come from one source -- `docs.yml` publishes `main` under `/dev/` and `release-docs.yml`
   publishes a tagged build at the site root -- and nothing on the page distinguished them. The
@@ -301,6 +317,14 @@ that gives neither still builds exactly what it built; only `inspect.signature(.
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
 
 ### New features
+
+- **`text3d` and `path_text` now take the same two names for one depth.** BOSL2 accepts `h`,
+  `height` and `thickness` on both and collapses them; this port took `height` on `text3d` and
+  `thickness` on `path_text` and neither on both, so the name of the extrusion depth depended on
+  which of the two you were calling (SPEC C-21). Both take both now, on all three spellings of
+  each — the façade, the CSG backend and the SDF backend. Giving two *different* depths raises
+  naming the fix, because unlike `size` and `em` these are the same number as well as the same
+  dimension.
 
 - **`em=` on every text constructor** — `flat.text`, `solid.text3d`, both backends' `text`/`text2d`
   and `text3d`. BOSL2's text modules take two spellings of one dimension and this port had one of
