@@ -567,7 +567,7 @@ def polygon(
 def text(
     text: str,
     *,
-    size: float = 10,
+    size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -578,6 +578,7 @@ def text(
     anchor: Anchor | Sequence[float] | None = None,
     spin: float = 0,
     placement: Placement | None = None,
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -589,7 +590,8 @@ def text(
 
     Args:
         text: The string content.
-        size: Text height.
+        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*,
+            not both.
         font: Font family name, resolved by the host's font engine on **both** backends --
             glyph outlines come from PythonSCAD's `text()` either way, which is why the two
             agree here to the last digit (SPEC B-10). An unknown name does not raise: the
@@ -606,6 +608,9 @@ def text(
         spin: Z-axis rotation in degrees after anchor.
         placement: Anchor and spin as one reusable value (SPEC G-1). A placement that also sets
             orient raises here: the plane has no third axis to turn a face towards (SPEC E-5).
+        em: The em square -- the font's own size, unscaled, which is what a typographer means by a
+            size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's
+            font-size bug; giving it beside *size* raises (SPEC D-5).
         fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies;
             ``fn=0`` opts back out to fa/fs.
         fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -634,6 +639,7 @@ def text(
                 text2d(
                     text=text,
                     size=size,
+                    em=em,
                     font=font,
                     halign=halign,
                     valign=valign,
@@ -658,6 +664,7 @@ def text(
         csg_text(
             text=text,
             size=size,
+            em=em,
             font=font,
             halign=halign,
             valign=valign,

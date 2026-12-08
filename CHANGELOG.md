@@ -22,6 +22,10 @@ own vocabulary, a `cross(arm_width=)` wider than its own `size`, and an `ellipse
 circumscribe=True)` at a side count with no solution, now raise. Read "Output
 changes" before upgrading a model that uses one.
 
+**One signature changed without changing any geometry:** `size` on the six text constructors
+defaults to `None` instead of `10`, so that `em=` can be told apart from a `size` left out. A call
+that gives neither still builds exactly what it built; only `inspect.signature(...)` differs.
+
 ### Output changes
 
 - **`regular_ngon(chamfer=)` built a self-crossing outline, on the CSG backend.** Each corner's two
@@ -275,6 +279,20 @@ changes" before upgrading a model that uses one.
   booleans they are named for worked. All seven spellings work now.
 
 ### New features
+
+- **`em=` on every text constructor** — `flat.text`, `solid.text3d`, both backends' `text`/`text2d`
+  and `text3d`. BOSL2's text modules take two spellings of one dimension and this port had one of
+  them: `size` is OpenSCAD's font size, and OpenSCAD builds `text(size=s)` at an em of `s/0.72`, a
+  long-standing bug upstream documents rather than fixes. `em` is the font's own declared size —
+  the side of the invisible square the glyphs are designed inside, which is what "10 point type"
+  means — so the two differ by **1.389x**, and asking for a 10 mm em used to mean knowing the bug
+  and writing `size=7.2`. Measured: `text("Ab")` inks 19.06 x 10.85 at `size=10` and 13.72 x 7.81
+  at `em=10`. In three dimensions it sets the anchor box too, which is `size x size x height` as
+  BOSL2's is. Giving `size` and `em` together raises naming the conversion, the way a radius beside
+  its own diameter does.
+
+- **`path_text(language=, script=)`**, on both backends and the façade. Two more arguments BOSL2's
+  `path_text` has and this one did not; both are handed to the host's font engine per glyph.
 
 - **`ellipse(uniform=True, circumscribe=True)`** -- an equal-sided polygon *around* the ellipse
   rather than inside it, from BOSL2's own marching solvers. See "Output changes".

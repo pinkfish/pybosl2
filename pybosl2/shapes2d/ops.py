@@ -20,6 +20,7 @@ from pybosl2._anchoring import path_anchor_2d as _path_anchor_2d
 from pybosl2._backend import backend_only
 from pybosl2._edges_lang import Anchor
 from pybosl2._helpers import AnchorType
+from pybosl2._helpers import text_size as _text_size
 from pybosl2._native import native
 from pybosl2.constants import CENTER
 from pybosl2.exceptions import Bosl2ValueError
@@ -357,7 +358,7 @@ def cross(
 @backend_only("csg", neutral="pybosl2.flat.text")
 def text(
     text: str,
-    size: float = 10,
+    size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -367,6 +368,7 @@ def text(
     script: str = "latin",
     anchor: "Anchor | Sequence[float] | None" = None,
     spin: float = 0,
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -375,7 +377,7 @@ def text(
 
     Args:
         text:      text to create
-        size:      font size (default 10)
+        size:      font size -- the em divided by 0.72 (default 10). Give this or *em*, not both
         font:      font to use (default "Liberation Sans"), resolved by the host's font
                    engine. An unknown name does **not** raise: the engine substitutes,
                    silently and differently per machine, so the same call can build
@@ -386,6 +388,8 @@ def text(
         direction: text direction: "ltr", "rtl", "ttb", "btt" (default "ltr")
         language:  language the text is in (default "en")
         script:    script the text is in (default "latin")
+        em:        the em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2``
+                   (BOSL2's ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5)
         anchor:    where the finished text's bounding box lands, in the anchor language
                    (SPEC C-10). ``None`` leaves it where *halign*/*valign* put it, which is the
                    typographic placement and the usual answer for text
@@ -400,7 +404,7 @@ def text(
     v = valign if valign is not None else "baseline"
     shape = _otext(
         text,
-        size=size,
+        size=_text_size(size, em),
         font=font,
         halign=h,
         valign=v,

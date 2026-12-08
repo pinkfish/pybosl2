@@ -409,6 +409,64 @@ def pick_radius(
     return dflt
 
 
+#: BOSL2's ``u_mul(em, 0.72)``: OpenSCAD's font engine builds ``text(size=s)`` at an em of
+#: ``s / 0.72``, so an em of *E* is asked for as ``size = E * 0.72``.
+#:
+#: The constant was checked rather than copied, against the one metric that is an exact fraction of
+#: the em: a monospaced font's advance. On the machine this was written on, ``size = 10 * 0.72``
+#: makes every character of ``font="Liberation Mono"`` advance 0.600098 per unit of em, which is
+#: the 1229/2048 the shipped font file itself declares -- so 0.72 is exact, not a rule of thumb.
+#: It is a measurement of a *host*, not of this library: a font name does not pin a font (T146),
+#: so the tests assert the 0.72 *relationship* between two calls and never an absolute extent.
+EM_TO_SIZE = 0.72
+
+#: What ``text()`` and ``text3d()`` build when neither *size* nor *em* is given, as BOSL2's
+#: ``first_defined([size, u_mul(em,0.72), 10])`` does.
+DEFAULT_TEXT_SIZE = 10.0
+
+
+def text_size(size: float | None, em: float | None, *, dflt: float = DEFAULT_TEXT_SIZE) -> float:
+    """Resolve one font size from the *size*/*em* spellings, as BOSL2's text modules do.
+
+    The two are the same dimension in different units. A font's *em* is its own declared size, the
+    side of the invisible square the glyphs are designed inside; OpenSCAD's ``size`` is that
+    divided by 0.72 -- a long-standing bug upstream documents rather than fixes, which happens to
+    land capital letters near the requested height for a typical face. So *em* is the typographer's
+    number and *size* is OpenSCAD's, and `em=10` is `size=7.2`.
+
+    Giving both is refused rather than resolved (SPEC D-5, E-4, E-5). **This is deliberately
+    stricter than BOSL2 on this host**, which is split: `text3d` asserts ('Cannot give both
+    "size" and "em"'), while 2-D `text` echoes a warning to the console and lets `size` win.
+    A warning in a log is not an answer to a call that cannot mean what it says, and the two
+    dimensions here then disagree about the same pair of arguments.
+
+    Args:
+        size: OpenSCAD's font size -- the em divided by 0.72.
+        em: The em square, the font's own size, unscaled.
+        dflt: The size to use when neither is given.
+
+    Returns:
+        The size to hand the font engine.
+
+    Raises:
+        Bosl2ValueError: If both *size* and *em* are given.
+
+    Examples:
+        Nothing given resolves to 10, ``em=10`` to 7.2, and ``size=12`` to itself. The three are
+        asserted in ``tests/test_the_em_square.py`` rather than shown as an unrun doctest.
+
+    """
+    if size is not None and em is not None:
+        raise Bosl2ValueError(
+            f"give size or em, not both (size={size}, em={em}). They are one dimension in two "
+            f"units: em is the font's own size and size is that divided by 0.72, so em={em} is "
+            f"size={em * EM_TO_SIZE:g}"
+        )
+    if em is not None:
+        return em * EM_TO_SIZE
+    return dflt if size is None else size
+
+
 def polar_to_xy(radius: float, angle: float) -> list[float]:
     rad = math.radians(angle)
     return [radius * math.cos(rad), radius * math.sin(rad)]
