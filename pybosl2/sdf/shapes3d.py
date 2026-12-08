@@ -84,7 +84,7 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
     from pybosl2._edges_lang import EdgeAtom
-    from pybosl2._helpers import RectTube
+    from pybosl2._helpers import GlyphPlacement, RectTube
     from pybosl2.caps import CapSpec
     from pybosl2.paths import PathLike
     from pybosl2.points import PointLike
@@ -5765,7 +5765,7 @@ def heightfield(
 def text3d(
     text: str,
     height: float = 1,
-    size: float = 10,
+    size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -5779,6 +5779,7 @@ def text3d(
     anchor: "Anchor | Sequence[float] | None" = None,
     spin: float = 0,
     orient: "Anchor | Sequence[float]" = TOP,
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -5800,7 +5801,8 @@ def text3d(
     Args:
         text: The string content.
         height: Extrusion height along Z (default 1).
-        size: Font size (default 10).
+        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*, not
+            both.
         font: Font family name, resolved by the host's font engine. An unknown name does **not**
             raise: the engine substitutes, silently and differently per machine (SPEC B-10).
         halign: Horizontal alignment: ``"left"``, ``"center"``, ``"right"``; derived from
@@ -5823,6 +5825,9 @@ def text3d(
             given, which is where the typographic half of the placement lives.
         spin: Z-axis rotation in degrees, applied after anchoring.
         orient: Direction to rotate the top towards (default UP).
+        em: The em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2`` (BOSL2's
+            ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5). It sets the anchor
+            box as well, which is ``size x size x height`` as BOSL2's is.
         fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
             value applies.
         fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
@@ -5849,8 +5854,10 @@ def text3d(
     # `pybosl2.sdf.shapes2d` imports this module for `PyShape`, so the 2-D side is reached from
     # inside the call (PLAN M-5). `text_placement` is the rule the CSG constructor derives its
     # alignment with, shared rather than transcribed (SPEC PAR-4).
-    from pybosl2._helpers import text_placement
+    from pybosl2._helpers import text_placement, text_size
     from pybosl2.sdf.shapes2d import text2d
+
+    size = text_size(size, em)
 
     # BOSL2's own two defaults, derived here exactly as the CSG constructor derives them -- the
     # rule is shared through `text_placement`, the two `default()`s are two lines (SPEC PAR-4).
@@ -5957,6 +5964,57 @@ def lofted_prism(
     return PyShape(sdf_fn, [min(xs), min(ys), levels[0]], [max(xs), max(ys), levels[-1]], res)
 
 
+def _path_glyph(
+    place: "GlyphPlacement",
+    *,
+    size: float,
+    font: str,
+    language: str,
+    script: str,
+    fn: int | None,
+    fa: float | None,
+    fs: float | None,
+    res: int,
+) -> "PyShape2D":
+    """Return one character of a `path_text` string as a 2-D field, centred on its pen.
+
+    The alignment is fixed rather than a parameter: `path_text` places every letter itself, from
+    the layout `plan_path_text` computed, so a typographic placement must not move it as well. The
+    shift by half the advance is what puts the glyph's own centre at the point the layout chose.
+    The CSG backend's `_path_glyph` does the same thing to a native (SPEC PAR-4).
+
+    Args:
+        place: The character and its advance, from :func:`pybosl2._helpers.plan_path_text`.
+        size: The resolved font size.
+        font: Font family name, resolved by the host's font engine (SPEC B-10).
+        language: Language code handed to the font engine.
+        script: Script code handed to the font engine.
+        fn: Fragment count for the glyph outlines.
+        fa: Minimum fragment angle for the glyph outlines.
+        fs: Minimum fragment size for the glyph outlines.
+        res: Sampling resolution for the field.
+
+    Returns:
+        The glyph as a 2-D field.
+
+    """
+    from pybosl2.sdf.shapes2d import text2d
+
+    return text2d(
+        place.char,
+        size=size,
+        font=font,
+        halign="left",
+        valign="baseline",
+        language=language,
+        script=script,
+        fn=fn,
+        fa=fa,
+        fs=fs,
+        res=res,
+    ).translate([-place.advance / 2.0, 0])
+
+
 def path_text(
     path: "Path2D | Path3D",
     text: str,
@@ -5972,6 +6030,8 @@ def path_text(
     center: bool = False,
     textmetrics: bool = False,
     kern: "float | Sequence[float]" = 0,
+    language: str = "en",
+    script: str = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -6012,6 +6072,8 @@ def path_text(
         textmetrics: Measure the letter widths from the font when *lettersize* is not given
             (:func:`~pybosl2.sdf.shapes2d.letter_advances`).
         kern: One adjustment between every pair of letters, or one per gap.
+        language: Language the text is in (default ``"en"``), handed to the font engine per glyph.
+        script: Script the text is in (default ``"latin"``), handed to the font engine per glyph.
         fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
             value applies.
         fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
@@ -6041,7 +6103,7 @@ def path_text(
     # inside the call (PLAN M-5); `_helpers` imports the shape packages back, so it is the same
     # kind of cycle.
     from pybosl2._helpers import plan_path_text
-    from pybosl2.sdf.shapes2d import PyShape2D, letter_advances, text2d
+    from pybosl2.sdf.shapes2d import PyShape2D, letter_advances
 
     dim, depth, placements = plan_path_text(
         path,
@@ -6059,9 +6121,7 @@ def path_text(
     )
 
     glyphs = [
-        text2d(
-            place.char, size=size, font=font, halign="left", valign="baseline", fn=fn, fa=fa, fs=fs, res=res
-        ).translate([-place.advance / 2.0, 0])
+        _path_glyph(place, size=size, font=font, language=language, script=script, fn=fn, fa=fa, fs=fs, res=res)
         for place in placements
     ]
     # The n-ary union rather than a `|` fold: both flatten into a balanced tree, which is what

@@ -1819,7 +1819,7 @@ def teardrop(
 def text3d(
     text: str,
     height: float | None = 1,
-    size: float | None = 10,
+    size: float | None = None,
     font: str | None = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -1834,6 +1834,7 @@ def text3d(
     spin: float | None = 0,
     orient: Anchor | Sequence[float] | None = Anchor.TOP,
     placement: Placement | None = None,
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1855,7 +1856,8 @@ def text3d(
     Args:
         text: The string to build.
         height: Extrusion height along Z (default 1).
-        size: Font size (default 10).
+        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*, not
+            both.
         font: Font family name (default "Liberation Sans"), resolved by the host's font engine on
             **both** backends. An unknown name does **not** raise: the engine substitutes,
             silently and differently per machine, so the same call can build different geometry on
@@ -1883,6 +1885,10 @@ def text3d(
         orient: Direction to rotate the top towards, after spin (default UP).
         placement: Anchor, spin and orient as one reusable value (SPEC G-1). Giving this and any
             of those three raises, since the call cannot mean both (SPEC G-3).
+        em: The em square -- the font's own size, unscaled, which is what a typographer means by a
+            size. ``em=10`` is ``size=7.2``, BOSL2's ``u_mul(em, 0.72)``, correcting OpenSCAD's
+            font-size bug; giving it beside *size* raises (SPEC D-5). It sets the anchor box as
+            well, which is ``size x size x height`` as BOSL2's is.
         fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
             value applies; ``fn=0`` opts back out to fa/fs.
         fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
@@ -1925,6 +1931,7 @@ def text3d(
                     "anchor": anchor,
                     "spin": spin,
                     "orient": orient,
+                    "em": em,
                     "fn": fn,
                     "fa": fa,
                     "fs": fs,
@@ -1952,6 +1959,8 @@ def path_text(
     center: bool | None = False,
     textmetrics: bool | None = False,
     kern: "float | Sequence[float] | None" = 0,
+    language: str | None = "en",
+    script: str | None = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1973,6 +1982,8 @@ def path_text(
     center: bool | None = False,
     textmetrics: bool | None = False,
     kern: "float | Sequence[float] | None" = 0,
+    language: str | None = "en",
+    script: str | None = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1995,6 +2006,8 @@ def path_text(
     center: bool | None = False,
     textmetrics: bool | None = False,
     kern: "float | Sequence[float] | None" = 0,
+    language: str | None = "en",
+    script: str | None = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -2036,6 +2049,8 @@ def path_text(
             (default False). This is the one argument whose answer comes from the host rather than
             from either backend, the way *font* does.
         kern: One size adjustment between every pair of letters, or one per gap (default 0).
+        language: Language the text is in (default "en"), handed to the font engine per glyph.
+        script: Script the text is in (default "latin"), handed to the font engine per glyph.
         fn: Fragment count for the glyph outlines. Omitted, the ambient ``use_defaults(fn=...)``
             value applies; ``fn=0`` opts back out to fa/fs.
         fa: Minimum fragment angle for the glyph outlines. Omitted, the ambient
@@ -2081,6 +2096,8 @@ def path_text(
                     "center": center,
                     "textmetrics": textmetrics,
                     "kern": kern,
+                    "language": language,
+                    "script": script,
                     "fn": fn,
                     "fa": fa,
                     "fs": fs,

@@ -31,6 +31,7 @@ from pybosl2._helpers import AnchorType
 from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2._helpers import rect_path as _rect_path
 from pybosl2._helpers import regular_ngon_path as _regular_ngon_path
+from pybosl2._helpers import text_size as _text_size
 from pybosl2.bounds import Bounds2D
 from pybosl2.color import Colorable
 from pybosl2.distributors import Distributable
@@ -1612,7 +1613,7 @@ def region2d(paths: "Path2D | Sequence[Path2D]", res: int = 10) -> PyShape2D:
 def text2d(
     text: str,
     *,
-    size: float = 10,
+    size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -1620,6 +1621,7 @@ def text2d(
     direction: str = "ltr",
     language: str = "en",
     script: str = "latin",
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -1639,7 +1641,8 @@ def text2d(
 
     Args:
         text: The string content.
-        size: Text height.
+        size: OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or *em*,
+            not both.
         font: Font family name, resolved by the host's font engine. An unknown name does **not**
             raise: the engine substitutes, silently and differently per machine (SPEC B-10).
         halign: Horizontal alignment (``"left"``, ``"center"``, ``"right"``; default ``"center"``).
@@ -1648,6 +1651,8 @@ def text2d(
         direction: Text direction (``"ltr"``, ``"rtl"``, ``"ttb"``, ``"btt"``).
         language: Language code.
         script: Script code.
+        em: The em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2`` (BOSL2's
+            ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5).
         fn: Curve fragment count for glyph outlines. Omitted, the ambient ``use_defaults(fn=...)`` value applies.
         fa: Minimum fragment angle for glyph outlines. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
         fs: Minimum fragment size for glyph outlines. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
@@ -1665,7 +1670,7 @@ def text2d(
     try:
         raw = native("text")(
             text,
-            size=size,
+            size=_text_size(size, em),
             font=font,
             halign=h,
             valign=v,

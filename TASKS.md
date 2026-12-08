@@ -47,6 +47,7 @@ spec renumbers as items close, and all but S-46a have.
 | 25 | B2-1 / C-10 | [T160](#t160--the-four-shapes-the-last-task-wrote-down-) ✅ | M |
 | 26 | C-10 / E-4 | [T161](#t161--a-cross-anchored-in-its-own-notch-) ✅ | S |
 | 27 | B-9 / B2-1 / E-4 | [T162](#t162--the-refusal-that-fired-on-the-wrong-calls-) ✅ | M |
+| 28 | B2-1 / B-9 / D-5 | [T163](#t163--the-argument-that-says-what-a-size-means-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8725,6 +8726,164 @@ checkable, rather than about triangle lists, which is not.
 * **`prismoid` anchoring at the bottom** cost an hour here. It is BOSL2's behaviour and the
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
+
+## T163 — The argument that says what a size means ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2 — and a claim nothing measures is a
+wish), B-9 (the façade exposes the union of what the backends build), D-5 (two conventional
+spellings of one dimension, both accepted, neither required, both together an error), E-4 (bad
+input raises, naming the fix).
+
+**Why:** BOSL2's text modules take **two spellings of one dimension** and this port had one of
+them. `size` is OpenSCAD's font size; `em` is the font's own declared size — the side of the
+invisible square the glyphs are designed inside, which is what "10 point type" means. OpenSCAD
+builds `text(size=s)` at an em of `s/0.72`, a bug upstream documents rather than fixes, so the two
+differ by **1/0.72 = 1.389x** and `em` is the one a typographer would write.
+
+### Before
+
+| spelling | `em=10` | what a caller had to write |
+|---|---|---|
+| `flat.text` | `TypeError: unexpected keyword argument 'em'` | `size=7.2` |
+| `shapes2d.ops.text` | same | `size=7.2` |
+| `sdf.shapes2d.text2d` | same | `size=7.2` |
+| `solid.text3d` | same | `size=7.2` |
+| `shapes3d.extrusions.text3d` | same | `size=7.2` |
+| `sdf.shapes3d.text3d` | same | `size=7.2` |
+
+Measured on the host, `text("Ab")`:
+
+| call | box |
+|---|---|
+| `size=10` (the default) | 19.0555 x 10.8472 |
+| `em=10` ≡ `size=7.2` | 13.7200 x 7.8100 |
+
+So a caller who meant a 10 mm em and wrote `size=10` got letters **5.34 mm wider and 3.04 mm
+taller** than they asked for. In three dimensions it moves the anchor too: `text3d(anchor=RIGHT)`
+reaches `min_x=-19.6666` at the default and `-14.1600` at `em=10`, because BOSL2 anchors `text3d`
+to `attach_geom(size=[size, size, h])` — the resolved size *is* the anchor box.
+
+### The finding: every instrument for B-9 compares the two backends to each other
+
+B-9 has been driven from 146 unreachable options to zero across ten tasks, and it is measured four
+ways plus the per-option parity table. Every one of them asks a question about **the two
+backends**:
+
+| instrument | the question it asks |
+|---|---|
+| `test_the_flat_facade_is_the_union.py` reach scan | does the façade expose the *union* of the two backends' options? |
+| `test_option_parity.py` | which options does one backend have that the other lacks? |
+| the AST scan over the façade's source | does the façade forward what the backends declare? |
+| T158's behavioural scan | does each option the signatures declare change the shape it is given to? |
+
+An argument **BOSL2 has that neither backend has** passes all four, and `em` had been passing them
+since the text constructors were written. Nothing in this repository compares a signature against
+*upstream's*: `docs/bosl2_coverage.rst` maps upstream `.scad` files to the modules that port them,
+which is file granularity, and the only records of an argument-level gap are hand-written "found
+and not fixed" notes. `em`'s was written in **T152** and sat for eleven tasks. `path_text`'s missing
+`language=` and `script=` were never written down at all — they came out of reading
+`module path_text` for this task.
+
+That is the same shape as T162's finding one task earlier, from the other direction: there, a
+default written as an *expression* of the other arguments was invisible to every signature-reading
+instrument; here, an argument missing from *both* sides is invisible to every
+backend-against-backend one. In both cases the port's own source is internally consistent and
+upstream's is the only place the answer lives.
+
+### What was built
+
+* **`pybosl2._helpers.text_size(size, em)`** — one resolver, BOSL2's own
+  `first_defined([size, u_mul(em, 0.72), 10])`, shared by all six spellings rather than copied into
+  each. `EM_TO_SIZE = 0.72` and `DEFAULT_TEXT_SIZE = 10.0` are named beside it.
+* **`em=` on all six text spellings**, 2-D and 3-D, façade and both backends. In three dimensions
+  it feeds the anchor box as well as the glyphs, since the resolved size is what BOSL2 anchors to.
+* **`language=` and `script=` on `path_text`**, all three spellings. Plain pass-throughs: both
+  backends build each glyph with the same `text2d`, and the CSG dump shows them arriving —
+  `language = "fr", script = "Hebr"`, the engine normalising `"hebrew"` to its ISO 15924 tag.
+
+### The signature change, which is the breaking part
+
+`size` went from `10` to `None` in all six, because "both given" cannot be told from "size left
+out" while the default is a number — the same move `radius`/`diameter` made under D-5. **No
+geometry moves**: a call that gives neither still resolves to 10 and builds byte-identically,
+which `test_giving_neither_is_still_the_documented_ten` asserts for all six against the CSG dump
+and the sampled field. What changes is `inspect.signature(text).parameters["size"].default`, and
+the docstrings now state the default the P-3 way the repo already uses — a `None` signature
+default with the resolved value named in the prose, which
+`test_documented_defaults_are_real.py` explicitly treats as the correct pattern rather than a
+disagreement.
+
+### The constant was checked, not copied
+
+0.72 is upstream's correction for a host bug, so it is a claim about the *host* and worth a
+measurement. The one host metric that is an exact fraction of the em is a monospaced font's
+advance: at `size = 10 * 0.72`, `font="Liberation Mono"` advances **0.600098** per unit of em for
+every glyph tried, which is the 1229/2048 the shipped font file itself declares. So the constant is
+exact here rather than a rule of thumb.
+
+**No test asserts a glyph extent**, for the reason T146 recorded and
+`test_the_text_centres_where_it_says.py` repeats: a font *name* does not pin a font. The tests
+assert that `em=E` builds **exactly** what `size=0.72*E` builds — identity, not a tolerance, since
+one resolves to the other before anything is built — and that the two boxes stand in the ratio
+0.72 to `size=E`, measured at 0.72 ± 2e-9 relative. Both hold whatever font the host resolved.
+
+Following that through produced a sharper form of T146's note, measured on this machine. Comparing
+the host's own advance widths against the shipped `LiberationSans-Regular.ttf`, glyph by glyph:
+
+| `font=` | A | i | W | m | 1 |
+|---|---|---|---|---|---|
+| `"Arial"` | 1.00000 | 1.00001 | 1.00000 | 1.00000 | 1.00000 |
+| `"Helvetica"` | 1.00000 | 1.00001 | 1.00000 | 1.00000 | 1.00000 |
+| `"Liberation Sans"` | 1.14844 | 1.11626 | 1.08175 | 1.14525 | 1.21010 |
+
+(each cell the host's advance over the font file's, in em.) `"Arial"` and `"Helvetica"` reach the
+shipped Liberation Sans **exactly** — the metric aliases in the app's own `10-liberation.conf` —
+while `"Liberation Sans"` reaches something else entirely, and reaches whatever `font=""` reaches.
+**The one name that does not get the shipped font is the one this library defaults to.** That is a
+host configuration rather than a defect here, and it is the mechanism behind T146's observation:
+it is why "Ab" inks a different box on this machine than on CI under the same `font=`.
+
+### Tests
+
+`tests/test_the_em_square.py`, 137 cases:
+
+| test | what it holds |
+|---|---|
+| `test_an_em_builds_exactly_what_the_size_it_resolves_to_builds` | identity, 6 spellings x 6 ems |
+| `test_an_em_is_not_the_size_of_the_same_number` | the control: `em=10` is not silently `size=10` |
+| `test_an_em_shrinks_the_letters_by_exactly_the_072_openscad_loses` | the ratio, machine-independent |
+| `test_giving_neither_is_still_the_documented_ten` | the `size=None` move moves no geometry |
+| `test_giving_both_a_size_and_an_em_is_refused_naming_the_conversion` | D-5/E-4, all six |
+| `test_the_em_sets_the_three_dimensional_anchor_box_too` | BOSL2's `size x size x h` |
+| `test_the_two_backends_agree_on_an_em_to_the_last_digit` | B-10 |
+| `test_the_resolver_handles_the_three_cases_it_has` | the shared helper directly |
+| `test_every_spelling_of_text_takes_an_em` | the reach claim, off the signatures |
+| `test_path_text_is_the_spelling_that_has_no_em` | its control — the scan is not vacuous |
+| `test_path_text_hands_the_language_and_the_script_to_the_font_engine` | the two new pass-throughs |
+
+The negative control matters here more than usual: `em=E` and `size=0.72*E` are *required* to be
+identical, so an `em` that was accepted and dropped would pass that test for five of the six values
+in the sweep. `test_an_em_is_not_the_size_of_the_same_number` is what makes it evidence, and it is
+the instrument T158 built after six declared options turned out to be doing exactly that.
+
+### Found and not fixed
+
+* **`path_text(valign=)`** — the fourth upstream argument in this family, and the only one that is
+  not a pass-through. Upstream's is a number **or** a keyword with an optional numeric suffix
+  (`"baseline"`, `"ycenter"`, `"top"`, `"ycenter-2"`); it computes a `vadjustment` from the font's
+  ascent and descent, and it asserts `valign=="baseline"` unless `textmetrics` is available. A
+  vocabulary with a host dependency, not a forwarded argument, and it needs its own measurement of
+  what the host reports.
+* **One quantity, two names, inside this port.** `text3d` calls the extrusion depth `height` and
+  `path_text` calls it `thickness`; BOSL2 accepts `h`, `height` and `thickness` on both and
+  collapses them with `one_defined()`. C-21 is about one name for one thing, so this is a real
+  inconsistency, and it is a rename rather than a parity gap.
+* **The instrument this task calls for does not exist: an argument-level scan of the port against
+  the BOSL2 sources.** Nine arguments were found by *reading* `shapes2d.scad` and `shapes3d.scad`,
+  which is not a method that scales to the catalogue. It needs the upstream `.scad` files as a test
+  fixture and a parser for their `module`/`function` headers, which is why it is its own task
+  rather than a part of this one. It is the generalisation of both T162's and T163's findings:
+  upstream's source is the only place these answers live.
 
 ## T162 — The refusal that fired on the wrong calls ✅
 

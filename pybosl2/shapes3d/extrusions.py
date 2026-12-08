@@ -23,6 +23,9 @@ from pybosl2._native import native
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from openscad import PyOpenSCAD
+
+    from pybosl2._helpers import GlyphPlacement
     from pybosl2.path2d import Path2D
     from pybosl2.path3d import Path3D
     from pybosl2.shapes2d import Bosl2Shape2D
@@ -54,6 +57,59 @@ else:
     _opolyhedron = native("polyhedron")
     _osphere_native = native("sphere")
     _otextmetrics = native("textmetrics")
+
+
+def _path_glyph(
+    place: "GlyphPlacement",
+    *,
+    size: float,
+    font: str,
+    language: str,
+    script: str,
+    fn: int | None,
+    fa: float | None,
+    fs: float | None,
+) -> "PyOpenSCAD":
+    """Return one character of a `path_text` string as a raw native 2-D shape, centred on its pen.
+
+    The alignment is fixed rather than a parameter: `path_text` places every letter itself, from
+    the layout `plan_path_text` computed, so a typographic placement must not move it as well. The
+    shift by half the advance is what puts the glyph's own centre at the point the layout chose.
+
+    Args:
+        place: The character and its advance, from :func:`pybosl2._helpers.plan_path_text`.
+        size: The resolved font size.
+        font: Font family name, resolved by the host's font engine (SPEC B-10).
+        language: Language code handed to the font engine.
+        script: Script code handed to the font engine.
+        fn: Fragment count for the glyph outlines.
+        fa: Minimum fragment angle for the glyph outlines.
+        fs: Minimum fragment size for the glyph outlines.
+
+    Returns:
+        The glyph as a raw native, the letters being composed as natives and wrapped once at the
+        end of `path_text`.
+
+    """
+    # `Bosl2Shape2D.shape` is the raw native and is typed `Any`, so the cast is what keeps this
+    # function's own annotation honest rather than quietly widening it (PLAN T-2).
+    return cast(
+        "PyOpenSCAD",
+        _text2d(
+            place.char,
+            size=size,
+            font=font,
+            halign="left",
+            valign="baseline",
+            language=language,
+            script=script,
+            fn=fn,
+            fa=fa,
+            fs=fs,
+        )
+        .translate([-place.advance / 2.0, 0])
+        .shape,
+    )
 
 
 def _advance(char: str, font: str, size: float) -> float:
@@ -123,7 +179,7 @@ def _interior_fillet_path(radius: float, angle: float, overlap: float, sides: in
 def text3d(
     text: str,
     height: float = 1,
-    size: float = 10,
+    size: float | None = None,
     font: str = "Liberation Sans",
     halign: "HAlign | str | None" = None,
     valign: "VAlign | str | None" = None,
@@ -137,6 +193,7 @@ def text3d(
     anchor: "Anchor | Sequence[float] | None" = None,
     spin: float = 0,
     orient: Anchor | Sequence[float] = Anchor.TOP,
+    em: float | None = None,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -146,7 +203,8 @@ def text3d(
     Args:
         text:      text to create
         height:         extrusion height (default 1)
-        size:      font size divided by 0.72 (default 10)
+        size:      OpenSCAD's font size -- the em divided by 0.72 (default 10). Give this or
+                   *em*, not both
         font:      font to use (default "Liberation Sans"), resolved by the host's font
                    engine. An unknown name does **not** raise: the engine substitutes,
                    silently and differently per machine (SPEC B-10)
@@ -172,6 +230,9 @@ def text3d(
                    old ``"baseline[...]"`` string carried the typographic half (T39)
         spin:      Z-axis rotation in degrees (default 0)
         orient:    direction to rotate the top towards (default UP)
+        em:        the em square -- the font's own size, unscaled. ``em=10`` is ``size=7.2``
+                   (BOSL2's ``u_mul(em, 0.72)``); giving it beside *size* raises (SPEC D-5). It
+                   sets the anchor box too, which is ``size x size x height`` as BOSL2's is
         fn: number of fragments for circle resolution. Omitted, the ambient ``use_defaults(fn=...)`` value applies;
             ``fn=0`` opts back out to fa/fs.
         fa: minimum fragment angle for circle resolution. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -188,7 +249,9 @@ def text3d(
     # The typographic half of the placement is one rule shared with the SDF backend's `text3d`,
     # which builds the same glyph outlines into a field (SPEC PAR-1, B-10). Imported here rather
     # than at the top because `_helpers` imports this package back (PLAN M-5).
-    from pybosl2._helpers import text_placement
+    from pybosl2._helpers import text_placement, text_size
+
+    size = text_size(size, em)
 
     # BOSL2's own two defaults, in its own order: `center` picks the anchor and what a y-centred
     # anchor means, and either can still be given explicitly (SPEC B2-1).
@@ -234,6 +297,8 @@ def path_text(
     center: bool = False,
     textmetrics: bool = False,
     kern: float | Sequence[float] = 0,
+    language: str = "en",
+    script: str = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -254,6 +319,8 @@ def path_text(
     center: bool = False,
     textmetrics: bool = False,
     kern: float | Sequence[float] = 0,
+    language: str = "en",
+    script: str = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -276,6 +343,8 @@ def path_text(
     center: bool = False,
     textmetrics: bool = False,
     kern: float | Sequence[float] = 0,
+    language: str = "en",
+    script: str = "latin",
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -302,6 +371,8 @@ def path_text(
         reverse:     reverse the letters if true (default False, 3-D paths only)
         textmetrics: use the experimental textmetrics feature when lettersize is not given (default False)
         kern:        scalar or array giving per-letter size adjustments (default 0)
+        language:    language the text is in (default "en"), handed to the font engine per glyph
+        script:      script the text is in (default "latin"), handed to the font engine per glyph
         fn: number of fragments for circle resolution. Omitted, the ambient ``use_defaults(fn=...)`` value applies;
             ``fn=0`` opts back out to fa/fs.
         fa: minimum fragment angle for circle resolution. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -337,12 +408,7 @@ def path_text(
 
     letters = []
     for place in placements:
-        # .shape: the letters are composed as raw natives and wrapped once, at the end.
-        glyph = (
-            _text2d(place.char, size=size, font=font, halign="left", valign="baseline", fn=fn, fa=fa, fs=fs)
-            .translate([-place.advance / 2.0, 0])
-            .shape
-        )
+        glyph = _path_glyph(place, size=size, font=font, language=language, script=script, fn=fn, fa=fa, fs=fs)
         letter = (
             glyph.linear_extrude(height=depth, fn=fn, fa=fa, fs=fs).translate([0.0, 0.0, offset - depth / 2.0])
             if dim == 3

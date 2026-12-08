@@ -49,6 +49,12 @@ enforced_by = [
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_the_realign_default_is_off_for_a_uniform_or_inscribed_polygon",
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_an_explicit_realign_still_wins_over_the_default",
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_the_anchor_radius_is_the_side_count_actually_built",
+    "tests/test_the_em_square.py::test_an_em_builds_exactly_what_the_size_it_resolves_to_builds",
+    "tests/test_the_em_square.py::test_an_em_is_not_the_size_of_the_same_number",
+    "tests/test_the_em_square.py::test_an_em_shrinks_the_letters_by_exactly_the_072_openscad_loses",
+    "tests/test_the_em_square.py::test_giving_neither_is_still_the_documented_ten",
+    "tests/test_the_em_square.py::test_the_em_sets_the_three_dimensional_anchor_box_too",
+    "tests/test_the_em_square.py::test_the_two_backends_agree_on_an_em_to_the_last_digit",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -59,6 +65,12 @@ candidates = [
 status = "enforced"
 note = '''
 **Two of BOSL2's `text3d` arguments were missing, and their absence read as a centring bug** (T152). `text3d("AB", size=10, anchor=CENTER)` leaves the letters 5.354mm above the origin and nothing would move them. That is BOSL2's own behaviour -- its `atype` defaults to `"baseline"`, so a zero Y anchor means *sit on the baseline* rather than *straddle the origin* -- but BOSL2 also gives two ways to ask for the other thing, `atype="ycenter"` and `center=true`, and this port had neither. So the fix is the option rather than a change of default: `center=True` lands the ink centre at [-0.285, 0.001, 0.000], every existing call keeps the placement it had, and the 0.285mm in x is `halign="center"` centring the *advance* box, which is what OpenSCAD and BOSL2 both mean by centred.
+
+**The third text argument BOSL2 has and this port did not, and the one that changes what a number means** (T163). `em` is on upstream's `text()` and `text3d()` and was on none of the six public spellings here, so the only way to ask for a 10 mm em square -- which is what "10 point type" means -- was to know OpenSCAD's font-size bug and write `size=7.2`. Writing `size=10` gives letters **1/0.72 = 1.389x too big**: on the host this was measured on, `text("Ab")` goes from 13.72 x 7.81 to 19.06 x 10.85. It is on all six now, resolved by one shared helper exactly as BOSL2 resolves it (`first_defined([size, u_mul(em, 0.72), 10])`), and in three dimensions it feeds the anchor box as well, since BOSL2 anchors `text3d` to `size x size x h`.
+
+The 0.72 was checked rather than copied, against the one host metric that is an exact fraction of the em -- a monospaced font's advance. `font="Liberation Mono"` at `size = 10 * 0.72` advances 0.600098 per unit of em, which is the 1229/2048 the shipped font file declares. **Nothing about the glyph *extents* is assertable**, for the reason T146 recorded: a font name does not pin a font, so "Ab" inks a different box on CI than here. The tests assert the 0.72 *relationship* between two calls, which holds whatever font the host resolved, and never an extent.
+
+`path_text` was missing `language` and `script` the same way; both are plain pass-throughs to the font engine per glyph, and both are built. **`path_text(valign=)` is not**, and the reason is specific rather than an omission: upstream's is a number *or* a keyword with an optional numeric suffix (`"top"`, `"ycenter-2"`), it computes a `vadjustment` from the font's ascent and descent, and it asserts `valign=="baseline"` unless `textmetrics` is available -- a vocabulary with a host dependency, not a forwarded argument.
 
 **The same shape of gap, in two dimensions, four shapes wide** (T160). T159 gave both backends one 2-D anchor model and closed the nine shapes on the flat facade; it also measured four CSG-only constructors that still anchored by hull where BOSL2's own `attachable()` call names something else, and recorded them rather than fixing them. Reading `shapes2d.scad` for each: `reuleaux_polygon` and `teardrop2d` are `path=path, extent=false` (the ray from the centre), `ring` is `region=R, extent=false`, and `squircle` is `size=size` with an `atype=` that defaults to `"box"`. Measured against those rules, one anchor at a time: `reuleaux_polygon(sides=3, radius=10)` was out by **5.0586mm** at FRONT, `teardrop2d(radius=10)` by **5.0mm** at BACK_LEFT, `ring(radius1=10, radius2=6)` by **4.1421mm** at each corner, and `squircle(size=20)` by 2.0711mm at each corner. All four read 0.0 now, and so does every other 2-D constructor -- twenty-two cases across the four BOSL2 geometries.
 
@@ -2403,6 +2415,9 @@ enforced_by = [
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_the_sweep_builds_and_refuses_the_counts_it_is_supposed_to",
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_eleven_of_the_twelve_calls_the_old_refusal_blocked_have_an_answer",
     "tests/test_an_equal_sided_polygon_outside_the_ellipse.py::test_the_facade_builds_the_pair_on_csg_and_still_ignores_it_on_a_field",
+    "tests/test_the_em_square.py::test_every_spelling_of_text_takes_an_em",
+    "tests/test_the_em_square.py::test_path_text_is_the_spelling_that_has_no_em",
+    "tests/test_the_em_square.py::test_path_text_hands_the_language_and_the_script_to_the_font_engine",
 ]
 candidates = [
     "tests/test_backend_matrix.py::test_an_argument_the_backend_cannot_honour_is_refused_not_dropped",
@@ -2433,6 +2448,8 @@ could not see an option both backends build and the façade does not expose.
 This rule's own worked example went stale **six times**: `cube(10, spin=45)` until T40 built `spin`, then `cuboid(p1=, p2=)` (T42), `rect_tube(size1=)` (T44), `cyl(teardrop=)` (T45), `cuboid(trimcorners=)` (T47) and `regular_prism(shift=)` (T48). Each carried an implicit claim -- that the option was CSG-only -- and **not one of the six was ever true**; every one was simply unwritten. What the rule governs is the refusal, not any particular gap.
 
 T48 closed the last of them, so there is no example left to draw on and the tests are retired rather than repointed a seventh time: the worked example is a test of `refuse_unhonoured` itself on a synthetic constructor, and the parametrised refusal is an assertion that the measured gap table is empty -- one that *calls* `cuboid(teardrop=)` to check the two remaining entries really are unbuilt on both backends, rather than taking it on trust. If a CSG-only option is ever added, that assertion fails and the refusal test comes back with it, which is the right time for it to exist.
+
+**Every instrument for this item compares the two backends to each other, so an argument BOSL2 has and *neither* backend has is invisible to all of them** (T163). The reach scan asks whether the façade exposes the union of the two; the per-option parity measure asks which options one has and the other lacks; the AST scan reads the façade's source against the backends'; T158's behavioural scan builds each shape with each option the signatures declare. All four read clean on an argument that is missing everywhere, and two were: `em` on the six public text spellings, and `language`/`script` on `path_text`'s three. Nothing in this repository compares a signature against **upstream's** -- `docs/bosl2_coverage.rst` maps upstream `.scad` files to modules, which is file granularity -- so the only records of a gap of this kind are hand-written "found and not fixed" notes, and `em`'s sat in one from T152 to T163, eleven tasks. All nine arguments are built; the argument-level scan against the BOSL2 sources is recorded as its own task, since it needs the sources as a fixture.
 
 **The carve-out cuts both ways, and T142 found the second direction on the same constructor as the first.** `linear_extrude` refused `twist`, `scale` and `slices` with one loop over three names. `slices` is tessellation -- how finely the *mesh* steps a twist -- so under this rule it should always have been accepted and ignored, which is exactly what T14 found for `convexity` on this very constructor (a plain spur gear kept off the backend over a rendering flag). And `twist` was never a gap at all: a twisted prism's field is exact, because the cross-section does not have to be constant for the field to read it. Only `scale` survives, and for a reason that is about geometry rather than about `polygon_prism`: it can taper the two axes differently, which is not a uniform scale and so is not a transform the field can undo. Refusing three options with one loop is how a tessellation hint and a geometry gap came to share a message.
 '''
@@ -2863,6 +2880,8 @@ Where a dimension has two conventional spellings (`radius`/`diameter`), the API 
 '''
 enforced_by = [
     "tests/test_defaults.py::test_a_radius_and_its_own_diameter_together_are_rejected",
+    "tests/test_the_em_square.py::test_giving_both_a_size_and_an_em_is_refused_naming_the_conversion",
+    "tests/test_the_em_square.py::test_the_resolver_handles_the_three_cases_it_has",
 ]
 candidates = [
     "tests/test_defaults.py::test_a_radius_and_its_own_diameter_together_are_rejected",
@@ -2870,6 +2889,13 @@ candidates = [
     "tests/test_mask_contract.py::test_a_mask_names_its_size_measure_the_way_everything_else_does",
 ]
 status = "enforced"
+note = '''
+**`radius`/`diameter` is not the only dimension with two conventional spellings, and the second one had only one of them until T163.** A font's size is written either as the *em* -- the side of the invisible square the glyphs are designed inside, which is what "10 point type" means -- or as OpenSCAD's `size`, which is the em divided by 0.72 because `text(size=s)` builds a font whose em is `s/0.72`. BOSL2 takes both on `text()` and `text3d()`; six public spellings here took `size` alone, so a caller who meant a 10 mm em had to know OpenSCAD's bug and write `size=7.2`. `size=10` instead is 1/0.72 = **1.389x too big**.
+
+Resolving it needed the same signature move `radius` made: `size` went from `10` to `None` in all six, because "both given" cannot be told from "size left out" while the default is a number. `pybosl2._helpers.text_size` is the one rule, as `pick_radius` is for the other, and the refusal names the arithmetic so the caller does not have to look it up -- *"give size or em, not both (size=10, em=10) ... so em=10 is size=7.2"*.
+
+This is the one place where **this rule is stricter than BOSL2 and BOSL2 disagrees with itself**: upstream's `text3d` asserts `"Cannot give both \"size\" and \"em\""`, while its 2-D `text` echoes a console warning and lets `size` win. E-4 wants a raise naming the fix, a warning in a log is not an answer to a call that cannot mean what it says, and two dimensions of one library should not answer the same pair of arguments differently.
+'''
 
 [[requirement]]
 id = "SPEC-D-6"
