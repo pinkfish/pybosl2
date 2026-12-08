@@ -71,6 +71,11 @@ jobs:
           echo "Resolved version directory: ${VDIR}"
 
       - name: Build HTML
+        # The only build allowed to claim it is a release: conf.py defaults to the dev channel, so
+        # an unlabelled build (a working tree, the docs.yml dev build) says DEV rather than
+        # passing itself off as released.
+        env:
+          PYBOSL2_DOCS_CHANNEL: release
         run: |
           set -o pipefail
           make -C docs html 2>&1 | tee sphinx.log

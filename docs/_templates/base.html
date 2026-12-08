@@ -1,0 +1,25 @@
+{#
+  The dev docs say DEV, loudly.
+
+  `docs.yml` builds `main` into `/dev/` and `release-docs.yml` publishes a tagged build at the
+  site root, from the same sources -- so without this the two are indistinguishable, and a reader
+  who lands on a search result has no way to know whether the behaviour on the page is released.
+  `conf.py` puts `docs_channel` in `html_context`, which is the only namespace a template can read.
+
+  The header strip carries the same distinction more quietly, through `html_title`:
+  "pybosl2 0.8.0" on a release and "pybosl2 DEV" here.
+
+  The whitespace control is load-bearing. The theme wraps this block in
+  `{% if self.announce() %}`, and that tests the *rendered string* -- so a block that renders a
+  newline and some indentation on a release build is truthy, and the released pages grow an empty
+  banner bar. Measured before the `{%- -%}` markers went in: 156 of 156 release pages carried an
+  empty `<aside class="md-banner">`. With them, the block renders to exactly "" and the theme drops
+  the element.
+#}
+{% extends "!base.html" %}
+
+{% block announce %}{%- if docs_channel != "release" -%}
+<strong>DEV DOCS</strong> &mdash; built from <code>main</code>, ahead of the {{ release }} release
+and not necessarily what <code>pip install pybosl2</code> gives you.
+<a href="https://pybosl2.org/">Read the released docs instead</a>.
+{%- endif -%}{% endblock %}

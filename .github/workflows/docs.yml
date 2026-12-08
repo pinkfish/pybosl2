@@ -67,6 +67,10 @@ jobs:
           pip install -e '.[docs]'
 
       - name: Build HTML
+        # The default already, but said out loud: these pages carry the DEV banner and a header
+        # that reads "pybosl2 DEV" rather than a version number.
+        env:
+          PYBOSL2_DOCS_CHANNEL: dev
         run: |
           set -o pipefail
           make -C docs html 2>&1 | tee sphinx.log
