@@ -274,6 +274,28 @@ changes" before upgrading a model that uses one.
   `StaggerMode.STANDARD` both raised, as did the strings `"none"` and `"standard"`, while the
   booleans they are named for worked. All seven spellings work now.
 
+### Documentation
+
+- **The dev docs now say DEV, and the released docs say which version they are.** The two builds
+  come from one source -- `docs.yml` publishes `main` under `/dev/` and `release-docs.yml`
+  publishes a tagged build at the site root -- and nothing on the page distinguished them. The
+  marker *existed* and had never rendered: `docs/_templates/sidebar_header.html` carried a version
+  line and a JS banner keyed on `/dev/` in the URL, and it was dead twice over, because
+  `templates_path` was empty and a template cannot read a `conf.py` global in any case. The string
+  `version-banner` appeared in **0 of the 156 built pages**. A `base.html` override of the theme's
+  `announce` block carries the banner now -- 156 of 156 -- and the header strip reads
+  `pybosl2 0.8.0` on a release and `pybosl2 DEV` otherwise. The channel defaults to *dev*, so only
+  `release-docs.yml`, which builds from a tag, can claim to be a release.
+
+- **The coloured examples render in colour.** The STL viewer has read per-facet colour since the
+  colour export went in, and the examples were still grey, because the cached-mesh key decides
+  whether a snippet sets a colour by looking for `.color(` or `color_this(` in its source -- while
+  `hsv`, `hsl`, `recolor`, `highlight`, `ghost` and `rainbow` colour a shape just as much. Both
+  examples on the colour page use `hsv()` and `rainbow()`, so their keys never changed, the grey
+  meshes cached before the colour export were still on disk, and the committed cache shipped them:
+  **7 of 690 meshes carried a colour.** The spellings are read off
+  :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
+
 ### New features
 
 - **`ellipse(uniform=True, circumscribe=True)`** -- an equal-sided polygon *around* the ellipse

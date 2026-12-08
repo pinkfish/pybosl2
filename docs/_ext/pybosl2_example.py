@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import posixpath
 import subprocess
@@ -92,6 +93,33 @@ _POSTAMBLE = (
 )
 
 
+@functools.cache
+def colour_spellings() -> tuple[str, ...]:
+    """Return every way an example can set a colour, read off the colour API itself.
+
+    The cached-mesh key (see `_render_stl`) has to change for a snippet whose *output* changed,
+    which for the colour export means exactly the snippets that set a colour. **Listing the
+    spellings by hand is what went wrong:** the list held `.color(` and `color_this(` while
+    `hsv`, `hsl`, `recolor`, `highlight`, `ghost` and `rainbow` colour a shape just as much. Both
+    examples on `docs/foundational/color.rst` colour by `hsv()` and `rainbow()`, so neither key
+    changed, the grey meshes cached before the colour export were already on disk, and the page
+    shipped them -- 7 of the 690 committed meshes carried a colour at all. Reading the names off
+    :class:`~pybosl2.color.Colorable` means a colour method added later joins this list by
+    existing rather than by somebody remembering.
+
+    Returns:
+        The call fragments to look for in a snippet, as they appear in source: ``".hsv("``,
+        ``"rainbow("`` and so on.
+
+    """
+    from pybosl2 import color as colour_module
+    from pybosl2.color import Colorable
+
+    methods = {f".{name}(" for name, member in vars(Colorable).items() if not name.startswith("_") and callable(member)}
+    functions = {f"{name}(" for name in ("rainbow", "rainbow_colors") if callable(getattr(colour_module, name, None))}
+    return tuple(sorted(methods | functions))
+
+
 class Bosl2ExampleDirective(Directive):
     """``.. pythonscad-example::`` -- render a pybosl2 snippet to an interactive STL viewer. See module docstring."""
 
@@ -124,11 +152,11 @@ class Bosl2ExampleDirective(Directive):
     def _render_stl(self, script: str, code: str) -> str | None:
         # The cache key has to change for a snippet whose *output* changed, and only for those.
         # The colour export (`prefer_color` below) is byte-for-byte identical to the old plain
-        # one for anything that never calls `.color()` -- verified in
-        # tests/test_colored_stl_export.py -- so tagging every snippet would rename all 685
+        # one for anything that never sets a colour -- verified in
+        # tests/test_colored_stl_export.py -- so tagging every snippet would rename all 690
         # cached meshes for unchanged content. Tagging only the ones that set a colour renames
         # exactly the ones that now render differently.
-        tag = "stl-color" if (".color(" in code or "color_this(" in code) else "stl"
+        tag = "stl-color" if any(spelling in code for spelling in colour_spellings()) else "stl"
         digest = hashlib.sha256(f"{tag}\n{code}".encode()).hexdigest()[:16]
         out_stl = _STL_DIR / f"{digest}.stl"
         if out_stl.is_file():

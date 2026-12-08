@@ -26,6 +26,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -70,6 +71,28 @@ _version_src = (_DOCS_DIR.parent / "pybosl2" / "version.py").read_text()
 release = _re.search(r'__version__ = "([^"]+)"', _version_src).group(1)
 version = release
 
+# These docs are published twice from the same source: `.github/workflows/docs.yml` builds `main`
+# into `/dev/`, and `release-docs.yml` publishes a tagged build at the site root and under
+# `/v<version>/`. A reader has to be able to tell which one is in front of them, and until now
+# nothing on the page said: both builds rendered the identical header, and the one template that
+# would have marked the difference -- `_templates/sidebar_header.html`, with a JS banner keyed on
+# `/dev/` in the URL -- was never loaded, because `templates_path` was empty. It appeared in 0 of
+# the 156 built pages.
+#
+# The default is "dev", not "release": a build nobody labelled is somebody's working tree, and the
+# failure that matters is a dev build passing itself off as a release. Only `release-docs.yml`,
+# which builds from a tag, sets PYBOSL2_DOCS_CHANNEL=release.
+docs_channel = "release" if os.environ.get("PYBOSL2_DOCS_CHANNEL") == "release" else "dev"
+
+#: What the browser tab and the header strip say. The release build names the version it is, and
+#: the dev build says DEV instead -- a version there would be the *next* version's number, which
+#: is the misleading half of what went wrong.
+html_title = f"pybosl2 {release}" if docs_channel == "release" else "pybosl2 DEV"
+
+#: `_templates/base.html` reads this; a conf.py global is not in a template's namespace, only
+#: `html_context` is. That is the second half of why the old template could not have worked.
+html_context = {"docs_channel": docs_channel}
+
 extensions = [
     "sphinx.ext.autodoc",
     "sphinx.ext.napoleon",
@@ -97,7 +120,10 @@ autodoc_typehints = "description"
 
 intersphinx_mapping = {"numpy": ("https://numpy.org/doc/stable/", None)}
 
-templates_path: list[str] = []
+# `_templates/base.html` overrides the theme's `announce` block, which is how the dev build gets
+# its banner. Empty until now, which is why the template already sitting in that directory had
+# never rendered.
+templates_path: list[str] = ["_templates"]
 exclude_patterns: list[str] = ["_build", "_generated", "_extra"]
 
 # The exported STL meshes live in _extra/_stl/; listing the _extra/ parent in html_extra_path
