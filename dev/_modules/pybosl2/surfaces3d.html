@@ -2997,17 +2997,20 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">    rather than anything the function does, which is the defect T50 found in `arc` (SPEC B-4,</span>
 <span class="sd">    PAR-1). A *tapered* fillet still refuses on a field backend, from the mask, under its own name.</span>
 
-<span class="sd">    A cutter you subtract to round a 90-degree edge (the concave complement of a rounded corner).</span>
-<span class="sd">    Built like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with</span>
-<span class="sd">    +X/+Y into the material, centred along its own Z, and moved from there by ``anchor``, ``spin``</span>
-<span class="sd">    and ``orient`` (T165; before that the three were missing and a caller had to compose the</span>
-<span class="sd">    transforms itself). Only 90-degree edges are ported (BOSL2's ``angle`` for other dihedral</span>
-<span class="sd">    angles is not).</span>
+<span class="sd">    A cutter you subtract to round an edge (the concave complement of a rounded corner). Built</span>
+<span class="sd">    like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with the first</span>
+<span class="sd">    face along +X and the second ``angle`` degrees counterclockwise from it, centred along its own</span>
+<span class="sd">    Z, and moved from there by ``anchor``, ``spin`` and ``orient`` (T165; before that the three</span>
+<span class="sd">    were missing and a caller had to compose the transforms itself).</span>
+
+<span class="sd">    ``angle`` was refused by name for anything but 90 until T166, which is why it is a plain</span>
+<span class="sd">    forward now rather than a check.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        length: Length of the cutter along its axis (default 1).</span>
 <span class="sd">        radius: Rounding radius (both ends).</span>
-<span class="sd">        angle: Angle in degrees between the two faces the fillet sits in.</span>
+<span class="sd">        angle: Angle in degrees between the two faces the fillet sits in (default 90). Must be</span>
+<span class="sd">            strictly between 0 and 180 -- 0 and 180 are not edges.</span>
 <span class="sd">        radius1: Rounding radius at the first end, for a tapered cutter.</span>
 <span class="sd">        radius2: Rounding radius at the second end, for a tapered cutter.</span>
 <span class="sd">        diameter: Rounding diameter (both ends).</span>
@@ -3038,11 +3041,13 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">    """</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">masking</span>
 
-    <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">angle</span> <span class="o">==</span> <span class="mi">90</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"fillet(): only 90-degree edges (angle=90) are supported in this port."</span><span class="p">)</span>
+    <span class="c1"># The same shared check the mask applies, called here so the message names `fillet(angle=)`</span>
+    <span class="c1"># rather than the function this forwards to (SPEC E-2).</span>
+    <span class="n">masking</span><span class="o">.</span><span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">angle</span><span class="p">,</span> <span class="s2">"fillet()"</span><span class="p">,</span> <span class="s2">"angle"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">masking</span><span class="o">.</span><span class="n">rounding_edge_mask</span><span class="p">(</span>
         <span class="n">length</span><span class="o">=</span><span class="n">length</span><span class="p">,</span>
         <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span>
+        <span class="n">angle</span><span class="o">=</span><span class="n">angle</span><span class="p">,</span>
         <span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span>
         <span class="n">radius1</span><span class="o">=</span><span class="n">radius1</span><span class="p">,</span>
         <span class="n">radius2</span><span class="o">=</span><span class="n">radius2</span><span class="p">,</span>
