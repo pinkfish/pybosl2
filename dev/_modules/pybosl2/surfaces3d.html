@@ -2982,6 +2982,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">CENTER</span><span class="p">,</span>
+    <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">UP</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2995,9 +2998,11 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">    PAR-1). A *tapered* fillet still refuses on a field backend, from the mask, under its own name.</span>
 
 <span class="sd">    A cutter you subtract to round a 90-degree edge (the concave complement of a rounded corner).</span>
-<span class="sd">    Positioned manually like ``rounding_edge_mask`` -- origin at the sharp edge, +X/+Y into the</span>
-<span class="sd">    material, centered along its own Z. Only 90-degree edges are ported (BOSL2's ``angle`` for other</span>
-<span class="sd">    dihedral angles is not).</span>
+<span class="sd">    Built like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with</span>
+<span class="sd">    +X/+Y into the material, centred along its own Z, and moved from there by ``anchor``, ``spin``</span>
+<span class="sd">    and ``orient`` (T165; before that the three were missing and a caller had to compose the</span>
+<span class="sd">    transforms itself). Only 90-degree edges are ported (BOSL2's ``angle`` for other dihedral</span>
+<span class="sd">    angles is not).</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        length: Length of the cutter along its axis (default 1).</span>
@@ -3010,6 +3015,11 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        diameter2: Rounding diameter at the second end.</span>
 <span class="sd">        excess: Extra length added at each end, so the cutter reaches past the solid it trims.</span>
 <span class="sd">        height: Length of the cutter along its axis (default 1).</span>
+<span class="sd">        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``), in</span>
+<span class="sd">            the anchor box :func:`~pybosl2.masking.rounding_edge_mask` describes -- this forwards</span>
+<span class="sd">            to it (SPEC C-10).</span>
+<span class="sd">        spin: Degrees about Z, applied after the anchor move.</span>
+<span class="sd">        orient: Direction the cutter's +Z is rotated onto, applied after the spin.</span>
 <span class="sd">        fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back</span>
 <span class="sd">            out to fa/fs.</span>
 <span class="sd">        fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -3030,15 +3040,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 
     <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">angle</span> <span class="o">==</span> <span class="mi">90</span><span class="p">):</span>
         <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"fillet(): only 90-degree edges (angle=90) are supported in this port."</span><span class="p">)</span>
-    <span class="n">lv</span> <span class="o">=</span> <span class="p">(</span>
-        <span class="n">length</span>
-        <span class="k">if</span> <span class="n">length</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
-        <span class="k">else</span> <span class="p">(</span>
-            <span class="n">height</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="n">height</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="n">length</span> <span class="k">if</span> <span class="n">length</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">1</span><span class="p">))</span>
-        <span class="p">)</span>
-    <span class="p">)</span>
     <span class="k">return</span> <span class="n">masking</span><span class="o">.</span><span class="n">rounding_edge_mask</span><span class="p">(</span>
-        <span class="n">length</span><span class="o">=</span><span class="n">lv</span><span class="p">,</span>
+        <span class="n">length</span><span class="o">=</span><span class="n">length</span><span class="p">,</span>
+        <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span>
         <span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span>
         <span class="n">radius1</span><span class="o">=</span><span class="n">radius1</span><span class="p">,</span>
         <span class="n">radius2</span><span class="o">=</span><span class="n">radius2</span><span class="p">,</span>
@@ -3046,6 +3050,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">diameter1</span><span class="o">=</span><span class="n">diameter1</span><span class="p">,</span>
         <span class="n">diameter2</span><span class="o">=</span><span class="n">diameter2</span><span class="p">,</span>
         <span class="n">excess</span><span class="o">=</span><span class="n">excess</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="o">=</span><span class="n">anchor</span><span class="p">,</span>
+        <span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span>
+        <span class="n">orient</span><span class="o">=</span><span class="n">orient</span><span class="p">,</span>
         <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span>
         <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span>
         <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">,</span>

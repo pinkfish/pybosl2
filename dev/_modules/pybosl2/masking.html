@@ -2210,20 +2210,24 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._anchoring</span><span class="w"> </span><span class="kn">import</span> <span class="n">path_anchor_2d</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._edges_lang</span><span class="w"> </span><span class="kn">import</span> <span class="n">CORNER_OFFSETS</span><span class="p">,</span> <span class="n">Anchor</span><span class="p">,</span> <span class="n">EdgeAtom</span><span class="p">,</span> <span class="n">_is_plain_vector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">native</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.points</span><span class="w"> </span><span class="kn">import</span> <span class="n">Point</span>
 
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">collections.abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sequence</span>
+
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">Solid</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2Solid</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_backend</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">quantup</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">anchor_vector</span> <span class="k">as</span> <span class="n">_anchor_vector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">frag_count</span> <span class="k">as</span> <span class="n">_frag_count</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_radius</span> <span class="k">as</span> <span class="n">_pick_radius</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">polar_to_xy</span> <span class="k">as</span> <span class="n">_polar_to_xy</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">quantup</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">scale_pair</span> <span class="k">as</span> <span class="n">_scale_pair</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2ValueError</span><span class="p">,</span> <span class="n">UnsupportedByBackendError</span>
 
@@ -2257,6 +2261,135 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="n">_osphere</span> <span class="o">=</span> <span class="n">native</span><span class="p">(</span><span class="s2">"sphere"</span><span class="p">)</span>
 
 
+<span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1"># Section: placing a mask (SPEC C-10, B2-1, G-1)</span>
+<span class="c1"># ---------------------------------------------------------------------------</span>
+<span class="c1">#</span>
+<span class="c1"># All twenty of BOSL2's mask constructors end in `attachable(anchor, spin, ...)` -- the twelve</span>
+<span class="c1"># three-dimensional ones with `orient` too -- and until T165 not one of this port's nine took any</span>
+<span class="c1"># of the three: a mask was positioned</span>
+<span class="c1"># only by the transform methods afterwards, so BOSL2's own documented spelling --</span>
+<span class="c1"># `rounding_edge_mask(l=100, r=25, anchor=BOTTOM)` -- had no translation here. The two helpers</span>
+<span class="c1"># below are the two shapes that `attachable` call takes in `masks.scad`:</span>
+<span class="c1">#</span>
+<span class="c1">#   * the 2-D profiles pass `two_d=true, path=path`, which is extent anchoring on the outline, and</span>
+<span class="c1">#     `path_anchor_2d(..., HULL)` is already exactly that arithmetic (SPEC PAR-5, T159);</span>
+<span class="c1">#   * the 3-D edge masks pass a *size* plus an `override` table, because the box they declare</span>
+<span class="c1">#     (`[1, 1, length]` for `rounding_edge_mask`) is a placeholder -- the real anchor points depend</span>
+<span class="c1">#     on the two radii. `_rounding_edge_anchor` is that table.</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_place_mask2d</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[float]]"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span> <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.</span>
+
+<span class="sd">    The order is BOSL2's: `attachable` translates first and spins second, so a spun mask turns</span>
+<span class="sd">    about the anchor it was just placed on rather than about the profile's own corner.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        points: the profile, in order.</span>
+<span class="sd">        anchor: the point of the outline to bring to the origin (SPEC C-10).</span>
+<span class="sd">        spin: degrees about Z, applied after the anchor move.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The placed profile.</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
+
+    <span class="n">path</span> <span class="o">=</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">offset</span> <span class="o">=</span> <span class="n">path_anchor_2d</span><span class="p">(</span><span class="n">points</span><span class="p">,</span> <span class="n">AnchorType</span><span class="o">.</span><span class="n">HULL</span><span class="p">)</span><span class="o">.</span><span class="n">offset</span><span class="p">(</span><span class="n">anchor</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">offset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="ow">or</span> <span class="n">offset</span><span class="p">[</span><span class="mi">1</span><span class="p">]:</span>
+        <span class="n">path</span> <span class="o">=</span> <span class="n">path</span><span class="o">.</span><span class="n">translate</span><span class="p">(</span><span class="n">offset</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">path</span><span class="o">.</span><span class="n">rotate</span><span class="p">(</span><span class="n">spin</span><span class="p">)</span> <span class="k">if</span> <span class="n">spin</span> <span class="k">else</span> <span class="n">path</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_rounding_edge_anchor</span><span class="p">(</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span>
+    <span class="n">radius1</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">radius2</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">length</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the point on a rounding edge mask that *anchor* names, in the mask's own frame.</span>
+
+<span class="sd">    BOSL2 hands `attachable` a `size` of `[1, 1, length]` for this mask and then overrides every</span>
+<span class="sd">    anchor but the Z ones, because the cutter is not a box: it is a quarter-round bar sitting in the</span>
+<span class="sd">    +X/+Y quadrant with its sharp edge on the Z axis, so the X and Y anchors are functions of the</span>
+<span class="sd">    two radii. Reading the anchor off the declared box instead would put `anchor=RIGHT` half a</span>
+<span class="sd">    millimetre from the axis whatever the radius, which is why this table is transcribed rather</span>
+<span class="sd">    than approximated.</span>
+
+<span class="sd">    Only the right-angled mask is ported (`ang` is not), so each of upstream's 27 entries is</span>
+<span class="sd">    evaluated at ``ang == 90``: `tan(ang/2)` is 1, the second face lies in the +Y plane, and</span>
+<span class="sd">    `cutfact`, the factor that places the diagonal corner anchors, is ``1/sin(45) - 1``.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        anchor: the anchor to resolve (SPEC C-10).</span>
+<span class="sd">        radius1: the radius at the -Z end.</span>
+<span class="sd">        radius2: the radius at the +Z end.</span>
+<span class="sd">        length: the length along Z.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The ``[x, y, z]`` point, in the mask's own unmoved frame.</span>
+
+<span class="sd">    """</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">z</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span> <span class="k">if</span> <span class="n">v</span> <span class="o">==</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="mi">1</span> <span class="k">if</span> <span class="n">v</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">_anchor_vector</span><span class="p">(</span><span class="n">anchor</span><span class="p">))</span>
+    <span class="n">zoff</span> <span class="o">=</span> <span class="n">z</span> <span class="o">*</span> <span class="n">length</span> <span class="o">/</span> <span class="mi">2</span>
+    <span class="c1"># The radius that governs this end: r1 at the bottom, r2 at the top, their mean across the</span>
+    <span class="c1"># middle -- the same rule `anchor_offset_cyl` uses along a tapered cylinder.</span>
+    <span class="n">r_end</span> <span class="o">=</span> <span class="n">radius1</span> <span class="k">if</span> <span class="n">z</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="n">radius2</span> <span class="k">if</span> <span class="n">z</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="p">(</span><span class="n">radius1</span> <span class="o">+</span> <span class="n">radius2</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="c1"># A flat face's anchor sits at the middle of that face; the far edge's is at its full reach.</span>
+    <span class="n">mid</span><span class="p">,</span> <span class="n">far</span> <span class="o">=</span> <span class="n">r_end</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="n">r_end</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># The diagonal, out along the bisector to where the arc cuts the corner off.</span>
+        <span class="n">reach</span> <span class="o">=</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span> <span class="o">*</span> <span class="n">far</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">2.0</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">reach</span><span class="p">,</span> <span class="n">reach</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># RIGHT and RIGHT+FWD: the far end of the first flat face.</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">far</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">y</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># BACK and BACK+LEFT: the far end of the second one.</span>
+        <span class="k">return</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">far</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="c1"># The sharp edge itself -- the corner this cutter is aimed at.</span>
+        <span class="k">return</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">mid</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">y</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">mid</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">zoff</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_place_mask3d</span><span class="p">(</span>
+    <span class="n">shape</span><span class="p">:</span> <span class="s2">"Solid"</span><span class="p">,</span>
+    <span class="n">point</span><span class="p">:</span> <span class="s2">"Sequence[float]"</span><span class="p">,</span>
+    <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">orient</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return *shape* with *point* moved to the origin, then spun and oriented.</span>
+
+<span class="sd">    `R(UP -&gt; orient) * Zrot(spin) * Translate(-point)`, which is the composition</span>
+<span class="sd">    `attachable` applies and the one :func:`pybosl2.transforms.reorient` already builds. The</span>
+<span class="sd">    translation is passed separately because a mask's anchor point is not a box point.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        shape: the built mask.</span>
+<span class="sd">        point: the point of the mask to bring to the origin.</span>
+<span class="sd">        spin: degrees about Z, after the anchor move.</span>
+<span class="sd">        orient: the direction the mask's +Z is rotated onto, after the spin.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The placed mask.</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.transforms</span><span class="w"> </span><span class="kn">import</span> <span class="n">reorient</span> <span class="k">as</span> <span class="n">_reorient_matrix</span>
+
+    <span class="n">moved</span> <span class="o">=</span> <span class="n">shape</span><span class="o">.</span><span class="n">translate</span><span class="p">([</span><span class="o">-</span><span class="n">point</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">-</span><span class="n">point</span><span class="p">[</span><span class="mi">2</span><span class="p">]])</span> <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">point</span><span class="p">)</span> <span class="k">else</span> <span class="n">shape</span>
+    <span class="n">turn</span> <span class="o">=</span> <span class="n">_anchor_vector</span><span class="p">(</span><span class="n">orient</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">spin</span> <span class="ow">and</span> <span class="n">turn</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">turn</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">and</span> <span class="n">turn</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">moved</span>
+    <span class="k">return</span> <span class="n">moved</span><span class="o">.</span><span class="n">multmatrix</span><span class="p">(</span><span class="n">_reorient_matrix</span><span class="p">(</span><span class="n">spin</span><span class="o">=</span><span class="n">spin</span><span class="p">,</span> <span class="n">orient</span><span class="o">=</span><span class="n">turn</span><span class="p">))</span>
+
+
 <div class="viewcode-block" id="rounding_edge_mask">
 <a class="viewcode-back" href="../../foundational/masking.html#pybosl2.masking.rounding_edge_mask">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">rounding_edge_mask</span><span class="p">(</span>
@@ -2270,6 +2403,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">,</span>
     <span class="o">*</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+    <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
     <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2286,6 +2422,12 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        diameter1: Rounding diameter at the first end.</span>
 <span class="sd">        diameter2: Rounding diameter at the second end.</span>
 <span class="sd">        excess: Amount the flat sides extend past the origin (default 0.1).</span>
+<span class="sd">        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``).</span>
+<span class="sd">            The anchor box is BOSL2's own: the quadrant the cutter fills, so ``Anchor.RIGHT`` is</span>
+<span class="sd">            the far edge of the flat face and ``Anchor.LEFT + Anchor.FRONT`` is the sharp edge</span>
+<span class="sd">            itself -- not the ``[1, 1, length]`` placeholder upstream declares (SPEC C-10).</span>
+<span class="sd">        spin: Degrees about Z, applied after the anchor move.</span>
+<span class="sd">        orient: Direction the cutter's +Z is rotated onto, applied after the spin.</span>
 <span class="sd">        fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back</span>
 <span class="sd">            out to fa/fs.</span>
 <span class="sd">        fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -2297,6 +2439,20 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">    Raises:</span>
 <span class="sd">        UnsupportedByBackendError: If a taper (*radius1* differing from *radius2*) is asked for on</span>
 <span class="sd">            a backend whose extruder has no `scale`.</span>
+
+<span class="sd">    Examples:</span>
+<span class="sd">        BOSL2's own documented use, and the one the anchor exists for: a box built from its own</span>
+<span class="sd">        near-bottom corner runs 0 to 100, so the cutter has to run 0 to 100 as well.</span>
+
+<span class="sd">        .. pythonscad-example::</span>
+
+<span class="sd">            from pybosl2 import Anchor</span>
+<span class="sd">            from pybosl2.masking import rounding_edge_mask</span>
+<span class="sd">            from pybosl2.solid import cuboid</span>
+
+<span class="sd">            corner = Anchor.LEFT + Anchor.FRONT + Anchor.BOTTOM</span>
+<span class="sd">            block = cuboid([100, 100, 100], anchor=corner)</span>
+<span class="sd">            (block - rounding_edge_mask(length=100, radius=25, anchor=Anchor.BOTTOM)).show()</span>
 
 <span class="sd">    """</span>
     <span class="n">length</span> <span class="o">=</span> <span class="n">length</span> <span class="k">if</span> <span class="n">length</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">(</span><span class="n">height</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mf">1.0</span><span class="p">)</span>
@@ -2326,13 +2482,23 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="n">scale</span> <span class="o">=</span> <span class="n">tip</span> <span class="o">/</span> <span class="n">base</span> <span class="k">if</span> <span class="n">base</span> <span class="k">else</span> <span class="mf">1.0</span>
 
     <span class="n">shape</span> <span class="o">=</span> <span class="n">_extrude_rim_cross_section</span><span class="p">(</span><span class="n">cross</span><span class="p">,</span> <span class="n">length</span><span class="p">,</span> <span class="n">scale</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">shape</span><span class="o">.</span><span class="n">mirror</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span> <span class="k">if</span> <span class="n">rad1</span> <span class="o">&lt;</span> <span class="n">rad2</span> <span class="k">else</span> <span class="n">shape</span></div>
+    <span class="k">if</span> <span class="n">rad1</span> <span class="o">&lt;</span> <span class="n">rad2</span><span class="p">:</span>
+        <span class="n">shape</span> <span class="o">=</span> <span class="n">shape</span><span class="o">.</span><span class="n">mirror</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">_place_mask3d</span><span class="p">(</span><span class="n">shape</span><span class="p">,</span> <span class="n">_rounding_edge_anchor</span><span class="p">(</span><span class="n">anchor</span><span class="p">,</span> <span class="n">rad1</span><span class="p">,</span> <span class="n">rad2</span><span class="p">,</span> <span class="n">length</span><span class="p">),</span> <span class="n">spin</span><span class="p">,</span> <span class="n">orient</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="chamfer_edge_mask">
 <a class="viewcode-back" href="../../foundational/masking.html#pybosl2.masking.chamfer_edge_mask">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">chamfer_edge_mask</span><span class="p">(</span><span class="n">length</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">chamfer_edge_mask</span><span class="p">(</span>
+    <span class="n">length</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
+    <span class="n">chamfer</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
+    <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.1</span><span class="p">,</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+    <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
+    <span class="n">orient</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">TOP</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Solid"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return a standalone 3-D edge-chamfer cutter of length *length*, on the active backend.</span>
 
 <span class="sd">    A diamond bar centred on its own Z axis: a square prism of side ``chamfer * sqrt(2)``, turned</span>
@@ -2347,6 +2513,12 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        length: Length of the cutter along its axis (default 1).</span>
 <span class="sd">        chamfer: Chamfer size (the diamond's half-diagonal along each axis, default 1).</span>
 <span class="sd">        excess: Extra length past *length* so the cut clears the surface (default 0.1).</span>
+<span class="sd">        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``). The</span>
+<span class="sd">            box is BOSL2's own ``[2 * chamfer, 2 * chamfer, length]`` -- the diamond's reach along</span>
+<span class="sd">            each axis, and *length* rather than ``length + excess``, so the anchor does not move</span>
+<span class="sd">            when the excess changes (SPEC C-10).</span>
+<span class="sd">        spin: Degrees about Z, applied after the anchor move.</span>
+<span class="sd">        orient: Direction the cutter's +Z is rotated onto, applied after the spin.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The cutter, built by whichever backend is active.</span>
@@ -2355,7 +2527,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.solid</span><span class="w"> </span><span class="kn">import</span> <span class="n">cuboid</span>
 
     <span class="n">side</span> <span class="o">=</span> <span class="n">chamfer</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">cuboid</span><span class="p">([</span><span class="n">side</span><span class="p">,</span> <span class="n">side</span><span class="p">,</span> <span class="n">length</span> <span class="o">+</span> <span class="n">excess</span><span class="p">])</span><span class="o">.</span><span class="n">rotate</span><span class="p">(</span><span class="mi">45</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span></div>
+    <span class="n">bar</span> <span class="o">=</span> <span class="n">cuboid</span><span class="p">([</span><span class="n">side</span><span class="p">,</span> <span class="n">side</span><span class="p">,</span> <span class="n">length</span> <span class="o">+</span> <span class="n">excess</span><span class="p">])</span><span class="o">.</span><span class="n">rotate</span><span class="p">(</span><span class="mi">45</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span>
+    <span class="n">box</span> <span class="o">=</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="n">chamfer</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">chamfer</span><span class="p">,</span> <span class="n">length</span><span class="p">)</span>
+    <span class="n">point</span> <span class="o">=</span> <span class="p">[</span><span class="n">v</span> <span class="o">*</span> <span class="n">box</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">/</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">_anchor_vector</span><span class="p">(</span><span class="n">anchor</span><span class="p">))]</span>
+    <span class="k">return</span> <span class="n">_place_mask3d</span><span class="p">(</span><span class="n">bar</span><span class="p">,</span> <span class="n">point</span><span class="p">,</span> <span class="n">spin</span><span class="p">,</span> <span class="n">orient</span><span class="p">)</span></div>
 
 
 
@@ -2846,6 +3021,8 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
         <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2857,6 +3034,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            inset: Scalar or ``(x, y)`` inset of the rounding center from the corner (default 0).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean boolean cut (default 0.01).</span>
 <span class="sd">            diameter: Rounding diameter (alternative to *radius*).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 <span class="sd">            fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts</span>
 <span class="sd">                back out to fa/fs.</span>
 <span class="sd">            fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
@@ -2866,8 +3047,6 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
 
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">diameter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
                 <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"Mask2D.roundover(): must give radius or diameter"</span><span class="p">)</span>
@@ -2884,7 +3063,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">p</span> <span class="o">=</span> <span class="n">_polar_to_xy</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="mi">180</span> <span class="o">+</span> <span class="n">i</span> <span class="o">*</span> <span class="n">step</span><span class="p">)</span>
             <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">rad</span> <span class="o">+</span> <span class="n">inset_x</span> <span class="o">+</span> <span class="n">p</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">rad</span> <span class="o">+</span> <span class="n">inset_y</span> <span class="o">+</span> <span class="n">p</span><span class="p">[</span><span class="mi">1</span><span class="p">]])</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.chamfer">
@@ -2894,6 +3073,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">width</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the 2-D L-shaped cutter cross-section for chamfering a 90-degree edge.</span>
 
@@ -2906,6 +3088,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            height: Chamfer height, measured back along the second face (default: *width*, a</span>
 <span class="sd">                symmetric 45-degree chamfer).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 
 <span class="sd">        Returns:</span>
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
@@ -2921,8 +3107,6 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">                cuboid([30, 30, 20]).edge_profile(edges=[Anchor.TOP], mask=Mask2D.chamfer(4)).show()</span>
 
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">width</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.chamfer(): width must be positive, got </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
         <span class="n">y_val</span> <span class="o">=</span> <span class="n">width</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">height</span><span class="p">)</span>
@@ -2935,7 +3119,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
             <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">y_val</span><span class="p">],</span>
             <span class="p">[</span><span class="n">width</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span>
         <span class="p">]</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.cove">
@@ -2945,6 +3129,8 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2954,14 +3140,16 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        Args:</span>
 <span class="sd">            radius: Cove radius.</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 <span class="sd">            fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts</span>
 <span class="sd">                back out to fa/fs.</span>
 <span class="sd">            fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
 <span class="sd">            fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span> <span class="o">//</span> <span class="mi">4</span><span class="p">))</span>
         <span class="c1"># The arc is centred on the corner, so it bulges *away* from it and the mask scoops the</span>
         <span class="c1"># corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,</span>
@@ -2977,7 +3165,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
             <span class="n">ang</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">90.0</span> <span class="o">-</span> <span class="p">(</span><span class="mf">90.0</span> <span class="o">*</span> <span class="n">i</span> <span class="o">/</span> <span class="n">steps</span><span class="p">))</span>
             <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">radius</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">ang</span><span class="p">),</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">ang</span><span class="p">)])</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.tear">
@@ -2987,6 +3175,8 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">r</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">maxgap</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -2996,14 +3186,16 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        Args:</span>
 <span class="sd">            r: Radius of the teardrop circle.</span>
 <span class="sd">            maxgap: Maximum gap height (unused, kept for compatibility).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 <span class="sd">            fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts</span>
 <span class="sd">                back out to fa/fs.</span>
 <span class="sd">            fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
 <span class="sd">            fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="n">_</span> <span class="o">=</span> <span class="n">maxgap</span>
         <span class="n">excess</span> <span class="o">=</span> <span class="mf">0.01</span>
         <span class="c1"># An eighth-circle off the wall, then straight at `_MAX_LEAN` -- `os_teardrop` in</span>
@@ -3029,7 +3221,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
             <span class="n">ang</span> <span class="o">=</span> <span class="n">lean</span> <span class="o">*</span> <span class="n">i</span> <span class="o">/</span> <span class="n">steps</span>
             <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">r</span> <span class="o">-</span> <span class="n">r</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">ang</span><span class="p">),</span> <span class="n">r</span> <span class="o">-</span> <span class="n">r</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">ang</span><span class="p">)])</span>
         <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">tip_x</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">])</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.step">
@@ -3039,6 +3231,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">width</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
         <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Return the 2-D cutter cross-section for cutting a step profile in a corner.</span>
 
@@ -3050,6 +3245,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            width: Step width. The one thing no default can invent.</span>
 <span class="sd">            height: Step height (default: *width*, a square step).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 
 <span class="sd">        Returns:</span>
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
@@ -3070,8 +3269,6 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">height</span> <span class="o">=</span> <span class="n">width</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">height</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">height</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.step(): height must be positive, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="c1"># The rectangular notch this cuts out of the corner, extended by `excess` on the two outer</span>
         <span class="c1"># sides so the boolean is clean.</span>
         <span class="c1">#</span>
@@ -3086,7 +3283,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
             <span class="p">[</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">],</span>
             <span class="p">[</span><span class="o">-</span><span class="n">excess</span><span class="p">,</span> <span class="n">height</span><span class="p">],</span>
         <span class="p">]</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.groove">
@@ -3099,6 +3296,8 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">round_radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
+        <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -3114,6 +3313,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            chamfer: Groove chamfer offset (unused, kept for compatibility).</span>
 <span class="sd">            round_radius: Groove corner rounding radius (unused, kept for compatibility).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
+<span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
+<span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
+<span class="sd">            spin: Degrees about Z, applied after the anchor move.</span>
 <span class="sd">            fn: Arc smoothness override -- fixed fragment count. Omitted, the ambient ``use_defaults(fn=...)`` value</span>
 <span class="sd">                applies; ``fn=0`` opts back out to fa/fs.</span>
 <span class="sd">            fa: Arc smoothness override -- minimum fragment angle. Omitted, the ambient ``use_defaults(fa=...)`` value</span>
@@ -3140,8 +3343,6 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">depth</span> <span class="o">=</span> <span class="n">width</span> <span class="o">/</span> <span class="mi">2</span> <span class="k">if</span> <span class="n">depth</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">depth</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">depth</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.groove(): depth must be positive, got </span><span class="si">{</span><span class="n">depth</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span>
-
         <span class="n">_</span> <span class="o">=</span> <span class="p">(</span><span class="n">chamfer</span><span class="p">,</span> <span class="n">round_radius</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
         <span class="n">half_w</span> <span class="o">=</span> <span class="n">width</span> <span class="o">/</span> <span class="mf">2.0</span>
         <span class="c1"># The channel itself, filled. Until T89 this traced the channel's *outline* -- up one wall,</span>
@@ -3156,7 +3357,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
             <span class="p">[</span><span class="n">half_w</span><span class="p">,</span> <span class="n">depth</span> <span class="o">+</span> <span class="n">excess</span><span class="p">],</span>
             <span class="p">[</span><span class="o">-</span><span class="n">half_w</span><span class="p">,</span> <span class="n">depth</span> <span class="o">+</span> <span class="n">excess</span><span class="p">],</span>
         <span class="p">]</span>
-        <span class="k">return</span> <span class="n">Path2D</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">closed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 </div>
 
 
