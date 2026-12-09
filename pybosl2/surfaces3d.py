@@ -779,6 +779,9 @@ def fillet(
     excess: float = 0.01,
     height: float | None = None,
     *,
+    anchor: Anchor | Sequence[float] = CENTER,
+    spin: float = 0,
+    orient: Anchor | Sequence[float] = UP,
     fn: int | None = None,
     fa: float | None = None,
     fs: float | None = None,
@@ -792,9 +795,11 @@ def fillet(
     PAR-1). A *tapered* fillet still refuses on a field backend, from the mask, under its own name.
 
     A cutter you subtract to round a 90-degree edge (the concave complement of a rounded corner).
-    Positioned manually like ``rounding_edge_mask`` -- origin at the sharp edge, +X/+Y into the
-    material, centered along its own Z. Only 90-degree edges are ported (BOSL2's ``angle`` for other
-    dihedral angles is not).
+    Built like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with
+    +X/+Y into the material, centred along its own Z, and moved from there by ``anchor``, ``spin``
+    and ``orient`` (T165; before that the three were missing and a caller had to compose the
+    transforms itself). Only 90-degree edges are ported (BOSL2's ``angle`` for other dihedral
+    angles is not).
 
     Args:
         length: Length of the cutter along its axis (default 1).
@@ -807,6 +812,11 @@ def fillet(
         diameter2: Rounding diameter at the second end.
         excess: Extra length added at each end, so the cutter reaches past the solid it trims.
         height: Length of the cutter along its axis (default 1).
+        anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``), in
+            the anchor box :func:`~pybosl2.masking.rounding_edge_mask` describes -- this forwards
+            to it (SPEC C-10).
+        spin: Degrees about Z, applied after the anchor move.
+        orient: Direction the cutter's +Z is rotated onto, applied after the spin.
         fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts back
             out to fa/fs.
         fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
@@ -827,15 +837,9 @@ def fillet(
 
     if not (angle == 90):
         raise Bosl2ValueError("fillet(): only 90-degree edges (angle=90) are supported in this port.")
-    lv = (
-        length
-        if length is not None
-        else (
-            height if height is not None else (height if height is not None else (length if length is not None else 1))
-        )
-    )
     return masking.rounding_edge_mask(
-        length=lv,
+        length=length,
+        height=height,
         radius=radius,
         radius1=radius1,
         radius2=radius2,
@@ -843,6 +847,9 @@ def fillet(
         diameter1=diameter1,
         diameter2=diameter2,
         excess=excess,
+        anchor=anchor,
+        spin=spin,
+        orient=orient,
         fn=fn,
         fa=fa,
         fs=fs,

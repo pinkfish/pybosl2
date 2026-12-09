@@ -49,6 +49,7 @@ spec renumbers as items close, and all but S-46a have.
 | 27 | B-9 / B2-1 / E-4 | [T162](#t162--the-refusal-that-fired-on-the-wrong-calls-) ✅ | M |
 | 28 | B2-1 / B-9 / D-5 | [T163](#t163--the-argument-that-says-what-a-size-means-) ✅ | M |
 | 29 | B2-1 / C-21 | [T164](#t164--the-arguments-upstream-has-) ✅ | L |
+| 30 | S-26 / B2-1 | [T165](#t165--the-masks-nothing-could-place-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8728,6 +8729,186 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T165 — The masks nothing could place ✅
+
+**Requirement:** SPEC S-26 (2-D and 3-D masks are first-class shapes), B2-1 (feature compatible
+with BOSL2, published and checked), C-10 (one anchor language), S-26c (a mask names its measures
+the way the rest of the library does).
+
+**Why:** T164's scan recorded `fillet` as taking no `anchor`, `spin` or `orient`. Reading
+`masks.scad` to confirm it turned one constructor into a family:
+
+| | upstream | here, before this task |
+|---|---|---|
+| `rounding_edge_mask` | `anchor`, `spin`, `orient` | none |
+| `chamfer_edge_mask` | `anchor`, `spin`, `orient` | none |
+| `fillet` (`shapes3d.scad`) | `anchor`, `spin`, `orient` | none |
+| `mask2d_roundover` | `anchor`, `spin` | none |
+| `mask2d_chamfer` | `anchor`, `spin` | none |
+| `mask2d_cove` | `anchor`, `spin` | none |
+| `mask2d_tear` / `step` / `groove` | `anchor`, `spin`, under other names or not at all | none |
+
+All twenty of BOSL2's mask constructors end in `attachable(anchor, spin, …)`, the twelve 3-D ones
+with `orient` too. None
+of this port's nine took any of the three, so a cutter could only be placed by transforming it
+after the fact — and BOSL2's own documented call raised a `TypeError` here:
+
+```python
+# masks.scad, the Example under rounding_edge_mask:
+#   difference() { cube(size=100, center=false); #rounding_edge_mask(l=100, r=25, anchor=BOTTOM); }
+rounding_edge_mask(length=100, radius=25, anchor=Anchor.BOTTOM)  # TypeError, before this task
+```
+
+**A gap that uniform is the shape a file-level table cannot show.** `docs/bosl2_coverage.rst` has
+`masks.scad` as ported, and it is, module for module — it has been for releases. This is the first
+finding the T164 scan made on its own rather than confirming a reading someone had already done.
+
+### The anchor box
+
+`chamfer_edge_mask` is the easy one: upstream gives `attachable` a real `size` of
+`[chamfer*2, chamfer*2, l]` and no overrides, so the anchor is plain box arithmetic. Note `l` and
+not `l + excess` — the anchor does not move when the excess changes, which is its own assertion.
+
+`rounding_edge_mask` is not a box at all. It is a quarter-round bar in the +X/+Y quadrant with its
+sharp edge on the Z axis, so upstream hands `attachable` a **placeholder** `size` of
+`[1, 1, length]` and then overrides 27 anchors with functions of the two radii. Reading the anchor
+off the placeholder would put `anchor=RIGHT` **half a millimetre** from the axis whatever the
+radius was. `_rounding_edge_anchor` transcribes the table, evaluated at the right angle this port
+builds (`tan(ang/2)` is 1, the second face lies in +Y, `cutfact` is `1/sin(45) - 1`):
+
+| anchor | point |
+|---|---|
+| `CENTER`, `LEFT+FWD` | the sharp edge, `[0, 0, 0]` |
+| `TOP` / `BOT` | `[0, 0, ±length/2]` |
+| `FWD` / `LEFT` | the middle of each flat face, `r_end/2` out |
+| `RIGHT` / `BACK` | the far end of each flat face, `r_end` out |
+| `BACK+RIGHT` | the arc's nearest point to the edge, `(√2−1)·r_end/√2` on both axes |
+
+where `r_end` is `radius1` at the bottom, `radius2` at the top and their mean across the middle —
+the rule `anchor_offset_cyl` already uses along a taper.
+
+**The test transcribes the same table a second time from the same source**, because one
+transcription checked against itself passes however wrong it is. And one entry needs no table:
+the rounding arc is centred at `(r, r)` with radius `r`, so the point of it nearest the sharp edge
+is at `r · (1 − 1/√2)` on both axes — exactly where upstream's `cutfact` puts `BACK+RIGHT`. If
+both transcriptions were wrong the same way, that one still says so.
+
+The 2-D profiles are the easy half and were still wrong by omission: upstream passes
+`two_d=true, path=path`, which is **extent** anchoring on the outline, and
+`pybosl2._anchoring.path_anchor_2d(…, HULL)` has been exactly that arithmetic since T159. For an
+L-shaped mask profile the distinction is not academic — a bounding-box corner of one is a point no
+part of the mask reaches.
+
+### Nothing existing moves
+
+`anchor=CENTER` resolves to the geometry's own centre point, which for both of these is the origin,
+so the default is a **no-op** — upstream's too. That is what lets a mask keep sitting in the corner
+it cuts (D-10 is about shapes, not cutters) and what makes the change invisible to `edge_profile`,
+`corner_profile`, `face_profile`, `Mask3D`, `cubetruss` and `tripod_mounts`, none of which pass an
+anchor. `test_the_centre_anchor_moves_nothing` is that guarantee, per profile.
+
+### The measurement
+
+`masks.scad` is the third file triaged argument by argument, and the first read because the scan
+pointed at it:
+
+| | before | after |
+|---|---|---|
+| reachable, of 2514 compared | 1537 | **1556** |
+| triaged gaps (now 3 files) | 91 | **124** |
+| unread upper bound | 886 | **834** |
+| `masks.scad` | 52, unread | **36**, each with a note |
+
+Triaging corrected the scan twice, both in the direction a vocabulary table is allowed to err:
+
+* `except` expands to **`except_corners` as well as `except_edges`** — the port says which kind of
+  thing is being excluded — so `corner_profile(except=)` was a false alarm.
+* `mask2d_chamfer`'s `x`, `y` and `w` are S-26c's renames to `width`/`height`, recorded against
+  that one callable rather than globally, because `x` and `y` are coordinates elsewhere in BOSL2
+  (`mask2d_dovetail` takes both meanings in one signature).
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_the_anchor_lands_where_bosl2_puts_it` | all 27 override entries, transcribed twice |
+| `test_the_diagonal_anchor_is_the_arcs_own_point` | the one entry derived, not transcribed |
+| `test_bosl2s_own_documented_example_lands_on_the_cube_it_cuts` | `anchor=BOTTOM` against `cube(100)` |
+| `test_the_chamfer_cutter_anchors_on_the_box_upstream_declares` | the plain `size=`, and that `excess` does not move it |
+| `test_the_spin_turns_about_the_anchor_and_not_about_the_corner` | `attachable`'s order, both ways |
+| `test_the_orient_sends_the_cutters_axis_where_it_is_pointed` | `orient` |
+| `test_fillet_forwards_all_three` | the forward, against the mask |
+| `test_a_profiles_anchor_lands_on_its_own_outline` | extent anchoring, not the box |
+| `test_a_profile_spins_about_the_origin_after_it_is_anchored` | 2-D spin as a point reflection |
+| `test_the_centre_anchor_moves_nothing` (×2) | every existing caller is unaffected |
+| `test_every_mask_constructor_can_be_placed` | the family-wide statement, keyword-only |
+| `test_an_anchor_moves_the_cutter` | a declared option that does something (PLAN X-8) |
+| `test_the_two_backends_place_a_mask_identically` | PAR-5, through the façade |
+| `test_the_scan_no_longer_reports_the_placement_arguments` | the measurement that opened the task |
+
+Three negative controls were run against the implementation: reading the anchor off the declared
+`[1, 1, length]` box fails 26 cases, box anchoring for the 2-D profiles fails 6, and spinning
+before the anchor move fails exactly the one test about the order.
+
+### One defect the new example found
+
+`rounding_edge_mask` had no rendering example, which PLAN §5 asks of anything that produces
+geometry, so this task added BOSL2's own documented one. The repo type-checks every docstring
+example under `mypy --strict`, and it failed:
+
+```
+error: Unsupported operand types for + ("Point" and "Anchor")
+```
+
+`Anchor.__add__` returns a `Point`, so a **three**-term anchor sum -- which is how a *corner* is
+named, and how this library writes it throughout its own tests -- asks `Point + Anchor` for the
+third term. It has always worked (an `Anchor` is iterable and indexable, so `np.asarray` builds a
+vector from it), but an `Anchor` is an `Enum` and not a `Sequence`, so the annotation turned it
+away. `tests/test_docstring_examples.py` says what to do about that: *"An example is user code --
+fix the signature it exercises, and never add a `# type: ignore` to an example"* (PLAN D-P5a). So
+`Point.__add__`, `__radd__`, `__sub__` and `__rsub__` accept an `Anchor`. No runtime change, and
+the three-term spelling now type-checks for callers too.
+
+### Found and not fixed
+
+* **`rounding_edge_mask` has no `ang`.** Upstream rounds an edge of any dihedral angle between 0
+  and 180; this port builds the right-angled cutter and `fillet` refuses anything else by name.
+  The override table is a function of `ang`, so the anchors and the geometry are one task.
+* **None of the family takes the `rounding`/`chamfer` arguments**, which treat the two *ends* of a
+  cutter so it can be blended into the face it stops at — six arguments on `rounding_edge_mask`
+  and the same six on `fillet`, which are one gap because the second forwards to the first.
+* **`edge_profile` sweeps a hardcoded `size[axis] + 0.1`** where upstream has an `excess`
+  argument, defaulting to 0.01. `face_profile` forwards to it and `edge_profile_asym` has it too.
+  A constant in the body where upstream has an argument.
+* **`corner_profile` has no `axis`**, so the corner cutter's profile is always read in the Z
+  corner; upstream turns it with `rot(±120, v=[1,1,1])` for X and Y.
+* **The 2-D profiles are missing the family arguments** `mask_angle` (the non-right-angled edge,
+  which is the same gap as `ang` above), `inset`, `flat_top`, `quarter_round`, `clip_angle` and
+  `bulge`, and the `cut`/`joint`/`h`/`height`/`d` spellings of their one dimension. `Mask2D.cove`
+  has no `diameter` where `Mask2D.roundover` has one, which is a D-5 row of its own.
+* **`fillet` defaults `excess` to 0.01 and `rounding_edge_mask` to 0.1.** Upstream's own two
+  spellings of this mask disagree the same way (the `function` form says 0.1, the `module` form
+  0.01), so this is inherited rather than invented — but two cutters that differ by 0.09 mm
+  depending on which name you call is a C-21 question.
+* **`pybosl2/sdf/shapes3d.py::rounding_edge_mask` is a second, simplified implementation** (one
+  radius, no taper) that nothing in the package, the tests or the docs calls. The façade one
+  builds on either backend, so this looks like a leftover rather than a backend specialisation.
+* **Three of the six 2-D profiles have no upstream name the scan can compare.** `mask2d_tear` and
+  `mask2d_step` build what upstream calls `mask2d_teardrop` and `mask2d_rabbet` — a B2-3 question,
+  since BOSL2's names are meant to be kept — and upstream has no `mask2d_groove` at all. All three
+  gained `anchor` and `spin` anyway, because one family takes one vocabulary (C-21); none of the
+  three appears in the scan's gap table, which only compares names that match.
+* **`Mask3D.roundover`, `.chamfer` and `.groove` still take none of the three**, and S-26's new
+  sentence is scoped to exclude them on purpose: upstream has no module of any of those names, so
+  there is no `attachable()` call to read an anchor box off. `reorient` over their own bounding box
+  is *a* rule, not *the* rule, and it is not even a safe no-op — `reorient` centres on the box
+  first, which moves a cutter that is not centred on its own box. T160 measured three candidate
+  rules before picking one for `cross`; the same is owed here.
+* **Three upstream 2-D profiles are not ported:** `mask2d_smooth` (a continuous-curvature
+  roundover with a `k` parameter), `mask2d_dovetail` and `mask2d_ogee`. That is the coverage
+  table's question rather than this scan's — the scan only looks at names that exist here — but it
+  came out of reading the file, so it is recorded here.
+
 ## T164 — The arguments upstream has ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked rather than
@@ -8888,9 +9069,11 @@ identically and the negative control failed. The points sit inside the letters i
   its figure means anything, and the big ones are concentrated: `threading.scad` 218,
   `rounding.scad` 176, `skin.scad` 96, `partitions.scad` 71, `masks.scad` 52, `drawing.scad` 41.
   A file at a time is the natural unit, and each one is a task-sized piece of reading.
-* **`fillet` takes no `anchor`, `spin` or `orient` at all**, which C-12 asks of every shape, and
-  none of the rounding/chamfer family upstream forwards to `rounding_edge_mask`. Nine arguments,
-  and the attachment three are the part that matters.
+* **`fillet` takes no `anchor`, `spin` or `orient` at all**, and none of the rounding/chamfer
+  family upstream forwards to `rounding_edge_mask`. Nine arguments, and the attachment three are
+  the part that matters. **Closed by [T165](#t165--the-masks-nothing-could-place-)**, which found
+  the same three missing on all nine of the port's mask constructors; the rounding/chamfer family
+  is still open. The requirement is S-26 rather than C-12, which is about attached *children*.
 * **`trapezoid` has no `atype`.** It is the third of BOSL2's three shapes offering the
   box-or-perimeter anchor vocabulary; T160 found `squircle` had none and gave it one, and
   `norm_perim_atype` is already the shared validator, so this is the smallest of the open rows.
