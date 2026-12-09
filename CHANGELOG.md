@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2514 arguments on the 251 upstream names that exist here, **1556 can be given**; 124 of the
+  the 2514 arguments on the 251 upstream names that exist here, **1559 can be given**; 121 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -324,6 +324,17 @@ exactly what it built; only `inspect.signature(...)` differs.
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
 
 ### New features
+
+- **An edge that is not a right angle can be rounded.** BOSL2's masks take the dihedral angle of
+  the edge -- `rounding_edge_mask(ang=)`, `mask2d_roundover(mask_angle=)`, `fillet(angle=)` -- and
+  this port built only the right-angled cutter. `fillet` did not merely lack the argument: it
+  **refused**, with "only 90-degree edges (angle=90) are supported in this port", so a prismoid's
+  sloped edge or a pie slice's apex could not be rounded at all. All three take it now, strictly
+  between 0 and 180, and `Mask2D.roundover` also takes `flat_top`. The rounding meets each face
+  `radius / tan(angle / 2)` from the corner, so an acute edge needs a wider mask for the same
+  radius -- and the anchor box moves with it. **The right-angled mask is unchanged bit-for-bit**,
+  which is asserted against a transcription of the implementation it replaced rather than against
+  the new formula.
 
 - **Every mask constructor can now be placed where you say.** All twenty of BOSL2's masks take
   `anchor` and `spin`, and the twelve 3-D ones `orient`; none of this port's nine took any of the three,

@@ -794,17 +794,20 @@ def fillet(
     rather than anything the function does, which is the defect T50 found in `arc` (SPEC B-4,
     PAR-1). A *tapered* fillet still refuses on a field backend, from the mask, under its own name.
 
-    A cutter you subtract to round a 90-degree edge (the concave complement of a rounded corner).
-    Built like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with
-    +X/+Y into the material, centred along its own Z, and moved from there by ``anchor``, ``spin``
-    and ``orient`` (T165; before that the three were missing and a caller had to compose the
-    transforms itself). Only 90-degree edges are ported (BOSL2's ``angle`` for other dihedral
-    angles is not).
+    A cutter you subtract to round an edge (the concave complement of a rounded corner). Built
+    like ``rounding_edge_mask`` and placed like it -- the sharp edge on the Z axis with the first
+    face along +X and the second ``angle`` degrees counterclockwise from it, centred along its own
+    Z, and moved from there by ``anchor``, ``spin`` and ``orient`` (T165; before that the three
+    were missing and a caller had to compose the transforms itself).
+
+    ``angle`` was refused by name for anything but 90 until T166, which is why it is a plain
+    forward now rather than a check.
 
     Args:
         length: Length of the cutter along its axis (default 1).
         radius: Rounding radius (both ends).
-        angle: Angle in degrees between the two faces the fillet sits in.
+        angle: Angle in degrees between the two faces the fillet sits in (default 90). Must be
+            strictly between 0 and 180 -- 0 and 180 are not edges.
         radius1: Rounding radius at the first end, for a tapered cutter.
         radius2: Rounding radius at the second end, for a tapered cutter.
         diameter: Rounding diameter (both ends).
@@ -835,11 +838,13 @@ def fillet(
     """
     from . import masking
 
-    if not (angle == 90):
-        raise Bosl2ValueError("fillet(): only 90-degree edges (angle=90) are supported in this port.")
+    # The same shared check the mask applies, called here so the message names `fillet(angle=)`
+    # rather than the function this forwards to (SPEC E-2).
+    masking._check_mask_angle(angle, "fillet()", "angle")
     return masking.rounding_edge_mask(
         length=length,
         height=height,
+        angle=angle,
         radius=radius,
         radius1=radius1,
         radius2=radius2,

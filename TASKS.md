@@ -50,6 +50,7 @@ spec renumbers as items close, and all but S-46a have.
 | 28 | B2-1 / B-9 / D-5 | [T163](#t163--the-argument-that-says-what-a-size-means-) ✅ | M |
 | 29 | B2-1 / C-21 | [T164](#t164--the-arguments-upstream-has-) ✅ | L |
 | 30 | S-26 / B2-1 | [T165](#t165--the-masks-nothing-could-place-) ✅ | M |
+| 31 | B2-1 / G-8 | [T166](#t166--the-edge-that-is-not-a-right-angle-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8729,6 +8730,165 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T166 — The edge that is not a right angle ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), G-8 (a
+parameter the port advertises but does not build refuses as *unimplemented*, not as bad input),
+S-26 (masks are first-class shapes), E-2 (a message names the fix).
+
+**Why:** T165 read `masks.scad` and recorded the same quantity missing under three names:
+
+| upstream | spelled | this port, before |
+|---|---|---|
+| `rounding_edge_mask(ang=)` | the dihedral angle of the edge | absent |
+| `mask2d_roundover(mask_angle=)` | the same angle, on the 2-D profile | absent |
+| `fillet(angle=)` | the same angle again | **refused** anything but 90 |
+
+`fillet` did not merely lack it. It raised:
+
+```
+fillet(): only 90-degree edges (angle=90) are supported in this port.
+```
+
+so a prismoid's sloped edge, a pie slice's apex, or any edge of a non-box solid could not be
+rounded by this library at all — and BOSL2's own documented example is exactly that:
+
+```python
+# masks.scad, the Example under rounding_edge_mask:
+#   difference() { pie_slice(ang=70, h=50, d=100, center=true);
+#                  #rounding_edge_mask(h=51, r=20.0, ang=70, $fn=32); }
+```
+
+### The geometry is one substitution
+
+For a corner of angle `a`, a rounding of radius `r`:
+
+| | general | at `a = 90` |
+|---|---|---|
+| meets each face at | `joint = r / tan(a/2)` | `r` |
+| arc centred along the bisector at | `r / sin(a/2)` | `r·√2` |
+| arc sweeps | `180 − a` | `90` |
+
+The right-angled numbers are what the hardcoded construction wrote out, so **the 90-degree
+profile has to come out bit-for-bit unchanged** — and `test_the_right_angled_mask_is_unchanged`
+asserts that against a *transcription of the implementation that was replaced*, at four radii ×
+two insets. A test that re-derived the new formula would pass however far it had drifted.
+
+`arc(corner=P0-P1-P2, radius=)` was already ported and is upstream's own construct, so the bend
+itself needed no new code; `_mask_corner` and `_mask_skirt` are upstream's `_inset_corner` split
+in two, and `flat_top` came with them. T165's 27-entry anchor table generalised the same way,
+because every entry is really a function of `joint`: left at 90 degrees it puts `anchor=RIGHT`
+**2.4 radii** adrift on a 45-degree edge.
+
+### The end-to-end measurement
+
+A cross-section check cannot see whether the cutter was aimed correctly *in the solid*, so the
+decisive test cuts a real pie slice and measures the **apex clearance** — round a corner of angle
+`a` with radius `r` and the nearest remaining material sits `r/sin(a/2) − r` from the edge:
+
+| wedge | mask 70° | mask 90° | mask 120° | wanted |
+|---|---|---|---|---|
+| 70° | **14.883** | 8.284 | 3.140 | 14.869 |
+| 90° | 0.292 | **8.284** | 3.140 | 8.284 |
+| 120° | 0.131 | 0.200 | **3.140** | 3.094 |
+
+It discriminates in **both** directions. The obvious alternative — "does the cutter fit inside the
+solid?" — does not: a *narrower* mask always fits inside a wider wedge without rounding it, and
+measured 0.131 mm of clearance where 3.094 was wanted while leaking only 14 mm³ out of a 120°
+wedge against the correct mask's 11 mm³.
+
+### One negative control found a hole in the tests, not in the code
+
+Three controls were run against the implementation:
+
+| control | fails |
+|---|---|
+| the anchor table left at 90 degrees (what T165 shipped) | 4 cases |
+| the cutter forgets to pass the angle to its cross-section | 8 cases |
+| the joint distance taken as the radius itself | **nothing, at first** |
+
+The third is the interesting one. `arc(corner=...)` reads only the two legs' **directions**, not
+their lengths, so getting the joint distance wrong leaves the bend, the tangency, the enclosed
+area and the cut solid all correct — and moves only the excess skirt. Every other geometry
+measurement in the file used `excess=0` to keep its closed forms clean, which collapses the skirt
+onto the face and hides the error exactly. `test_the_skirt_stands_exactly_the_excess_off_both_faces`
+pins it now: the point under the first face is the **mitred corner of both faces offset outward**,
+and the point past the second stands the excess off it perpendicularly, directly out from the
+tangent point. That control now fails four cases — and not the 90-degree one, where `tan(45) = 1`
+makes the two definitions the same number.
+
+Writing that test also caught a sign error in my own first version of it: the second face's
+outward normal is `(sin a, −cos a)`, and I had used `(−sin a, cos a)`, which reports every
+distance negated. Five cases failed against a correct implementation before the signs were fixed.
+
+### The refusal was also the wrong kind
+
+SPEC G-8 asks for a `Bosl2NotImplementedError` where the port advertises a parameter it does not
+build. `fillet(angle=)` raised a `Bosl2ValueError`, which says *bad input* — so it never entered
+`tests/test_unimplemented.py`'s list, nothing counted it as debt, and **the only instrument that
+found it was T164's argument scan**, which sees a declared argument and cannot see what the body
+does with it. A gap recorded as a validation rule is a gap nothing is ratcheting.
+
+The angle is validated once now, in a shared `_check_mask_angle`, which takes the *caller's*
+spelling of the argument so that somebody who wrote `angle=` is not told about `mask_angle`
+(SPEC E-2). `fillet` calls it directly before forwarding, for the same reason.
+
+### The measurement
+
+| | before | after |
+|---|---|---|
+| reachable, of 2514 compared | 1556 | **1559** |
+| triaged gaps | 124 | **121** |
+| `masks.scad` | 36 | **33** |
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_the_right_angled_mask_is_unchanged` | the default case moved no geometry, against the old code |
+| `test_flat_top_is_a_no_op_at_a_right_angle` | why the argument could be absent this long |
+| `test_the_rounding_meets_each_face_at_the_joint` | `r / tan(a/2)`, the number it all turns on |
+| `test_the_bend_is_exactly_one_radius_from_its_centre` | tangency, which the joint alone does not give |
+| `test_the_skirt_stands_exactly_the_excess_off_both_faces` | the one thing the joint distance sets |
+| `test_the_enclosed_area_converges_to_the_closed_form` | the kite less the sector, and that refining converges |
+| `test_the_profile_is_a_simple_polygon` | T89/T90's defect, at every angle |
+| `test_the_cutter_reaches_the_joint_distance_along_the_first_face` | the extrusion inherits the section |
+| `test_the_anchor_box_follows_the_angle` | T165's table, generalised |
+| `test_the_mask_rounds_the_wedge_it_is_aimed_at` | end-to-end, through a real boolean |
+| `test_a_mask_of_the_wrong_angle_leaves_the_edge_wrong` | its control, failing both ways |
+| `test_the_two_backends_build_the_same_angled_cutter` | PAR-5 |
+| `test_fillet_builds_the_angle_it_used_to_refuse` | the refusal lifted, against the mask |
+| `test_an_angle_that_is_not_an_edge_is_refused_naming_the_argument_the_caller_wrote` | E-2, three spellings |
+| `test_the_scan_no_longer_reports_the_angle` | the measurement that opened the task |
+
+`tests/test_shapes3d.py::test_fillet_rejects_non_right_angle` became
+`test_fillet_builds_any_angle_two_faces_can_meet_at`, kept in place so the row where the refusal
+was pinned now pins the feature.
+
+### Found and not fixed
+
+* **`mask2d_cove` and `mask2d_chamfer` take no `mask_angle` or `flat_top`.** This is now the
+  smallest open row in the file and the helpers are already shared: `_mask_corner` and
+  `_mask_skirt` are general. What is *not* shared is the curve — a cove is a sector centred on the
+  vertex and a chamfer is a chord, so each needs its own reading of upstream's body rather than a
+  forward to this one.
+* **`rounding_edge_mask` and `fillet` still take no `rounding`/`chamfer`**, the treatments that
+  blend the two *ends* of a cutter into the face it stops at. Twelve arguments, one gap.
+* **`mask2d_roundover` still has no `cut`, `joint`, `h`/`height`, `quarter_round` or
+  `clip_angle`.** The first three are spellings of the one dimension (a D-5 family); `height` is
+  the other half of what `flat_top` is for, since matching roundings across edges of *different*
+  angle needs both, so the docstring says plainly that only one half is ported.
+* **At `excess=0` the roundover profile is degenerate rather than simple** — the skirt collapses
+  onto the faces and the path touches itself. Upstream guards this with a `deduplicate` call.
+  Pre-existing and family-wide: measured on all five profiles, `chamfer` and `cove` carry
+  duplicate vertices at `excess=0` too. Not this task's subject, and `excess=0` is a legal value,
+  so it is a defect rather than a limit.
+* **Nothing measures this port's masks against upstream's *vertices*.** Every check here is a
+  closed form or a property. BOSL2's own `rounding_edge_mask` builds a VNF by a different route
+  (a swept `pathlist` rather than an extruded profile), so the two agree on tangency, joint
+  distance and anchors without agreeing point for point, and no instrument in this repository can
+  say whether that difference matters.
+
 ## T165 — The masks nothing could place ✅
 
 **Requirement:** SPEC S-26 (2-D and 3-D masks are first-class shapes), B2-1 (feature compatible
@@ -8874,6 +9034,7 @@ the three-term spelling now type-checks for callers too.
 * **`rounding_edge_mask` has no `ang`.** Upstream rounds an edge of any dihedral angle between 0
   and 180; this port builds the right-angled cutter and `fillet` refuses anything else by name.
   The override table is a function of `ang`, so the anchors and the geometry are one task.
+  **Closed by [T166](#t166--the-edge-that-is-not-a-right-angle-)**, and they were indeed one task.
 * **None of the family takes the `rounding`/`chamfer` arguments**, which treat the two *ends* of a
   cutter so it can be blended into the face it stops at — six arguments on `rounding_edge_mask`
   and the same six on `fillet`, which are one gap because the second forwards to the first.
