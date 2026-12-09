@@ -93,6 +93,96 @@ _osphere = native("sphere")
 #     on the two radii. `_rounding_edge_anchor` is that table.
 
 
+def _mask_corner(mask_angle: float, joint: float, inset: tuple[float, float]) -> list[list[float]]:
+    """Return the corner ``[on the second leg, the vertex, on the first leg]`` a 2-D mask fills.
+
+    BOSL2's 2-D masks are documented against one frame: the corner at the origin, the first face
+    along +X, and the second *mask_angle* degrees counterclockwise from it. At 90 degrees that is
+    the +X/+Y quadrant every mask in this port used to assume.
+
+    *joint* is how far along each face the rounding meets it, and `inset` moves the whole corner
+    out of the material -- upstream's `_inset_corner`, whose `vertex` term is what makes an inset
+    mask still meet both faces when they are not perpendicular.
+
+    Args:
+        mask_angle: the angle between the two faces, in degrees.
+        joint: the distance from the vertex to where the treatment meets each face.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+
+    Returns:
+        The three points, in the order `arc(corner=...)` wants them.
+
+    """
+    rad = math.radians(mask_angle)
+    # `inset.y/tan(mask_angle)` is zero at a right angle, which is why a hardcoded 90-degree mask
+    # could add the inset to each axis independently and still be right.
+    vx = inset[0] / math.sin(rad) + (inset[1] / math.tan(rad) if mask_angle != 90 else 0.0)
+    vy = inset[1]
+    return [
+        [vx + joint * math.cos(rad), vy + joint * math.sin(rad)],
+        [vx, vy],
+        [vx + joint, vy],
+    ]
+
+
+def _mask_skirt(
+    corner: list[list[float]],
+    mask_angle: float,
+    inset: tuple[float, float],
+    excess: float,
+    flat_top: bool,
+) -> list[list[float]]:
+    """Return the two points that carry a 2-D mask's flat sides past the faces it cuts.
+
+    The *excess* skirt: upstream's `_inset_corner` returns these as its `outside` list, and they
+    are the reason a mask boolean comes out clean instead of leaving a film on the surface. The
+    first runs under the first face, the second past the second face -- or straight back, if
+    *flat_top*, which is what lets masks of different angles meet at the same height.
+
+    Args:
+        corner: the three points from :func:`_mask_corner`.
+        mask_angle: the angle between the two faces, in degrees.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+        excess: how far past each face the flat sides run.
+        flat_top: cut the far side off square rather than following the second face.
+
+    Returns:
+        The two points, in path order.
+
+    """
+    rad = math.radians(mask_angle)
+    under = [-excess / math.tan(rad / 2), -excess]
+    if flat_top:
+        past = [corner[0][0] - (excess + inset[0]) / math.sin(rad), corner[0][1]]
+    else:
+        out = _polar_to_xy(inset[0] + excess, 90 + mask_angle)
+        past = [corner[0][0] + out[0], corner[0][1] + out[1]]
+    return [under, past]
+
+
+def _check_mask_angle(mask_angle: float, who: str, param: str = "mask_angle") -> None:
+    """Raise unless *mask_angle* is an angle two faces can actually meet at.
+
+    *param* is passed because the same limit is reached through three different spellings --
+    `mask_angle` on the 2-D profiles, `angle` on the 3-D cutter and on `fillet` -- and a message
+    naming an argument the caller did not write is a message they cannot act on (SPEC E-2).
+
+    Args:
+        mask_angle: the angle to check, in degrees.
+        who: the caller's name, for the message.
+        param: what that caller spells this argument.
+
+    Raises:
+        Bosl2ValueError: if the angle is not strictly between 0 and 180 (SPEC E-4).
+
+    """
+    if not 0 < mask_angle < 180:
+        raise Bosl2ValueError(
+            f"{who}: {param} must be between 0 and 180 degrees, got {mask_angle}. It is the angle "
+            f"between the two faces meeting at the edge, so 0 and 180 are not edges."
+        )
+
+
 def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
     """Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.
 
@@ -122,6 +212,7 @@ def _rounding_edge_anchor(
     radius1: float,
     radius2: float,
     length: float,
+    mask_angle: float = 90,
 ) -> list[float]:
     """Return the point on a rounding edge mask that *anchor* names, in the mask's own frame.
 
@@ -132,15 +223,18 @@ def _rounding_edge_anchor(
     millimetre from the axis whatever the radius, which is why this table is transcribed rather
     than approximated.
 
-    Only the right-angled mask is ported (`ang` is not), so each of upstream's 27 entries is
-    evaluated at ``ang == 90``: `tan(ang/2)` is 1, the second face lies in the +Y plane, and
-    `cutfact`, the factor that places the diagonal corner anchors, is ``1/sin(45) - 1``.
+    Each of upstream's 27 entries is a function of *mask_angle*: the treatment meets each face
+    `r / tan(ang/2)` from the corner, the second face lies `ang` degrees counterclockwise from +X,
+    and `cutfact`, the factor placing the diagonal corner anchors, is ``1/sin(ang/2) - 1``. T165
+    transcribed the table at the right angle, which was the only one this port built; T166
+    generalised it with the geometry.
 
     Args:
         anchor: the anchor to resolve (SPEC C-10).
         radius1: the radius at the -Z end.
         radius2: the radius at the +Z end.
         length: the length along Z.
+        mask_angle: the angle between the two faces, in degrees.
 
     Returns:
         The ``[x, y, z]`` point, in the mask's own unmoved frame.
@@ -151,25 +245,28 @@ def _rounding_edge_anchor(
     # The radius that governs this end: r1 at the bottom, r2 at the top, their mean across the
     # middle -- the same rule `anchor_offset_cyl` uses along a tapered cylinder.
     r_end = radius1 if z < 0 else (radius2 if z > 0 else (radius1 + radius2) / 2)
-    # A flat face's anchor sits at the middle of that face; the far edge's is at its full reach.
-    mid, far = r_end / 2, r_end
+    half = math.radians(mask_angle / 2)
+    # How far along each face the rounding reaches. At a right angle this is the radius itself,
+    # which is why the first transcription of this table could use `r_end` directly.
+    joint = r_end / math.tan(half)
+    second = (math.cos(math.radians(mask_angle)), math.sin(math.radians(mask_angle)))
     if x > 0 and y > 0:
-        # The diagonal, out along the bisector to where the arc cuts the corner off.
-        reach = (math.sqrt(2.0) - 1.0) * far / math.sqrt(2.0)
-        return [reach, reach, zoff]
+        # The diagonal: out along the bisector to where the arc cuts the corner off.
+        reach = (1.0 / math.sin(half) - 1.0) * r_end
+        return [reach * math.cos(half), reach * math.sin(half), zoff]
     if x > 0:
-        # RIGHT and RIGHT+FWD: the far end of the first flat face.
-        return [far, 0.0, zoff]
+        # RIGHT and RIGHT+FWD: the far end of the first face, which is the +X axis.
+        return [joint, 0.0, zoff]
     if y > 0:
-        # BACK and BACK+LEFT: the far end of the second one.
-        return [0.0, far, zoff]
+        # BACK and BACK+LEFT: the far end of the second face, `mask_angle` round from it.
+        return [joint * second[0], joint * second[1], zoff]
     if x < 0 and y < 0:
         # The sharp edge itself -- the corner this cutter is aimed at.
         return [0.0, 0.0, zoff]
     if x < 0:
-        return [0.0, mid, zoff]
+        return [joint / 2 * second[0], joint / 2 * second[1], zoff]
     if y < 0:
-        return [mid, 0.0, zoff]
+        return [joint / 2, 0.0, zoff]
     return [0.0, 0.0, zoff]
 
 
@@ -215,6 +312,7 @@ def rounding_edge_mask(
     height: float | None = None,
     excess: float = 0.1,
     *,
+    angle: float = 90,
     anchor: Anchor | Sequence[float] = Anchor.CENTER,
     spin: float = 0,
     orient: Anchor | Sequence[float] = Anchor.TOP,
@@ -223,6 +321,10 @@ def rounding_edge_mask(
     fs: float | None = None,
 ) -> "Solid":
     """Return a standalone 3-D edge-rounding cutter of length *length*, on the active backend.
+
+    The cutter lies along Z with the sharp edge it rounds on that axis, the first face along +X
+    and the second *angle* degrees counterclockwise from it -- the frame BOSL2 documents its masks
+    against.
 
     Args:
         length: Length of the cutter along its axis (default 1).
@@ -234,6 +336,9 @@ def rounding_edge_mask(
         diameter1: Rounding diameter at the first end.
         diameter2: Rounding diameter at the second end.
         excess: Amount the flat sides extend past the origin (default 0.1).
+        angle: Angle between the two faces meeting at the edge, in degrees (default 90). The
+            rounding meets each face ``radius / tan(angle / 2)`` from the corner, so an acute edge
+            needs a wider cutter for the same radius -- and the anchor box moves with it.
         anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``).
             The anchor box is BOSL2's own: the quadrant the cutter fills, so ``Anchor.RIGHT`` is
             the far edge of the flat face and ``Anchor.LEFT + Anchor.FRONT`` is the sharp edge
@@ -249,6 +354,7 @@ def rounding_edge_mask(
         The cutter, built by whichever backend is active.
 
     Raises:
+        Bosl2ValueError: If *angle* is not strictly between 0 and 180.
         UnsupportedByBackendError: If a taper (*radius1* differing from *radius2*) is asked for on
             a backend whose extruder has no `scale`.
 
@@ -266,8 +372,21 @@ def rounding_edge_mask(
             block = cuboid([100, 100, 100], anchor=corner)
             (block - rounding_edge_mask(length=100, radius=25, anchor=Anchor.BOTTOM)).show()
 
+        An edge that is not a right angle, which is BOSL2's own example for the argument: a
+        70-degree wedge with its apex rounded. The cutter has to be told the same 70 degrees, or
+        it rounds the wrong shape -- a 90-degree cutter here would slice past both faces.
+
+        .. pythonscad-example::
+
+            from pybosl2.masking import rounding_edge_mask
+            from pybosl2.solid import pie_slice
+
+            wedge = pie_slice(angle=70, height=40, diameter=80, center=True)
+            (wedge - rounding_edge_mask(length=41, radius=12, angle=70)).show()
+
     """
     length = length if length is not None else (height if height is not None else 1.0)
+    _check_mask_angle(angle, "rounding_edge_mask()", "angle")
     rad1 = _pick_radius(
         radius1=radius1,
         diameter1=diameter1,
@@ -290,13 +409,13 @@ def rounding_edge_mask(
     # the taper itself was being dropped (T123) -- both ends were the larger radius, and a mask
     # that cuts *something* near an edge looks like a mask that works.
     base, tip = (rad1, rad2) if rad1 >= rad2 else (rad2, rad1)
-    cross = mask2d_roundover(base, excess=excess, fn=fn, fa=fa, fs=fs)
+    cross = mask2d_roundover(base, excess=excess, mask_angle=angle, fn=fn, fa=fa, fs=fs)
     scale = tip / base if base else 1.0
 
     shape = _extrude_rim_cross_section(cross, length, scale)
     if rad1 < rad2:
         shape = shape.mirror([0, 0, 1])
-    return _place_mask3d(shape, _rounding_edge_anchor(anchor, rad1, rad2, length), spin, orient)
+    return _place_mask3d(shape, _rounding_edge_anchor(anchor, rad1, rad2, length, angle), spin, orient)
 
 
 def chamfer_edge_mask(
@@ -813,19 +932,35 @@ class Mask2D:
         excess: float = 0.01,
         diameter: float | None = None,
         *,
+        mask_angle: float = 90,
+        flat_top: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
     ) -> "Path2D":
-        """Return the 2-D L-shaped cutter cross-section for rounding a 90-degree edge/corner to radius *radius*.
+        """Return the 2-D cutter cross-section that rounds an edge to radius *radius*.
+
+        The corner sits at the origin with the first face along +X and the second *mask_angle*
+        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask
+        against. At the default right angle that is the +X/+Y quadrant.
 
         Args:
             radius: Rounding radius.
             inset: Scalar or ``(x, y)`` inset of the rounding center from the corner (default 0).
             excess: Amount the flat sides extend past the origin, for a clean boolean cut (default 0.01).
             diameter: Rounding diameter (alternative to *radius*).
+            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).
+                Below 90 is an acute edge and above it an obtuse one -- the rounding meets each
+                face ``radius / tan(mask_angle / 2)`` from the corner, so an acute edge needs a
+                wider mask for the same radius (SPEC B2-1).
+            flat_top: Cut the far side of the mask off square -- keeping it at the corner's own
+                height -- instead of carrying it perpendicular to the second face. A no-op at
+                ``mask_angle=90``, where the two are the same point. Upstream pairs this with its
+                ``height=`` spelling of the size to match roundings across edges of *different*
+                angle (the base of a prismoid); that spelling is not ported, so this is the half
+                of the pair that is.
             anchor: Which point of the profile to bring to the origin (default
                 ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
                 ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
@@ -838,24 +973,44 @@ class Mask2D:
         Returns:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
+        Raises:
+            Bosl2ValueError: If neither radius nor diameter is given, or *mask_angle* is not
+                strictly between 0 and 180.
+
+        Examples:
+            The same radius on an acute edge and an obtuse one, extruded so the two
+            cross-sections can be compared -- the acute one is far the wider of the two, because
+            the rounding has further to go along each face before it meets them:
+
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                sharp = polygon(Mask2D.roundover(4, mask_angle=60)).linear_extrude(height=10)
+                blunt = polygon(Mask2D.roundover(4, mask_angle=120)).linear_extrude(height=10)
+                (sharp | blunt.right(20)).show()
+
         """
+        from pybosl2.path2d import Path2D, arc
+
         if radius is None:
             if not (diameter is not None):
                 raise Bosl2ValueError("Mask2D.roundover(): must give radius or diameter")
             radius = diameter / 2
+        _check_mask_angle(mask_angle, "Mask2D.roundover()")
         rad = float(radius)
-        inset_x, inset_y = inset if isinstance(inset, tuple) else (float(inset), float(inset))
-        steps = max(1, int(quantup(_frag_count(rad, fn, fa, fs), 4) // 4))
-        step = 90.0 / steps
-        path = [
-            [rad + inset_x, -excess],
-            [-excess, -excess],
-            [-excess, rad + inset_y],
-        ]
-        for i in range(steps + 1):
-            p = _polar_to_xy(rad, 180 + i * step)
-            path.append([rad + inset_x + p[0], rad + inset_y + p[1]])
-        return _place_mask2d(path, anchor, spin)
+        ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
+        # The fillet arc sweeps `180 - mask_angle`, so its share of a full circle's fragments is
+        # that fraction. Rounding the full count up to a multiple of four first is what the
+        # right-angled version did, and keeping it means the 90-degree mask is unchanged to the
+        # last digit -- the arc is the same five segments it has always been.
+        full = quantup(_frag_count(rad, fn, fa, fs), 4)
+        steps = max(1, int(full * (180.0 - mask_angle) / 360.0))
+        corner = _mask_corner(mask_angle, rad / math.tan(math.radians(mask_angle / 2)), ins)
+        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
+        bend = arc(corner=Path2D(corner), radius=rad, count=steps + 1).to_list
+        return _place_mask2d([[bend[-1][0], -excess], under, past, *bend], anchor, spin)
 
     @staticmethod
     def chamfer(

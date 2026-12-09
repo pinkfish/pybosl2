@@ -275,11 +275,22 @@ def test_fillet_builds() -> None:
     assert s2[2] > 0
 
 
-def test_fillet_rejects_non_right_angle() -> None:
+def test_fillet_builds_any_angle_two_faces_can_meet_at() -> None:
+    """It refused anything but 90 until T166; an angle that is not an edge still refuses.
+
+    The geometry is measured in `tests/test_the_edge_that_is_not_a_right_angle.py`; this keeps the
+    row where the refusal used to be pinned, so the two cannot drift apart.
+    """
+    import math
+
     import pytest
 
-    with pytest.raises(ValueError, match=r"only 90\-degree edges \(angle=90\)"):
-        fillet(length=20, radius=6, angle=120)  # type: ignore[operator]
+    for angle in (45, 90, 120):
+        box = fillet(length=20, radius=6, angle=angle).bounds()  # type: ignore[operator]
+        # The rounding meets each face `radius / tan(angle / 2)` from the corner.
+        assert box.max_x == pytest.approx(6 / math.tan(math.radians(angle / 2)), abs=0.01)
+    with pytest.raises(ValueError, match=r"angle must be between 0 and 180"):
+        fillet(length=20, radius=6, angle=180)  # type: ignore[operator]
 
 
 def test_plot_revolution_taper_and_path() -> None:

@@ -63,6 +63,14 @@ enforced_by = [
     "tests/test_the_arguments_upstream_has.py::test_the_fixture_is_pinned_to_the_tree_the_coverage_table_pins",
     "tests/test_the_masks_that_nothing_could_place.py::test_the_scan_no_longer_reports_the_placement_arguments",
     "tests/test_the_masks_that_nothing_could_place.py::test_every_mask_constructor_can_be_placed",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_right_angled_mask_is_unchanged",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_rounding_meets_each_face_at_the_joint",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_bend_is_exactly_one_radius_from_its_centre",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_skirt_stands_exactly_the_excess_off_both_faces",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_mask_rounds_the_wedge_it_is_aimed_at",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_a_mask_of_the_wrong_angle_leaves_the_edge_wrong",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_anchor_box_follows_the_angle",
+    "tests/test_the_edge_that_is_not_a_right_angle.py::test_fillet_builds_the_angle_it_used_to_refuse",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -97,6 +105,14 @@ Of upstream's 2146 callables, **251 names exist here**, and of their 2514 argume
 **The renames are the part that had to be tested hardest, because a wrong one hides a gap.** BOSL2 writes OpenSCAD's abbreviations -- `r`, `d`, `or`, `cp`, `ang`, `cap_h`, `r_maj` -- and this port spells them out, so 53 rows of the scan's table say "these two names are one argument". A row with a typo in it would mark every instance of that argument reachable and nothing would say otherwise, which is strictly worse than a false alarm. So each row is asserted in both directions: the pybosl2 spelling must appear in some public signature, and the BOSL2 spelling in some upstream header, and neither side may be the *same* name as the other. Three rows failed those checks on the first run, all guesses of mine: `cp` claimed a `center_point` this port does not have, `n` claimed a `segments`, and `isize` renamed a name to itself -- a row that can never change an answer and reads as if it did.
 
 **The validation is the previous task.** With `em` put back out of reach by hand, the scan reports `shapes3d.scad:text3d` missing it; the same for `path_text`'s `language` and `script`, and for 2-D `text`'s `em`. So the instrument sees what the four existing B-9 instruments could not, which is the claim T163 recorded and could not check.
+
+**BOSL2 rounds an edge of any angle; this port built the right-angled one and refused the rest by name** (T166). `rounding_edge_mask` takes `ang`, `mask2d_roundover` takes `mask_angle`, `fillet` takes `angle` -- one quantity, the dihedral angle of the edge -- and T165 recorded all three as gaps while reading `masks.scad`. `fillet` did not merely lack it: it *refused*, so a prismoid's sloped edge or a pie slice's apex could not be rounded by this library at all.
+
+The geometry is one substitution. For a corner of angle `a` the rounding of radius `r` meets each face at `joint = r / tan(a/2)` and its arc is centred `r / sin(a/2)` along the bisector; at 90 degrees those are `r` and `r*sqrt(2)`, which is what the old hardcoded construction wrote out. So the right-angled profile comes out **bit-for-bit unchanged**, which is the first thing the tests assert -- against a transcription of the implementation that was replaced, because a test that re-derives the new formula would pass however far it had drifted. The anchor table T165 transcribed generalises the same way: every one of its 27 entries is really a function of `joint`, and an anchor table left at 90 degrees puts `anchor=RIGHT` 2.4 radii adrift on a 45-degree edge.
+
+**Three negative controls, and the second one found a hole in the tests rather than in the code.** An anchor table left at the right angle fails four cases, and a cutter that forgets to pass the angle down to its cross-section fails eight. Taking the joint distance to be the radius itself failed *nothing* on the first run: `arc(corner=...)` reads only the two legs' *directions*, so wrong leg lengths leave the bend, the tangency, the area and the cut solid all correct and move only the excess skirt -- which every other geometry measurement here hid by using `excess=0` to keep its closed forms clean. The skirt is pinned now, as the mitred corner of the two faces offset outward, and that control fails four cases.
+
+**The refusal was also the wrong kind, which is why nothing tracked it.** SPEC G-8 says a parameter the port advertises but does not build must refuse with a `Bosl2NotImplementedError`; `fillet(angle=)` raised a `Bosl2ValueError`, which says *bad input*. So it never entered `tests/test_unimplemented.py`'s list, nothing counted it as debt, and the only instrument that found it was the argument scan -- which sees a declared argument and cannot see what the body does with it. A gap recorded as a validation rule is a gap nothing is ratcheting.
 
 **The first gap the argument scan found by itself** (T165). `masks.scad` is the third file triaged argument by argument, and it was read because the scan pointed at it rather than because a port was being written: all twenty of BOSL2's mask constructors take `anchor` and `spin`, the twelve 3-D ones take `orient`, and not one of this port's nine took any of the three. That gap is *uniform across a whole ported file*, which is precisely what `docs/bosl2_coverage.rst` cannot show -- it has `masks.scad` as ported, and it is, module for module. The vocabulary is S-26's, and so is the fix.
 
