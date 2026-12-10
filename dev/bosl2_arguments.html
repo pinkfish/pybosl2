@@ -2295,10 +2295,10 @@ any of the three – so the whole family could only be placed by transforming it
 A gap that uniform is exactly what a file-level table cannot show: <code class="docutils literal notranslate"><span class="pre">masks.scad</span></code> has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of <em>any</em> angle, and this port built the right-angled cutter and refused the
-rest by name (T166).</p>
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).</p>
 <p>Checked against BOSL2 <strong>v2.0.791</strong> (tree <code class="docutils literal notranslate"><span class="pre">8158a70535ac</span></code>). 2146 upstream callables carry
 10453 arguments between them; 251 of those names exist in pybosl2 and are compared here,
-and <strong>1559 of their 2514 arguments can be given</strong>, by upstream’s own name or by the
+and <strong>1566 of their 2514 arguments can be given</strong>, by upstream’s own name or by the
 name this port spells it with.</p>
 <p>What the scan does not claim:</p>
 <ul class="simple">
@@ -2542,7 +2542,7 @@ names, not 53 missing features:</p>
 </tbody>
 </table>
 <h2 id="arguments-with-no-pybosl2-spelling">Arguments with no pybosl2 spelling<a class="headerlink" href="#arguments-with-no-pybosl2-spelling" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">masks.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes2d.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes3d.scad</span></code> are triaged argument by argument: each of the 121 below is a feature this port
+<p><code class="docutils literal notranslate"><span class="pre">masks.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes2d.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes3d.scad</span></code> are triaged argument by argument: each of the 114 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read – a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.</p>
@@ -2780,12 +2780,12 @@ is an upper bound until each row has been read against the source.</p>
 <td><p><cite>excess</cite>, as <cite>edge_profile</cite> above – it forwards to it – and <cite>axis</cite>, which it forwards to <cite>corner_profile</cite>.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_chamfer</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">edge</span></code>, <code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">inset</span></code>, <code class="docutils literal notranslate"><span class="pre">mask_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">flat_top</span></code></p></td>
-<td><p>the chamfer stated as an <cite>edge</cite> length and an <cite>angle</cite> rather than as two legs, and the arguments shared by the whole 2-D mask family: <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite> – the last two built on <cite>mask2d_roundover</cite> by T166, through helpers this one can reuse.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">edge</span></code>, <code class="docutils literal notranslate"><span class="pre">angle</span></code></p></td>
+<td><p>the chamfer stated as an <cite>edge</cite> length and an <cite>angle</cite> rather than as two legs – a five-way dimension resolution (law of sines, and a quadratic for the <cite>edge</cite> forms) where this port takes the two legs directly. <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite> were on this row until T167.</p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_cove</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">inset</span></code>, <code class="docutils literal notranslate"><span class="pre">mask_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">flat_top</span></code>, <code class="docutils literal notranslate"><span class="pre">bulge</span></code>, <code class="docutils literal notranslate"><span class="pre">d</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">quarter_round</span></code></p></td>
-<td><p><cite>bulge</cite>, which lifts the scoop off the circular arc, <cite>quarter_round</cite>, which cuts the corner square instead, the <cite>d</cite>/<cite>h</cite>/<cite>height</cite> spellings of its one dimension, and the family arguments <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite>. T166 built the last two on <cite>mask2d_roundover</cite> and left the shared corner helpers in place for this one and for <cite>mask2d_chamfer</cite>, whose general-angle forms are each their own curve.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">bulge</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">quarter_round</span></code></p></td>
+<td><p><cite>bulge</cite>, which lifts the scoop off the circular arc onto one through a point that far off the chord, <cite>quarter_round</cite>, which cuts the corner square instead, and the <cite>h</cite>/<cite>height</cite> spelling of its dimension. <cite>d</cite>, <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite> were on this row until T167.</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_roundover</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">cut</span></code>, <code class="docutils literal notranslate"><span class="pre">quarter_round</span></code>, <code class="docutils literal notranslate"><span class="pre">joint</span></code>, <code class="docutils literal notranslate"><span class="pre">clip_angle</span></code></p></td>

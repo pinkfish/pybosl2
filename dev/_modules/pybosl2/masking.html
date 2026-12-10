@@ -2279,33 +2279,49 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="c1">#     on the two radii. `_rounding_edge_anchor` is that table.</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">joint</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">inset</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]:</span>
-<span class="w">    </span><span class="sd">"""Return the corner ``[on the second leg, the vertex, on the first leg]`` a 2-D mask fills.</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_mask_corner</span><span class="p">(</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">joint</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">inset</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">second</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Return the corner ``[on the second face, the vertex, on the first face]`` a 2-D mask fills.</span>
 
 <span class="sd">    BOSL2's 2-D masks are documented against one frame: the corner at the origin, the first face</span>
 <span class="sd">    along +X, and the second *mask_angle* degrees counterclockwise from it. At 90 degrees that is</span>
 <span class="sd">    the +X/+Y quadrant every mask in this port used to assume.</span>
 
-<span class="sd">    *joint* is how far along each face the rounding meets it, and `inset` moves the whole corner</span>
-<span class="sd">    out of the material -- upstream's `_inset_corner`, whose `vertex` term is what makes an inset</span>
+<span class="sd">    *joint* is how far along the first face the treatment meets it, and *second* how far along the</span>
+<span class="sd">    other -- the same for a rounding or a cove, and two different numbers for a chamfer, which is</span>
+<span class="sd">    the one treatment of the three whose two legs are independent. `inset` moves the whole corner</span>
+<span class="sd">    out of the material: upstream's `_inset_corner`, whose `vertex` term is what makes an inset</span>
 <span class="sd">    mask still meet both faces when they are not perpendicular.</span>
+
+<span class="sd">    Where that distance comes from is the treatment's own business, and it differs:</span>
+
+<span class="sd">    * a **roundover** meets each face at ``radius / tan(mask_angle / 2)``, the tangent distance,</span>
+<span class="sd">      because its arc is tangent to both;</span>
+<span class="sd">    * a **cove** meets each at ``radius``, because its arc is centred on the vertex itself;</span>
+<span class="sd">    * a **chamfer** meets them at its two leg lengths, which the caller gives.</span>
 
 <span class="sd">    Args:</span>
 <span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
-<span class="sd">        joint: the distance from the vertex to where the treatment meets each face.</span>
+<span class="sd">        joint: the distance from the vertex to where the treatment meets the first face.</span>
 <span class="sd">        inset: how far the corner is moved out of the material, ``(x, y)``.</span>
+<span class="sd">        second: the same for the other face; *joint* when not given.</span>
 
 <span class="sd">    Returns:</span>
 <span class="sd">        The three points, in the order `arc(corner=...)` wants them.</span>
 
 <span class="sd">    """</span>
     <span class="n">rad</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span>
+    <span class="n">far</span> <span class="o">=</span> <span class="n">joint</span> <span class="k">if</span> <span class="n">second</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">second</span>
     <span class="c1"># `inset.y/tan(mask_angle)` is zero at a right angle, which is why a hardcoded 90-degree mask</span>
     <span class="c1"># could add the inset to each axis independently and still be right.</span>
     <span class="n">vx</span> <span class="o">=</span> <span class="n">inset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">inset</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span> <span class="k">if</span> <span class="n">mask_angle</span> <span class="o">!=</span> <span class="mi">90</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">)</span>
     <span class="n">vy</span> <span class="o">=</span> <span class="n">inset</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
     <span class="k">return</span> <span class="p">[</span>
-        <span class="p">[</span><span class="n">vx</span> <span class="o">+</span> <span class="n">joint</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">rad</span><span class="p">),</span> <span class="n">vy</span> <span class="o">+</span> <span class="n">joint</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">)],</span>
+        <span class="p">[</span><span class="n">vx</span> <span class="o">+</span> <span class="n">far</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">rad</span><span class="p">),</span> <span class="n">vy</span> <span class="o">+</span> <span class="n">far</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">)],</span>
         <span class="p">[</span><span class="n">vx</span><span class="p">,</span> <span class="n">vy</span><span class="p">],</span>
         <span class="p">[</span><span class="n">vx</span> <span class="o">+</span> <span class="n">joint</span><span class="p">,</span> <span class="n">vy</span><span class="p">],</span>
     <span class="p">]</span>
@@ -3229,6 +3245,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+        <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span><span class="p">,</span>
+        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
         <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
@@ -3243,6 +3262,13 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            height: Chamfer height, measured back along the second face (default: *width*, a</span>
 <span class="sd">                symmetric 45-degree chamfer).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            inset: Scalar or ``(x, y)`` inset of the chamfer from the corner (default 0).</span>
+<span class="sd">            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).</span>
+<span class="sd">                The two legs are measured along the faces, so they keep their lengths and it is</span>
+<span class="sd">                the *slant* between them that changes with the angle (SPEC B2-1).</span>
+<span class="sd">            flat_top: Cut the far side of the mask off square, keeping it at the corner's own</span>
+<span class="sd">                height, instead of carrying it perpendicular to the second face. A no-op at</span>
+<span class="sd">                ``mask_angle=90``.</span>
 <span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
 <span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
 <span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
@@ -3252,7 +3278,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
 
 <span class="sd">        Raises:</span>
-<span class="sd">            Bosl2ValueError: If *width* or a given *height* is not positive.</span>
+<span class="sd">            Bosl2ValueError: If *width* or a given *height* is not positive, if *mask_angle* is</span>
+<span class="sd">                not strictly between 0 and 180, or if the two legs cannot meet across an edge of</span>
+<span class="sd">                that angle.</span>
 
 <span class="sd">        Examples:</span>
 <span class="sd">            .. pythonscad-example::</span>
@@ -3267,34 +3295,74 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">y_val</span> <span class="o">=</span> <span class="n">width</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">height</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">y_val</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.chamfer(): height must be positive, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="n">pts</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">[</span><span class="n">width</span><span class="p">,</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">excess</span><span class="p">,</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">excess</span><span class="p">,</span> <span class="n">y_val</span><span class="p">],</span>
-            <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">y_val</span><span class="p">],</span>
-            <span class="p">[</span><span class="n">width</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">],</span>
-        <span class="p">]</span>
-        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">pts</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
+        <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.chamfer()"</span><span class="p">)</span>
+        <span class="n">ins</span> <span class="o">=</span> <span class="n">inset</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inset</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">))</span>
+        <span class="c1"># The two legs are independent here, which is what separates a chamfer from the other two</span>
+        <span class="c1"># treatments: a roundover and a cove each meet both faces at one distance derived from the</span>
+        <span class="c1"># radius, and a chamfer is told each leg. So the corner takes both.</span>
+        <span class="c1"># Upstream's two fit checks, which only ever fired at an angle this port could not build.</span>
+        <span class="c1"># The first is the chamfer itself: measured along the faces, the first leg has to reach</span>
+        <span class="c1"># further in x than the second leg's x-component, or the slanted face doubles back across</span>
+        <span class="c1"># the corner and the "chamfer" is a sliver on the wrong side of it. It is automatic at a</span>
+        <span class="c1"># right angle, where that component is zero, and at any obtuse angle, where it is</span>
+        <span class="c1"># negative -- which is why a port that built only right angles never needed it.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">width</span> <span class="o">&gt;</span> <span class="n">y_val</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)):</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Mask2D.chamfer(): a chamfer </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2"> wide and </span><span class="si">{</span><span class="n">y_val</span><span class="si">}</span><span class="s2"> high does not fit on an "</span>
+                <span class="sa">f</span><span class="s2">"edge of mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- the slanted face doubles back across the "</span>
+                <span class="sa">f</span><span class="s2">"corner. Width must exceed </span><span class="si">{</span><span class="n">y_val</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> "</span>
+                <span class="sa">f</span><span class="s2">"here; lengthen the width or shorten the height."</span>
+            <span class="p">)</span>
+        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">second</span><span class="o">=</span><span class="n">y_val</span><span class="p">)</span>
+        <span class="c1"># The second is the inset: a large enough y inset carries the corner back past the origin</span>
+        <span class="c1"># on an obtuse edge, where `inset.y / tan(mask_angle)` is negative.</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Mask2D.chamfer(): inset </span><span class="si">{</span><span class="n">ins</span><span class="si">}</span><span class="s2"> carries the corner back past the origin on an "</span>
+                <span class="sa">f</span><span class="s2">"edge of mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2">, so there is no chamfer left to cut. Reduce the "</span>
+                <span class="sa">f</span><span class="s2">"y inset or add x inset to make space."</span>
+            <span class="p">)</span>
+        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">corner</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">flat_top</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">([[</span><span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span> <span class="n">under</span><span class="p">,</span> <span class="n">past</span><span class="p">,</span> <span class="n">corner</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">]],</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.cove">
 <a class="viewcode-back" href="../../foundational/masking.html#pybosl2.masking.Mask2D.cove">[docs]</a>
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">cove</span><span class="p">(</span>
-        <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
+        <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
+        <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span><span class="p">,</span>
+        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
         <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the 2-D L-shaped cutter cross-section for a concave corner fillet (cove).</span>
+<span class="w">        </span><span class="sd">"""Return the 2-D cutter cross-section for a concave corner fillet (cove).</span>
+
+<span class="sd">        The corner sits at the origin with the first face along +X and the second *mask_angle*</span>
+<span class="sd">        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask</span>
+<span class="sd">        against. At the default right angle that is the +X/+Y quadrant.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            radius: Cove radius.</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            diameter: Cove diameter (alternative to *radius*; giving both is an error). `roundover`</span>
+<span class="sd">                has taken both spellings for releases and this took only the radius, which SPEC</span>
+<span class="sd">                D-5 asks of every dimension with two conventional names.</span>
+<span class="sd">            inset: Scalar or ``(x, y)`` inset of the scoop from the corner (default 0).</span>
+<span class="sd">            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).</span>
+<span class="sd">                The scoop's arc is centred on the corner itself, so -- unlike a roundover -- it</span>
+<span class="sd">                meets each face at exactly *radius* whatever the angle; what the angle changes is</span>
+<span class="sd">                how much of the disc the sector spans (SPEC B2-1).</span>
+<span class="sd">            flat_top: Cut the far side of the mask off square, keeping it at the corner's own</span>
+<span class="sd">                height, instead of carrying it perpendicular to the second face. A no-op at</span>
+<span class="sd">                ``mask_angle=90``.</span>
 <span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
 <span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
 <span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
@@ -3304,23 +3372,50 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.</span>
 <span class="sd">            fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.</span>
 
+<span class="sd">        Returns:</span>
+<span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
+
+<span class="sd">        Raises:</span>
+<span class="sd">            Bosl2ValueError: If neither radius nor diameter is given, if both are, or if</span>
+<span class="sd">                *mask_angle* is not strictly between 0 and 180.</span>
+
+<span class="sd">        Examples:</span>
+<span class="sd">            The same radius scooped out of an acute edge and an obtuse one, extruded so the two</span>
+<span class="sd">            can be compared -- here it is the *sector* that changes, not where the scoop meets</span>
+<span class="sd">            the faces:</span>
+
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                sharp = polygon(Mask2D.cove(4, mask_angle=60)).linear_extrude(height=10)</span>
+<span class="sd">                blunt = polygon(Mask2D.cove(4, mask_angle=120)).linear_extrude(height=10)</span>
+<span class="sd">                (sharp | blunt.right(16)).show()</span>
+
 <span class="sd">        """</span>
-        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span> <span class="o">//</span> <span class="mi">4</span><span class="p">))</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span><span class="p">,</span> <span class="n">arc</span>
+
+        <span class="n">rad</span> <span class="o">=</span> <span class="n">_pick_radius</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">rad</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"Mask2D.cove(): give radius= or diameter=."</span><span class="p">)</span>
+        <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.cove()"</span><span class="p">)</span>
+        <span class="n">ins</span> <span class="o">=</span> <span class="n">inset</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inset</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">))</span>
         <span class="c1"># The arc is centred on the corner, so it bulges *away* from it and the mask scoops the</span>
         <span class="c1"># corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,</span>
         <span class="c1"># as this was until T89, it is `Mask2D.roundover`'s arc exactly: the two came out the same</span>
         <span class="c1"># polygon, cove differing only by two duplicated vertices, so `cove_edges` rounded rather</span>
         <span class="c1"># than coved. The areas say which is which -- a roundover takes `r^2 - pi*r^2/4` off the</span>
         <span class="c1"># corner and a cove takes the quarter-disc `pi*r^2/4` itself.</span>
-        <span class="n">path</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="p">[</span><span class="n">radius</span><span class="p">,</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">excess</span><span class="p">,</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span>
-            <span class="p">[</span><span class="o">-</span><span class="n">excess</span><span class="p">,</span> <span class="n">radius</span><span class="p">],</span>
-        <span class="p">]</span>
-        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">):</span>
-            <span class="n">ang</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">90.0</span> <span class="o">-</span> <span class="p">(</span><span class="mf">90.0</span> <span class="o">*</span> <span class="n">i</span> <span class="o">/</span> <span class="n">steps</span><span class="p">))</span>
-            <span class="n">path</span><span class="o">.</span><span class="n">append</span><span class="p">([</span><span class="n">radius</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">ang</span><span class="p">),</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">ang</span><span class="p">)])</span>
-        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
+        <span class="c1">#</span>
+        <span class="c1"># Because the centre is the vertex, the scoop meets each face at `radius` rather than at</span>
+        <span class="c1"># the roundover's tangent distance, and the sector it sweeps is the mask angle itself.</span>
+        <span class="n">full</span> <span class="o">=</span> <span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span>
+        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">full</span> <span class="o">*</span> <span class="n">mask_angle</span> <span class="o">/</span> <span class="mf">360.0</span><span class="p">))</span>
+        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">rad</span><span class="p">,</span> <span class="n">ins</span><span class="p">)</span>
+        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">corner</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">flat_top</span><span class="p">)</span>
+        <span class="n">scoop</span> <span class="o">=</span> <span class="n">arc</span><span class="p">(</span><span class="n">center</span><span class="o">=</span><span class="n">corner</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">points</span><span class="o">=</span><span class="n">Path2D</span><span class="p">([</span><span class="n">corner</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">]]),</span> <span class="n">count</span><span class="o">=</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">([[</span><span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span> <span class="n">under</span><span class="p">,</span> <span class="n">past</span><span class="p">,</span> <span class="o">*</span><span class="n">scoop</span><span class="p">],</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.tear">
