@@ -17,11 +17,11 @@ any of the three -- so the whole family could only be placed by transforming it 
 A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of *any* angle, and this port built the right-angled cutter and refused the
-rest by name (T166).
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).
 
 Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``). 2146 upstream callables carry
 10453 arguments between them; 251 of those names exist in pybosl2 and are compared here,
-and **1559 of their 2514 arguments can be given**, by upstream's own name or by the
+and **1566 of their 2514 arguments can be given**, by upstream's own name or by the
 name this port spells it with.
 
 What the scan does not claim:
@@ -211,7 +211,7 @@ names, not 53 missing features:
 Arguments with no pybosl2 spelling
 ----------------------------------
 
-``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 121 below is a feature this port
+``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 114 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read -- a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.
@@ -389,11 +389,11 @@ is an upper bound until each row has been read against the source.
      - ``excess``, ``axis``
      - `excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`.
    * - ``masks.scad:mask2d_chamfer``
-     - ``edge``, ``angle``, ``inset``, ``mask_angle``, ``flat_top``
-     - the chamfer stated as an `edge` length and an `angle` rather than as two legs, and the arguments shared by the whole 2-D mask family: `inset`, `mask_angle` and `flat_top` -- the last two built on `mask2d_roundover` by T166, through helpers this one can reuse.
+     - ``edge``, ``angle``
+     - the chamfer stated as an `edge` length and an `angle` rather than as two legs -- a five-way dimension resolution (law of sines, and a quadratic for the `edge` forms) where this port takes the two legs directly. `inset`, `mask_angle` and `flat_top` were on this row until T167.
    * - ``masks.scad:mask2d_cove``
-     - ``inset``, ``mask_angle``, ``flat_top``, ``bulge``, ``d``, ``h``, ``height``, ``quarter_round``
-     - `bulge`, which lifts the scoop off the circular arc, `quarter_round`, which cuts the corner square instead, the `d`/`h`/`height` spellings of its one dimension, and the family arguments `inset`, `mask_angle` and `flat_top`. T166 built the last two on `mask2d_roundover` and left the shared corner helpers in place for this one and for `mask2d_chamfer`, whose general-angle forms are each their own curve.
+     - ``bulge``, ``h``, ``height``, ``quarter_round``
+     - `bulge`, which lifts the scoop off the circular arc onto one through a point that far off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on this row until T167.
    * - ``masks.scad:mask2d_roundover``
      - ``h``, ``height``, ``cut``, ``quarter_round``, ``joint``, ``clip_angle``
      - the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), `clip_angle`, which cuts the arc flat before its tangent, and `quarter_round`, which uses a quarter circle of the given radius whatever the mask angle. `mask_angle` and `flat_top` were on this row until T166.

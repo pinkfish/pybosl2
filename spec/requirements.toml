@@ -71,6 +71,15 @@ enforced_by = [
     "tests/test_the_edge_that_is_not_a_right_angle.py::test_a_mask_of_the_wrong_angle_leaves_the_edge_wrong",
     "tests/test_the_edge_that_is_not_a_right_angle.py::test_the_anchor_box_follows_the_angle",
     "tests/test_the_edge_that_is_not_a_right_angle.py::test_fillet_builds_the_angle_it_used_to_refuse",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_right_angled_cove_is_unchanged",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_right_angled_chamfer_is_unchanged",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_each_treatment_meets_the_face_where_its_own_geometry_says",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_cove_encloses_the_circular_sector",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_chamfer_encloses_the_triangle_its_two_legs_make",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_chamfers_slant_obeys_the_law_of_cosines",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_a_chamfer_that_cannot_fit_is_refused_on_upstreams_own_condition",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_three_treatments_are_still_three_different_shapes",
+    "tests/test_the_other_two_profiles_at_an_angle.py::test_the_cove_takes_a_diameter_as_well_as_a_radius",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -105,6 +114,12 @@ Of upstream's 2146 callables, **251 names exist here**, and of their 2514 argume
 **The renames are the part that had to be tested hardest, because a wrong one hides a gap.** BOSL2 writes OpenSCAD's abbreviations -- `r`, `d`, `or`, `cp`, `ang`, `cap_h`, `r_maj` -- and this port spells them out, so 53 rows of the scan's table say "these two names are one argument". A row with a typo in it would mark every instance of that argument reachable and nothing would say otherwise, which is strictly worse than a false alarm. So each row is asserted in both directions: the pybosl2 spelling must appear in some public signature, and the BOSL2 spelling in some upstream header, and neither side may be the *same* name as the other. Three rows failed those checks on the first run, all guesses of mine: `cp` claimed a `center_point` this port does not have, `n` claimed a `segments`, and `isize` renamed a name to itself -- a row that can never change an answer and reads as if it did.
 
 **The validation is the previous task.** With `em` put back out of reach by hand, the scan reports `shapes3d.scad:text3d` missing it; the same for `path_text`'s `language` and `script`, and for 2-D `text`'s `em`. So the instrument sees what the four existing B-9 instruments could not, which is the claim T163 recorded and could not check.
+
+**The same angle, on the other two treatments** (T167). T166 generalised the roundover and left the corner helpers general; what remained was each treatment's own curve, and the three differ in exactly one thing -- how far along each face they meet it. A roundover's arc is tangent to both faces, so it meets them at `radius / tan(a/2)`; a cove's is centred on the vertex, so it meets them at `radius` whatever the angle; a chamfer is told each leg, and its two are independent. That is the whole of the shared helper's `joint` argument, and it is the one thing `arc()` cannot check for you, because it reads only the faces' directions.
+
+Each curve is measured against its own closed form: a cove encloses the sector `pi r^2 a/360` and converges down onto it as the arc is refined (an inscribed polygon falls short), and a chamfer encloses the triangle `w h sin(a) / 2` *exactly*, with its slant obeying the law of cosines -- a separate claim, since a sheared quadrilateral could enclose the same area with the wrong slant. Both right-angled profiles come out bit-for-bit unchanged, against transcriptions of the implementations replaced. `inset` arrived on both with the shared helper and is measured rather than assumed: upstream's vertex term is recomputed independently and the treatment still meets the faces from there.
+
+**The fit check was the thing to get wrong, and the first version did.** A chamfer only fits when `x > y * cos(mask_angle)`, or its slanted face doubles back across the corner; that term is zero at a right angle and negative at any obtuse one, so a port building only right angles never needed it. Guarding the wrong condition built four shapes upstream refuses, each with a positive area and a simple outline -- nothing but that inequality distinguishes them. `mask2d_cove` also gained the `diameter` spelling D-5 asks of every dimension with two conventional names, which `mask2d_roundover` has had for releases.
 
 **BOSL2 rounds an edge of any angle; this port built the right-angled one and refused the rest by name** (T166). `rounding_edge_mask` takes `ang`, `mask2d_roundover` takes `mask_angle`, `fillet` takes `angle` -- one quantity, the dihedral angle of the edge -- and T165 recorded all three as gaps while reading `masks.scad`. `fillet` did not merely lack it: it *refused*, so a prismoid's sloped edge or a pie slice's apex could not be rounded by this library at all.
 
