@@ -52,6 +52,7 @@ spec renumbers as items close, and all but S-46a have.
 | 30 | S-26 / B2-1 | [T165](#t165--the-masks-nothing-could-place-) ✅ | M |
 | 31 | B2-1 / G-8 | [T166](#t166--the-edge-that-is-not-a-right-angle-) ✅ | M |
 | 32 | B2-1 / D-5 | [T167](#t167--the-other-two-profiles-at-an-angle-) ✅ | S |
+| 33 | B2-1 / D-5 / S-26c | [T168](#t168--the-chamfer-you-can-state-six-ways-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8731,6 +8732,143 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T168 — The chamfer you can state six ways ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), D-5 (a
+dimension with two conventional spellings accepts both), S-26c (a mask names its size measure the
+way the rest of the library does), E-4 (bad input raises, naming the fix).
+
+**Why:** T167 recorded the chamfer's `edge` and `angle` spellings as the next tranche — "a
+five-way dimension resolution (law of sines, and a quadratic for the `edge` forms), not a geometry
+one". Reading upstream for it turned up something larger.
+
+### Six spellings, four quantities
+
+| spelling | measures | relation to the set-backs |
+|---|---|---|
+| `x`, `y` | the set-backs **along each face** | the legs themselves |
+| `width` | the slanted face's horizontal **run** | `x = width + y·cos(a)` |
+| `height` | the slanted face's vertical **rise** | `y = height / sin(a)` |
+| `edge` | the slanted face's **length** | law of cosines |
+| `angle` | the slant's lean from **vertical** | law of sines; defaults to `a/2` |
+
+`cos(90) = 0` and `sin(90) = 1`, so **the two pairs coincide at a right angle.** That is the whole
+reason this profile could call its two legs `width`/`height` and be correct — a right angle was
+the only edge it could build.
+
+### T167 falsified two rename claims without touching them
+
+T167 made `mask_angle` general and so pulled the pairs apart. It left:
+
+* the port's `width`/`height` denoting upstream's `x`/`y`, so
+  `Mask2D.chamfer(width=6, height=4, mask_angle=120)` did not build what
+  `mask2d_chamfer(width=6, height=4, mask_angle=120)` builds upstream;
+* the argument scan recording that upstream's `w` "is upstream's own second spelling of `x`, so
+  the same `width`", and `EXPANSIONS['h'] → height` as "one dimension, named for what it
+  measures".
+
+Both records had been **true when written**. Nothing changed them; the thing they described moved.
+
+**The scan could not have caught this.** It compares *names*, and the names still matched. What
+moved was what they denote — the one thing a vocabulary table asserts and nothing checks. So four
+arguments sat counted-reachable while unreachable, which is the mirror image of the risk
+`docs/bosl2_arguments.rst` warns about in its own preamble ("a renaming this table does not know
+about looks exactly like a gap").
+
+Hence the headline figure moves by **2** while **six** rows become true:
+
+| | before | after |
+|---|---|---|
+| reachable, of 2514 compared | 1566 | **1568** |
+| triaged gaps | 114 | **112** |
+| `masks.scad` | 26 | **24** |
+| `mask2d_chamfer` | 2 | **0** — its first row to close completely |
+
+### S-26c is amended, not withdrawn
+
+The requirement said "`width`/`depth`/`length` rather than `x`/`y`", and a test asserted
+`"x" not in parameters`. The *rule* — name the measure, not the axis — stands. Its **premise** was
+false: `x`/`y` were never axis names for the quantities `width`/`height` describe. So the rule now
+says it applies where the measure and the axis name the same thing, and `mask2d_chamfer` keeps all
+four names with exactly one meaning each (SPEC §13 rule 5 keeps the ID).
+
+The abbreviations stay out. Upstream's `w` and `h` reach their arguments by the full word, as
+everything else in this port does; `w` is recorded as an `EXPANSIONS` row rather than a parameter,
+which is honest because upstream genuinely treats `w` and `width` as one argument.
+
+### Nothing released moves
+
+At `mask_angle=90` the new reading of `width`/`height` is arithmetically the old one, so every
+call that was possible in 0.8.0 builds the same outline —
+`test_the_right_angled_chamfer_is_unchanged` asserts that against a transcription of the
+construction replaced, at four shapes. `chamfer_edges` passes the two positionally and only ever
+sweeps a cuboid's right-angled edges, so it is unaffected too. The only behaviour that changes
+meaning is the angled chamfer T167 added, which is unreleased, and it changes to upstream's.
+
+### Three of upstream's behaviours here are traps
+
+Each is pinned rather than smoothed, and each cost a wrong test first:
+
+| | what it does | why it surprises |
+|---|---|---|
+| the `edge` forms | a **quadratic**; upstream takes the larger root | both roots are real triangles on the same two lengths, so asking by `x` and `edge` at `mask_angle=30` with legs 6 and 4 returns **6.3923**, not the 4 you started from |
+| just above the quadratic's floor | an obtuse edge still has no chamfer | `cos(a) < 0` holds the larger root negative, and upstream's *second* assert is what refuses it |
+| `width` alone | **not** symmetric off a right angle | upstream resolves it as `width/tan(lean)` rather than from the triangle — while `edge` alone *is* symmetric at every angle |
+
+My first draft of the tests asserted the opposite of all three. The implementation was already
+upstream's; the tests were inventions, and fixing them is what established that the root choice,
+the obtuse floor and the width asymmetry are upstream's own.
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_the_right_angled_chamfer_is_unchanged` | the released shape, against the old code |
+| `test_the_two_pairs_coincide_at_a_right_angle_and_only_there` | why one name carried both meanings, and why it cannot now |
+| `test_the_names_denote_four_different_quantities` | **the test that would have caught T167** |
+| `test_an_edge_length_closes_the_triangle_by_the_law_of_cosines` | the `edge` forms, by the law of cosines rather than by recovery |
+| `test_the_larger_of_the_two_triangles_is_the_one_built` | upstream's root choice, which recovery cannot state |
+| `test_the_angle_is_the_slants_lean_away_from_vertical` | `angle`, measured off the outline at five mask angles |
+| `test_an_edge_on_its_own_is_the_symmetric_chamfer` | the default lean |
+| `test_an_edge_and_a_lean_together_fix_the_slant_outright` | the slant's length and direction, no leg involved |
+| `test_a_height_and_a_lean_keep_the_rise_and_the_lean` | `height` as the rise, which `y` cannot state |
+| `test_a_width_on_its_own_keeps_the_run_it_was_given` | and that it is *not* symmetric, unlike `edge` |
+| `test_giving_nothing_says_what_to_give` | D-2: every dimension optional, so the empty call names the menu |
+| `test_an_over_determined_chamfer_is_refused_naming_the_conflict` | upstream's eight conflict checks |
+| `test_every_dimension_must_be_positive` | five spellings × two bad values |
+| `test_a_lean_the_edge_cannot_hold_is_refused_on_upstreams_own_condition` | `angle > mask_angle − 90`, over a table of eight |
+| `test_an_edge_too_short_to_span_the_corner_is_refused` | both of the quadratic's failure modes, separately |
+| `test_every_spelling_builds_a_simple_polygon` | T89/T90's defect, five spellings × five angles |
+| `test_an_inset_chamfer_keeps_its_legs_whichever_spelling_asked_for_it` | that `inset` is measured from the moved vertex by either pair |
+| `test_the_abbreviations_stay_out_of_the_signature` | S-26c, as amended |
+| `test_the_scan_no_longer_records_a_rename_that_is_not_one` | the instrument that could not see this |
+
+Four negative controls, each failing the right thing: **treating `height` as the leg — which is
+exactly T167's bug — fails 6 cases**, treating `width` as the leg fails 11, taking the quadratic's
+smaller root fails 10, and dropping the lean guard fails exactly the four non-fitting rows.
+
+T167's own test file was rewritten to say `x=`/`y=` at its ten call sites, since the legs are what
+it always meant; its two right-angled calls stay positional on purpose, because that is the claim
+`test_the_right_angled_chamfer_is_unchanged` makes.
+
+`_chamfer_legs` came to 60 lines and `tests/test_function_length.py` refused it, so it is three
+functions — the checks, the `width` branch, the dispatch — rather than a raised budget (PLAN S-2).
+
+### Found and not fixed
+
+* **`partition_mask` carries a bare `w` parameter**, the one abbreviation left in a public
+  signature, and the only other upstream callable declaring `w`. Out of scope here, but it is now
+  the only thing standing between S-26c and a signature-wide assertion.
+* **The cove's `bulge` and `quarter_round`, and `h`/`height` on the cove and the roundover.**
+  Still the missing half of `flat_top`'s purpose: matching roundings across edges of *different*
+  angle needs the size given as a height.
+* **`rounding_edge_mask` and `fillet` still take no `rounding`/`chamfer`** end treatments. Twelve
+  arguments and the largest row left in `masks.scad`, but a **construction** change rather than a
+  resolution one: upstream builds that cutter as a swept vertex array (`vnf_vertex_array` over a
+  per-column `pathlist`, each column blended into the end face through three plane
+  intersections), where this port extrudes a 2-D profile with a taper. That is an L, and it
+  carries a backend question the extrusion route does not.
+
 ## T167 — The other two profiles at an angle ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), D-5 (a
@@ -8846,6 +8984,11 @@ tolerance widened, because the claim is about π and deserves the tolerance π d
   `edge`, `angle`, `x`/`w`/`width` and `y`/`h`/`height` — a five-way resolution using the law of
   sines, and a quadratic for the `edge` forms, with its own conflict checks. This port takes the
   two legs directly. That is a dimension-resolution tranche (a D-5 family), not a geometry one.
+  **Closed by [T168](#t168--the-chamfer-you-can-state-six-ways-)**, which found the tranche was
+  not only a resolution: `w`/`width` and `h`/`height` are *not* the two legs but the slanted
+  face's own run and rise, equal to the legs only at a right angle. So this task, by generalising
+  `mask_angle`, left the port's `width`/`height` denoting upstream's `x`/`y` and left two of the
+  argument scan's rename rows asserting an identity that had just stopped holding.
 * **The cove's `bulge`**, which lifts the scoop off the circular arc onto one through a point that
   far off the chord, and **`quarter_round`**, which cuts the corner square instead of scooping it.
 * **`h`/`height` on both, and on the roundover.** This is the half of `flat_top`'s purpose that is

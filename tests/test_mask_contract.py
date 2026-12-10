@@ -114,12 +114,22 @@ def test_a_mask_names_its_size_measure_the_way_everything_else_does() -> None:
 
 
 def test_the_chamfer_profile_names_what_it_measures() -> None:
-    """`x`/`y` named the axes rather than the thing (SPEC S-26c)."""
+    """Name the measure, not the axis -- but only where they measure the same thing (SPEC S-26c).
+
+    This row used to assert ``"x" not in parameters``, because `x`/`y` looked like axis names for
+    the quantities `width`/`height` describe. They are not: upstream's `width`/`height` are the
+    slanted face's run and rise, and `x`/`y` the set-backs along the two faces, related by
+    `x = width + y*cos(a)`. The two pairs coincide only at a right angle, which is the only edge
+    this profile could build until T167 -- so the rule stands and the premise was wrong, and all
+    four names are here now, each meaning what BOSL2 means by it.
+    """
     parameters = inspect.signature(Mask2D.chamfer).parameters
-    assert "width" in parameters
-    assert "height" in parameters
-    assert "x" not in parameters
-    assert "y" not in parameters
+    for spelling in ("width", "height", "x", "y", "edge", "angle"):
+        assert spelling in parameters, f"the chamfer cannot be stated by {spelling}"
+    # The abbreviations stay out: upstream's `w` and `h` reach the same arguments by their full
+    # names, which is the convention the rest of the library follows.
+    assert "w" not in parameters
+    assert "h" not in parameters
     # a symmetric chamfer is one number
     assert len(Mask2D.chamfer(3)) == len(Mask2D.chamfer(3, 3))
 

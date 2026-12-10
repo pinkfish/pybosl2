@@ -115,7 +115,8 @@ def test_each_treatment_meets_the_face_where_its_own_geometry_says(angle: float)
         radius / math.tan(math.radians(angle / 2)), abs=1e-9
     )
     assert Mask2D.cove(radius, mask_angle=angle, excess=0.0, fn=128).to_list[-1][0] == pytest.approx(radius, abs=1e-9)
-    assert Mask2D.chamfer(radius, 3.0, mask_angle=angle, excess=0.0).to_list[-1][0] == pytest.approx(radius, abs=1e-9)
+    chamfer = Mask2D.chamfer(x=radius, y=3.0, mask_angle=angle, excess=0.0)
+    assert chamfer.to_list[-1][0] == pytest.approx(radius, abs=1e-9)
 
 
 # ── the cove ────────────────────────────────────────────────────────────────────────────────────
@@ -180,7 +181,7 @@ def test_the_chamfer_encloses_the_triangle_its_two_legs_make(angle: float) -> No
     width, high = 6.0, 4.0
     if not width > high * math.cos(math.radians(angle)):
         pytest.skip(f"a {width} by {high} chamfer does not fit on a {angle}-degree edge")
-    got = Mask2D.chamfer(width, high, mask_angle=angle, excess=0.0).area()
+    got = Mask2D.chamfer(x=width, y=high, mask_angle=angle, excess=0.0).area()
     assert got == pytest.approx(width * high * math.sin(math.radians(angle)) / 2, abs=1e-9)
 
 
@@ -194,7 +195,7 @@ def test_the_chamfers_slant_obeys_the_law_of_cosines(angle: float) -> None:
     width, high = 6.0, 4.0
     if not width > high * math.cos(math.radians(angle)):
         pytest.skip(f"a {width} by {high} chamfer does not fit on a {angle}-degree edge")
-    path = Mask2D.chamfer(width, high, mask_angle=angle, excess=0.0).to_list
+    path = Mask2D.chamfer(x=width, y=high, mask_angle=angle, excess=0.0).to_list
     on_second, on_first = path[-2], path[-1]
     slant = math.hypot(on_first[0] - on_second[0], on_first[1] - on_second[1])
     want = math.sqrt(width**2 + high**2 - 2 * width * high * math.cos(math.radians(angle)))
@@ -206,7 +207,7 @@ def test_an_inset_chamfer_keeps_both_leg_lengths_from_the_corner_it_moved_to(ang
     """`inset` is new here too, and the two legs are what it must not disturb."""
     width, high = 6.0, 4.0
     vx, vy = _vertex(angle, (2.0, 1.0))
-    path = Mask2D.chamfer(width, high, mask_angle=angle, excess=0.0, inset=(2.0, 1.0)).to_list
+    path = Mask2D.chamfer(x=width, y=high, mask_angle=angle, excess=0.0, inset=(2.0, 1.0)).to_list
     on_second, on_first = path[-2], path[-1]
     assert math.hypot(on_first[0] - vx, on_first[1] - vy) == pytest.approx(width, abs=1e-9)
     assert math.hypot(on_second[0] - vx, on_second[1] - vy) == pytest.approx(high, abs=1e-9)
@@ -238,10 +239,10 @@ def test_a_chamfer_that_cannot_fit_is_refused_on_upstreams_own_condition(
     """
     fits = width > height * math.cos(math.radians(angle))
     if fits:
-        assert Mask2D.chamfer(width, height, mask_angle=angle, excess=0.0).area() > 0
+        assert Mask2D.chamfer(x=width, y=height, mask_angle=angle, excess=0.0).area() > 0
     else:
         with pytest.raises(Bosl2ValueError, match=r"doubles back across the corner"):
-            Mask2D.chamfer(width, height, mask_angle=angle, excess=0.0)
+            Mask2D.chamfer(x=width, y=height, mask_angle=angle, excess=0.0)
 
 
 def test_an_inset_that_swallows_the_chamfer_is_refused_separately() -> None:
@@ -251,7 +252,7 @@ def test_an_inset_that_swallows_the_chamfer_is_refused_separately() -> None:
     back past the origin and there is no chamfer left to cut.
     """
     with pytest.raises(Bosl2ValueError, match=r"back past the origin"):
-        Mask2D.chamfer(4.0, 4.0, mask_angle=135, inset=(0.0, 20.0))
+        Mask2D.chamfer(x=4.0, y=4.0, mask_angle=135, inset=(0.0, 20.0))
 
 
 # ── the shared vocabulary ───────────────────────────────────────────────────────────────────────
@@ -262,7 +263,7 @@ def test_an_inset_that_swallows_the_chamfer_is_refused_separately() -> None:
     ("call", "who"),
     [
         (lambda a: mask2d_cove(4, mask_angle=a), "Mask2D.cove()"),
-        (lambda a: mask2d_chamfer(4, mask_angle=a), "Mask2D.chamfer()"),
+        (lambda a: mask2d_chamfer(x=4, mask_angle=a), "Mask2D.chamfer()"),
     ],
     ids=["cove", "chamfer"],
 )
@@ -280,7 +281,7 @@ def test_both_profiles_stay_simple_polygons(angle: float) -> None:
     cove = Mask2D.cove(6.0, mask_angle=angle)
     assert cove.is_simple(), f"the cove at mask_angle={angle} crosses itself"
     assert cove.area() > 0
-    chamfer = Mask2D.chamfer(6.0, 2.0, mask_angle=angle)
+    chamfer = Mask2D.chamfer(x=6.0, y=2.0, mask_angle=angle)
     assert chamfer.is_simple(), f"the chamfer at mask_angle={angle} crosses itself"
     assert chamfer.area() > 0
 
@@ -300,7 +301,7 @@ def test_the_three_treatments_are_still_three_different_shapes(angle: float) -> 
     shapes = {
         "roundover": Mask2D.roundover(radius, mask_angle=angle, excess=0.0, fn=512),
         "cove": Mask2D.cove(radius, mask_angle=angle, excess=0.0, fn=512),
-        "chamfer": Mask2D.chamfer(radius, radius, mask_angle=angle, excess=0.0),
+        "chamfer": Mask2D.chamfer(x=radius, y=radius, mask_angle=angle, excess=0.0),
     }
     areas = {name: shape.area() for name, shape in shapes.items()}
     assert len({round(a, 6) for a in areas.values()}) == 3, f"two of the three agree: {areas}"

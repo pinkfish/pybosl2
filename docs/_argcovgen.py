@@ -99,6 +99,7 @@ EXPANSIONS: dict[str, tuple[tuple[str, ...], str]] = {
     "h": (("height", "length"), "one dimension, named for what it measures"),
     "l": (("length", "height"), "one dimension, named for what it measures"),
     "ang": (("angle",), "the abbreviation spelled out"),
+    "w": (("width",), "the abbreviation spelled out"),
     "chamfang": (("chamfer_angle",), "the abbreviation spelled out"),
     "chamfang1": (("chamfer_angle1",), "the abbreviation spelled out"),
     "chamfang2": (("chamfer_angle2",), "the abbreviation spelled out"),
@@ -151,11 +152,6 @@ RECORDED: dict[str, dict[str, str]] = {
     "shapes2d.scad:egg": {
         "R": "the blending arc's radius, which this port calls `arc_radius`",
         "D": "the blending arc's diameter, which this port calls `arc_diameter`",
-    },
-    "masks.scad:mask2d_chamfer": {
-        "x": "the chamfer back along the first face, which this port calls `width` (SPEC S-26c)",
-        "y": "the chamfer back along the second face, which this port calls `height` (SPEC S-26c)",
-        "w": "upstream's own second spelling of `x`, so the same `width`",
     },
     "shapes2d.scad:ring": {
         "cp": "`ring` reaches its arc through `circle`'s own three-point form here",
@@ -214,12 +210,6 @@ GAP_NOTES: dict[str, str] = {
     ),
     "masks.scad:face_profile": (
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
-    ),
-    "masks.scad:mask2d_chamfer": (
-        "the chamfer stated as an `edge` length and an `angle` rather than as two legs -- a "
-        "five-way dimension resolution (law of sines, and a quadratic for the `edge` forms) where "
-        "this port takes the two legs directly. `inset`, `mask_angle` and `flat_top` were on this "
-        "row until T167."
     ),
     "masks.scad:mask2d_cove": (
         "`bulge`, which lifts the scoop off the circular arc onto one through a point that far "
@@ -502,7 +492,10 @@ any of the three -- so the whole family could only be placed by transforming it 
 A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of *any* angle, and this port built the right-angled cutter and refused the
-rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167). Doing so
+falsified two of this page's own rename rows, which had been true: ``mask2d_chamfer``'s ``w`` and
+``h`` are the slanted face's run and rise, equal to the two set-backs only at a right angle, so a
+scan that matched them by name counted four arguments reachable that were not (T168).
 
 Checked against BOSL2 **{version}** (tree ``{tree}``). {callables} upstream callables carry
 {args} arguments between them; {compared} of those names exist in pybosl2 and are compared here,
