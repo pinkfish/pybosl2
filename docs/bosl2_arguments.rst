@@ -17,11 +17,14 @@ any of the three -- so the whole family could only be placed by transforming it 
 A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of *any* angle, and this port built the right-angled cutter and refused the
-rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167). Doing so
+falsified two of this page's own rename rows, which had been true: ``mask2d_chamfer``'s ``w`` and
+``h`` are the slanted face's run and rise, equal to the two set-backs only at a right angle, so a
+scan that matched them by name counted four arguments reachable that were not (T168).
 
 Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``). 2146 upstream callables carry
 10453 arguments between them; 251 of those names exist in pybosl2 and are compared here,
-and **1566 of their 2514 arguments can be given**, by upstream's own name or by the
+and **1568 of their 2514 arguments can be given**, by upstream's own name or by the
 name this port spells it with.
 
 What the scan does not claim:
@@ -39,7 +42,7 @@ Names that differ
 
 BOSL2 writes OpenSCAD's abbreviations, because OpenSCAD has no keyword-only arguments and every
 call site is positional. This port spells them out, so these are the same argument under two
-names, not 53 missing features:
+names, not 54 missing features:
 
 .. list-table::
    :header-rows: 1
@@ -201,6 +204,9 @@ names, not 53 missing features:
    * - ``shoulder_r``
      - ``shoulder_radius``
      - the abbreviation spelled out
+   * - ``w``
+     - ``width``
+     - the abbreviation spelled out
    * - ``w1``
      - ``width1``
      - the abbreviation spelled out
@@ -211,7 +217,7 @@ names, not 53 missing features:
 Arguments with no pybosl2 spelling
 ----------------------------------
 
-``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 114 below is a feature this port
+``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 112 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read -- a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.
@@ -388,9 +394,6 @@ is an upper bound until each row has been read against the source.
    * - ``masks.scad:face_profile``
      - ``excess``, ``axis``
      - `excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`.
-   * - ``masks.scad:mask2d_chamfer``
-     - ``edge``, ``angle``
-     - the chamfer stated as an `edge` length and an `angle` rather than as two legs -- a five-way dimension resolution (law of sines, and a quadratic for the `edge` forms) where this port takes the two legs directly. `inset`, `mask_angle` and `flat_top` were on this row until T167.
    * - ``masks.scad:mask2d_cove``
      - ``bulge``, ``h``, ``height``, ``quarter_round``
      - `bulge`, which lifts the scoop off the circular arc onto one through a point that far off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on this row until T167.

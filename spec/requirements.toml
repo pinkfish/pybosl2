@@ -80,6 +80,18 @@ enforced_by = [
     "tests/test_the_other_two_profiles_at_an_angle.py::test_a_chamfer_that_cannot_fit_is_refused_on_upstreams_own_condition",
     "tests/test_the_other_two_profiles_at_an_angle.py::test_the_three_treatments_are_still_three_different_shapes",
     "tests/test_the_other_two_profiles_at_an_angle.py::test_the_cove_takes_a_diameter_as_well_as_a_radius",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_right_angled_chamfer_is_unchanged",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_two_pairs_coincide_at_a_right_angle_and_only_there",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_names_denote_four_different_quantities",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_an_edge_length_closes_the_triangle_by_the_law_of_cosines",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_larger_of_the_two_triangles_is_the_one_built",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_angle_is_the_slants_lean_away_from_vertical",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_an_edge_on_its_own_is_the_symmetric_chamfer",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_a_width_on_its_own_keeps_the_run_it_was_given",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_a_lean_the_edge_cannot_hold_is_refused_on_upstreams_own_condition",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_scan_no_longer_records_a_rename_that_is_not_one",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_an_edge_and_a_lean_together_fix_the_slant_outright",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_a_height_and_a_lean_keep_the_rise_and_the_lean",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -120,6 +132,10 @@ Of upstream's 2146 callables, **251 names exist here**, and of their 2514 argume
 Each curve is measured against its own closed form: a cove encloses the sector `pi r^2 a/360` and converges down onto it as the arc is refined (an inscribed polygon falls short), and a chamfer encloses the triangle `w h sin(a) / 2` *exactly*, with its slant obeying the law of cosines -- a separate claim, since a sheared quadrilateral could enclose the same area with the wrong slant. Both right-angled profiles come out bit-for-bit unchanged, against transcriptions of the implementations replaced. `inset` arrived on both with the shared helper and is measured rather than assumed: upstream's vertex term is recomputed independently and the treatment still meets the faces from there.
 
 **The fit check was the thing to get wrong, and the first version did.** A chamfer only fits when `x > y * cos(mask_angle)`, or its slanted face doubles back across the corner; that term is zero at a right angle and negative at any obtuse one, so a port building only right angles never needed it. Guarding the wrong condition built four shapes upstream refuses, each with a positive area and a simple outline -- nothing but that inequality distinguishes them. `mask2d_cove` also gained the `diameter` spelling D-5 asks of every dimension with two conventional names, which `mask2d_roundover` has had for releases.
+
+**Six spellings, four quantities, and two rename claims that stopped being true** (T168). BOSL2 states a chamfer by `x`/`y`, the set-backs *along each face*; by `w`/`width` and `h`/`height`, the slanted face's own run and rise; or by `edge` and `angle`, its length and its lean from vertical. Those are four quantities, not two: `x = width + y*cos(a)` and `y = height/sin(a)`. They coincide only at a right angle, which is why this profile could name its legs `width`/`height` and be right for as long as a right angle was the only edge it could build -- and why T167, which made `mask_angle` general, left the port's names denoting upstream's `x`/`y` and left the argument scan asserting that upstream's `w` is "the same `width`". The scan compares names, and the names still matched; what moved was what they denote, which is the one thing a vocabulary table claims and nothing checks. Four arguments were counted reachable while unreachable, so the figure moves by 2 (1566 -> 1568) while six rows become true -- the reverse of the usual risk, where an unrecorded rename looks like a missing feature. S-26c is amended rather than withdrawn: its rule holds, its premise did not, and it now applies where the measure and the axis name the same thing.
+
+Three of upstream's behaviours here are traps, and each is pinned rather than smoothed. The `edge` forms are a quadratic, so both roots are real triangles on the same two lengths and upstream takes the larger -- asking by `x` and `edge` at `mask_angle=30` with legs 6 and 4 returns 6.3923, not 4. Just above the floor where that quadratic first has a root, an obtuse edge still has no chamfer, because `cos(a) < 0` holds the larger root negative. And `width` alone is not symmetric off a right angle although `edge` alone is at every angle, because upstream resolves that one as `width/tan(lean)` rather than from the triangle.
 
 **BOSL2 rounds an edge of any angle; this port built the right-angled one and refused the rest by name** (T166). `rounding_edge_mask` takes `ang`, `mask2d_roundover` takes `mask_angle`, `fillet` takes `angle` -- one quantity, the dihedral angle of the edge -- and T165 recorded all three as gaps while reading `masks.scad`. `fillet` did not merely lack it: it *refused*, so a prismoid's sloped edge or a pie slice's apex could not be rounded by this library at all.
 
@@ -1782,15 +1798,17 @@ layer = "contract"
 section = "6.8 Masks, profiles and edge treatments"
 title = "Mask parameters follow the same rules as everything else."
 statement = '''
-A mask names its size measure the way the rest of the library does — `radius=`/`diameter=` through `pick_radius()` (D-5), not `r`; `width`/`depth`/`length` rather than `x`/`y` — and takes at most one required argument (D-2). `mask3d_groove(width, depth, length)` with three required positionals is the case D-2 says is never acceptable.
+A mask names its size measure the way the rest of the library does — `radius=`/`diameter=` through `pick_radius()` (D-5), not `r`; the spelled-out `width`/`depth`/`length` rather than BOSL2's `w`/`h`/`l` — and takes at most one required argument (D-2). `mask3d_groove(width, depth, length)` with three required positionals is the case D-2 says is never acceptable. Naming the measure rather than the axis applies **where they measure the same thing**: `mask2d_chamfer` keeps `x`/`y` *and* `width`/`height`, because upstream means four quantities by them — the set-backs along the two faces, and the slanted face's own run and rise — which coincide only at a right angle. One name never carries two meanings (T168).
 '''
 enforced_by = [
     "tests/test_mask_contract.py",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_abbreviations_stay_out_of_the_signature",
 ]
 candidates = [
     "tests/test_mask_contract.py::test_a_mask_names_its_size_measure_the_way_everything_else_does",
     "tests/test_mask_contract.py::test_no_public_masking_signature_mentions_a_native_type",
     "tests/test_mask_contract.py::test_the_chamfer_profile_names_what_it_measures",
+    "tests/test_the_chamfer_you_can_state_six_ways.py::test_the_names_denote_four_different_quantities",
 ]
 status = "enforced"
 

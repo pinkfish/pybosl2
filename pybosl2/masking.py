@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from pybosl2.shapes3d.base import Bosl2Solid
 
 from pybosl2._backend import current_backend
-from pybosl2._helpers import AnchorType, quantup
+from pybosl2._helpers import AnchorType, law_of_sines, quantup
 from pybosl2._helpers import anchor_vector as _anchor_vector
 from pybosl2._helpers import frag_count as _frag_count
 from pybosl2._helpers import pick_radius as _pick_radius
@@ -197,6 +197,213 @@ def _check_mask_angle(mask_angle: float, who: str, param: str = "mask_angle") ->
             f"{who}: {param} must be between 0 and 180 degrees, got {mask_angle}. It is the angle "
             f"between the two faces meeting at the edge, so 0 and 180 are not edges."
         )
+
+
+def _chamfer_leg_from_edge(known: float, edge: float, mask_angle: float, who: str, named: str) -> float:
+    """Return a chamfer's other leg, given one leg and the length of the slant between them.
+
+    The law of cosines, ``edge^2 = known^2 + leg^2 - 2*known*leg*cos(mask_angle)``, is a quadratic
+    in the unknown leg, and upstream takes its **larger** real root: the smaller one is the chamfer
+    that doubles back on the same slant length, which is the shape the fit check refuses anyway.
+
+    Args:
+        known: the leg the caller gave, along its own face.
+        edge: the length of the chamfer's slanted face.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the message.
+        named: what the caller spelled *known*, so the message names an argument they wrote.
+
+    Returns:
+        The other leg, measured along the other face.
+
+    Raises:
+        Bosl2ValueError: if no triangle closes on those two lengths (SPEC E-4).
+
+    """
+    rad = math.radians(mask_angle)
+    # The slant cannot be shorter than the perpendicular distance from the far face to the known
+    # leg's tip, or the two never meet. At a right angle that floor is the leg itself.
+    floor = abs(known * math.sin(rad))
+    if edge < floor:
+        raise Bosl2ValueError(
+            f"{who}: an edge of {edge} is too short to reach across a chamfer with {named} "
+            f"{known} on an edge of mask_angle {mask_angle} -- it must be at least "
+            f"{floor:.4f}. Lengthen edge, or shorten {named}."
+        )
+    leg = known * math.cos(rad) + math.sqrt(edge * edge - floor * floor)
+    if not leg > 0:
+        raise Bosl2ValueError(
+            f"{who}: an edge of {edge} with {named} {known} closes no chamfer on an edge of "
+            f"mask_angle {mask_angle} -- the other leg comes out {leg:.4f}, which is not a "
+            f"length. Lengthen edge, or shorten {named}."
+        )
+    return leg
+
+
+def _check_chamfer_dimensions(
+    width: float | None,
+    height: float | None,
+    x: float | None,
+    y: float | None,
+    edge: float | None,
+    angle: float | None,
+    mask_angle: float,
+    who: str,
+) -> None:
+    """Raise unless the dimensions given describe one chamfer, and a possible one.
+
+    Upstream's own three checks: every length positive, neither of the two pairs that fix the same
+    leg given twice over, and the slant's lean inside what the edge can hold.
+
+    Args:
+        width: the slant's horizontal run, or None.
+        height: the slant's vertical rise, or None.
+        x: the set-back along the first face, or None.
+        y: the set-back along the second face, or None.
+        edge: the slant's length, or None.
+        angle: the slant's lean away from vertical, or None.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the messages.
+
+    Raises:
+        Bosl2ValueError: on a non-positive length, a doubly-fixed leg, or an impossible lean
+            (SPEC E-4).
+
+    """
+    for name, value in (("width", width), ("height", height), ("x", x), ("y", y), ("edge", edge)):
+        if value is not None and not value > 0:
+            raise Bosl2ValueError(f"{who}: {name} must be positive, got {value}.")
+    if height is not None and y is not None:
+        raise Bosl2ValueError(
+            f"{who}: give height or y, not both -- height is the slant's vertical rise and y its "
+            f"set-back along the second face, so one fixes the other."
+        )
+    if width is not None and x is not None:
+        raise Bosl2ValueError(
+            f"{who}: give width or x, not both -- width is the slant's horizontal run and x its "
+            f"set-back along the first face, so one fixes the other."
+        )
+    # Zero at and below a right angle, so this only ever bites on an obtuse edge -- the same
+    # shape of guard as the fit check, and invisible for the same reason.
+    if angle is not None and not angle > mask_angle - 90:
+        raise Bosl2ValueError(
+            f"{who}: angle must be greater than {mask_angle - 90} on an edge of mask_angle "
+            f"{mask_angle}, got {angle} -- below that the chamfer leans past the face it is "
+            f"cutting. Increase angle, or open out mask_angle."
+        )
+
+
+def _chamfer_legs_from_run(
+    width: float,
+    y: float | None,
+    edge: float | None,
+    angle: float | None,
+    lean: float,
+    mask_angle: float,
+    who: str,
+) -> tuple[float, float]:
+    """Return the two set-backs of a chamfer whose slant runs *width* horizontally.
+
+    Note what upstream does *not* do here: it resolves the second leg as ``width/tan(lean)``
+    rather than from the triangle, so the default lean leaves the two set-backs **unequal** off a
+    right angle -- unlike the `edge`-only spelling, which is symmetric at every angle. Replicated,
+    not tidied.
+
+    Args:
+        width: the slant's horizontal run.
+        y: the set-back along the second face, if the caller fixed it.
+        edge: the slant's length, which this spelling cannot take as well.
+        angle: the lean the caller gave, used only to detect a conflict with *y*.
+        lean: the lean to use, in radians, already defaulted to half the mask angle.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the messages.
+
+    Returns:
+        The two set-backs, ``(along the first face, along the second face)``.
+
+    Raises:
+        Bosl2ValueError: if *edge* is given too, or if *y* and *angle* both fix the second leg.
+
+    """
+    if edge is not None:
+        raise Bosl2ValueError(
+            f"{who}: give width or edge, not both -- width is the slant's horizontal run and edge "
+            f"its whole length, so one fixes the other once the angle is known."
+        )
+    if y is not None and angle is not None:
+        raise Bosl2ValueError(
+            f"{who}: width, and then both y (or height) and angle, over-determine the chamfer. Drop one of y and angle."
+        )
+    far = y if y is not None else width / math.tan(lean)
+    return width + far * math.cos(math.radians(mask_angle)), far
+
+
+def _chamfer_legs(
+    width: float | None,
+    height: float | None,
+    x: float | None,
+    y: float | None,
+    edge: float | None,
+    angle: float | None,
+    mask_angle: float,
+    who: str,
+) -> tuple[float, float]:
+    """Return a chamfer's two set-backs from whichever of upstream's six spellings was given.
+
+    The six are **four** quantities rather than two under two names apiece, an identity that holds
+    only at a right angle: ``x``/``y`` are the set-backs along each face, ``width`` and ``height``
+    the slanted face's run and rise (``x = width + y*cos(a)``, ``y = height/sin(a)``), ``edge`` its
+    length and ``angle`` its lean from vertical, defaulting to ``mask_angle/2``.
+    :meth:`Mask2D.chamfer` documents the table; this resolves it.
+
+    Args:
+        width: the slant's horizontal run, upstream's ``w``/``width``.
+        height: the slant's vertical rise, upstream's ``h``/``height``.
+        x: the set-back along the first face.
+        y: the set-back along the second face.
+        edge: the length of the slanted face.
+        angle: the slant's lean away from vertical, in degrees.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the messages.
+
+    Returns:
+        The two set-backs, ``(along the first face, along the second face)``.
+
+    Raises:
+        Bosl2ValueError: if nothing was given, or if what was given over-determines the chamfer
+            (SPEC E-4).
+
+    """
+    _check_chamfer_dimensions(width, height, x, y, edge, angle, mask_angle, who)
+    lean = math.radians(angle if angle is not None else mask_angle / 2)
+    degrees = math.degrees(lean)
+    if height is not None:
+        y = height / math.sin(math.radians(mask_angle))
+    if width is not None:
+        return _chamfer_legs_from_run(width, y, edge, angle, lean, mask_angle, who)
+    if x is not None:
+        if sum(value is not None for value in (y, edge, angle)) > 1:
+            raise Bosl2ValueError(
+                f"{who}: x fixes one leg, so give at most one of y (or height), edge and angle "
+                f"to fix the other. Drop all but one."
+            )
+        if y is not None:
+            return x, y
+        if edge is not None:
+            return x, _chamfer_leg_from_edge(x, edge, mask_angle, who, "x")
+        return x, law_of_sines(x, 90 - mask_angle + degrees, 90 - degrees)
+    if y is not None:
+        if edge is not None and angle is not None:
+            raise Bosl2ValueError(f"{who}: y fixes one leg, so give edge or angle to fix the other, not both.")
+        if edge is not None:
+            return _chamfer_leg_from_edge(y, edge, mask_angle, who, "y"), y
+        return law_of_sines(y, 90 - degrees, 90 - mask_angle + degrees), y
+    if edge is None:
+        raise Bosl2ValueError(f"{who}: give one of width, height, x, y or edge to say how big the chamfer is.")
+    return (
+        law_of_sines(edge, mask_angle, 90 - mask_angle + degrees),
+        law_of_sines(edge, mask_angle, 90 - degrees),
+    )
 
 
 def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
@@ -1030,31 +1237,48 @@ class Mask2D:
 
     @staticmethod
     def chamfer(
-        width: float,
+        width: float | None = None,
         height: float | None = None,
         excess: float = 0.01,
         *,
+        x: float | None = None,
+        y: float | None = None,
+        edge: float | None = None,
+        angle: float | None = None,
         inset: float | tuple[float, float] = 0.0,
         mask_angle: float = 90,
         flat_top: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
     ) -> "Path2D":
-        """Return the 2-D L-shaped cutter cross-section for chamfering a 90-degree edge.
+        """Return the 2-D cutter cross-section for chamfering an edge, stated any of six ways.
 
-        A symmetric chamfer needs one number; give *height* only for an asymmetric one. These were
-        spelled ``x`` and ``y``, which named the axes rather than the thing being described
-        (SPEC S-26c).
+        The corner sits at the origin with the first face along +X and the second *mask_angle*
+        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask
+        against. At the default right angle that is the +X/+Y quadrant.
+
+        **These are four quantities, not two under two names.** ``width`` and ``height`` measure
+        the slanted face -- its horizontal run and its vertical rise -- while ``x`` and ``y``
+        measure the set-backs *along the two faces*, which is what the corner is built from:
+
+        * ``x = width + y * cos(mask_angle)``
+        * ``y = height / sin(mask_angle)``
+
+        At ``mask_angle=90`` the cosine vanishes and the sine is one, so the two pairs coincide --
+        which is why this profile could name its legs ``width``/``height`` for as long as a right
+        angle was the only edge it could build (SPEC S-26c).
 
         Args:
-            width: Chamfer width, measured back along the first face.
-            height: Chamfer height, measured back along the second face (default: *width*, a
-                symmetric 45-degree chamfer).
+            width: Horizontal run of the slanted face. Upstream's ``w``/``width``.
+            height: Vertical rise of the slanted face. Upstream's ``h``/``height``.
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            x: Set-back along the first face.
+            y: Set-back along the second face.
+            edge: Length of the slanted face itself.
+            angle: The slant's lean away from vertical, in degrees. Defaults to
+                ``mask_angle / 2``, which is the symmetric chamfer.
             inset: Scalar or ``(x, y)`` inset of the chamfer from the corner (default 0).
             mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).
-                The two legs are measured along the faces, so they keep their lengths and it is
-                the *slant* between them that changes with the angle (SPEC B2-1).
             flat_top: Cut the far side of the mask off square, keeping it at the corner's own
                 height, instead of carrying it perpendicular to the second face. A no-op at
                 ``mask_angle=90``.
@@ -1067,9 +1291,9 @@ class Mask2D:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
         Raises:
-            Bosl2ValueError: If *width* or a given *height* is not positive, if *mask_angle* is
-                not strictly between 0 and 180, or if the two legs cannot meet across an edge of
-                that angle.
+            Bosl2ValueError: If nothing says how big the chamfer is, if what is given
+                over-determines it, if a dimension is not positive, if *mask_angle* is not
+                strictly between 0 and 180, or if the chamfer cannot fit on an edge of that angle.
 
         Examples:
             .. pythonscad-example::
@@ -1078,13 +1302,22 @@ class Mask2D:
 
                 cuboid([30, 30, 20]).edge_profile(edges=[Anchor.TOP], mask=Mask2D.chamfer(4)).show()
 
+            The same slant length laid on an acute edge and an obtuse one. Stating the chamfer by
+            its ``edge`` is the spelling that keeps the slanted face itself the same size as the
+            angle changes:
+
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                sharp = polygon(Mask2D.chamfer(edge=6, mask_angle=60)).linear_extrude(height=10)
+                blunt = polygon(Mask2D.chamfer(edge=6, mask_angle=120)).linear_extrude(height=10)
+                (sharp | blunt.right(16)).show()
+
         """
-        if not (width > 0):
-            raise Bosl2ValueError(f"Mask2D.chamfer(): width must be positive, got {width}.")
-        y_val = width if height is None else float(height)
-        if not (y_val > 0):
-            raise Bosl2ValueError(f"Mask2D.chamfer(): height must be positive, got {height}.")
         _check_mask_angle(mask_angle, "Mask2D.chamfer()")
+        x_val, y_val = _chamfer_legs(width, height, x, y, edge, angle, mask_angle, "Mask2D.chamfer()")
         ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
         # The two legs are independent here, which is what separates a chamfer from the other two
         # treatments: a roundover and a cove each meet both faces at one distance derived from the
@@ -1095,14 +1328,15 @@ class Mask2D:
         # the corner and the "chamfer" is a sliver on the wrong side of it. It is automatic at a
         # right angle, where that component is zero, and at any obtuse angle, where it is
         # negative -- which is why a port that built only right angles never needed it.
-        if not width > y_val * math.cos(math.radians(mask_angle)):
+        if not x_val > y_val * math.cos(math.radians(mask_angle)):
             raise Bosl2ValueError(
-                f"Mask2D.chamfer(): a chamfer {width} wide and {y_val} high does not fit on an "
-                f"edge of mask_angle {mask_angle} -- the slanted face doubles back across the "
-                f"corner. Width must exceed {y_val * math.cos(math.radians(mask_angle)):.4f} "
-                f"here; lengthen the width or shorten the height."
+                f"Mask2D.chamfer(): a chamfer setting back {x_val:.4f} along the first face and "
+                f"{y_val:.4f} along the second does not fit on an edge of mask_angle "
+                f"{mask_angle} -- the slanted face doubles back across the corner. The first "
+                f"set-back must exceed {y_val * math.cos(math.radians(mask_angle)):.4f} here; "
+                f"lengthen it, or shorten the second."
             )
-        corner = _mask_corner(mask_angle, width, ins, second=y_val)
+        corner = _mask_corner(mask_angle, x_val, ins, second=y_val)
         # The second is the inset: a large enough y inset carries the corner back past the origin
         # on an obtuse edge, where `inset.y / tan(mask_angle)` is negative.
         if not corner[2][0] > 0:

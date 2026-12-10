@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2514 arguments on the 251 upstream names that exist here, **1566 can be given**; 114 of the
+  the 2514 arguments on the 251 upstream names that exist here, **1568 can be given**; 112 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -324,6 +324,21 @@ exactly what it built; only `inspect.signature(...)` differs.
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
 
 ### New features
+
+- **A chamfer can be stated six ways, and they are four quantities.** `Mask2D.chamfer` takes
+  BOSL2's whole dimension resolution: `x`/`y`, the set-backs along each face; `width`/`height`,
+  the slanted face's own horizontal run and vertical rise; and `edge`/`angle`, its length and its
+  lean from vertical. They are related by `x = width + y*cos(a)` and `y = height/sin(a)`, so they
+  coincide **only at a right angle** — which is why this profile could name its two legs
+  `width`/`height` and be correct for as long as a right angle was the only edge it could build.
+  Every dimension is optional now, and giving a pair that fixes the same leg twice raises, naming
+  the conflict.
+
+  **This corrects the previous entry rather than extending it.** The angled chamfer added just
+  below left `width`/`height` denoting upstream's `x`/`y`; those names now mean what BOSL2 means
+  by them, and the legs are `x`/`y`. At `mask_angle=90` the two readings are arithmetically
+  identical, so every call possible in 0.8.0 builds the same outline — only the unreleased angled
+  behaviour changes meaning, and it changes to upstream's.
 
 - **The cove and the chamfer take an edge angle too, and an inset.** T166's work on
   `mask2d_roundover` left the corner geometry shared, so `Mask2D.cove` and `Mask2D.chamfer` now
