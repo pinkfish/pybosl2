@@ -1996,16 +1996,6 @@
     "angle",
     "n"
    ],
-   "_shape_defaults": [
-    "cap"
-   ],
-   "_shape_path": [
-    "cap",
-    "linewidth",
-    "w",
-    "l",
-    "l2"
-   ],
    "_stroke_3d_half_profile": [
     "profile"
    ],
@@ -2107,13 +2097,6 @@
     "arclength",
     "cw",
     "ccw"
-   ],
-   "pt": [
-    "row",
-    "col"
-   ],
-   "setcolor": [
-    "clr"
    ],
    "stroke": [
     "path",
@@ -7011,7 +6994,6 @@
     "depth",
     "stretch"
    ],
-   "apply_lock": [],
    "dovetail": [
     "gender",
     "width",
@@ -7082,11 +7064,6 @@
     "anchor",
     "spin"
    ],
-   "is_edge_or_corner": [
-    "v",
-    "e1",
-    "e2"
-   ],
    "joiner": [
     "l",
     "w",
@@ -7123,12 +7100,6 @@
     "orient",
     "spin"
    ],
-   "relative_lock_value": [
-    "edge"
-   ],
-   "relative_lock_vector_value": [
-    "edge"
-   ],
    "snap_pin": [
     "size",
     "r",
@@ -7163,15 +7134,7 @@
     "anchor",
     "spin",
     "orient"
-   ],
-   "valid_double_lock": [],
-   "valid_edge_or_corner": [
-    "v"
-   ],
-   "valid_edge_or_corner_vector": [
-    "v"
-   ],
-   "valid_lock": []
+   ]
   },
   "linalg.scad": {
    "_back_substitute": [
@@ -7563,45 +7526,12 @@
    ]
   },
   "masks.scad": {
-   "_corner_orientation": [
-    "pos",
-    "pvec"
-   ],
-   "_default_edge_orientation": [
-    "edge"
-   ],
-   "_edge_corner_numbers": [
-    "vec"
-   ],
-   "_edge_pair_perp_vec": [
-    "e1",
-    "e2"
-   ],
-   "_edge_transition_inversions": [
-    "edge_string"
-   ],
-   "_edge_transition_needs_flip": [
-    "from",
-    "to"
-   ],
-   "_gather_contiguous_edges": [
-    "edge_corners"
-   ],
-   "_gather_contiguous_edges_r": [
-    "edge_corners",
-    "ecns",
-    "curr",
-    "out"
-   ],
    "_inset_corner": [
     "corner",
     "mask_angle",
     "inset",
     "excess",
     "flat_top"
-   ],
-   "_is_closed_edge_loop": [
-    "edge_string"
    ],
    "chamfer_corner_mask": [
     "chamfer",
@@ -7642,9 +7572,6 @@
     "axis",
     "convexity"
    ],
-   "corner_round_mask2d": [
-    "r"
-   ],
    "edge_mask": [
     "edges",
     "except"
@@ -7674,18 +7601,6 @@
     "excess",
     "convexity",
     "axis"
-   ],
-   "getarc": [
-    "bigr",
-    "r",
-    "chamfer",
-    "p1",
-    "p2",
-    "h",
-    "print"
-   ],
-   "make_path": [
-    "r"
    ],
    "mask2d_chamfer": [
     "edge",
@@ -7793,13 +7708,6 @@
     "anchor",
     "spin"
    ],
-   "mirror_if": [
-    "cond",
-    "plane"
-   ],
-   "mirror_to_corner": [
-    "corner"
-   ],
    "polygon_edge_mask": [
     "mask",
     "length",
@@ -7811,9 +7719,6 @@
     "atype",
     "spin",
     "orient"
-   ],
-   "rot_to_axis": [
-    "axis"
    ],
    "rounding_angled_corner_mask": [
     "r",
@@ -8339,9 +8244,6 @@
    ]
   },
   "miscellaneous.scad": {
-   "_oversize_bbox": [],
-   "_shrink_cube": [],
-   "_xProjection": [],
    "bounding_box": [
     "excess",
     "planar"
@@ -9379,9 +9281,6 @@
     "convexity",
     "p"
    ],
-   "ghost_if": [
-    "cond"
-   ],
    "half_mask": [
     "size",
     "planar",
@@ -9432,12 +9331,6 @@
     "convexity",
     "p"
    ],
-   "mask": [
-    "side"
-   ],
-   "mask2d": [
-    "side"
-   ],
    "partition": [
     "size",
     "spread",
@@ -9487,10 +9380,6 @@
     "seglen",
     "segwidth",
     "width"
-   ],
-   "removal_profile": [],
-   "removal_side": [
-    "opposite"
    ],
    "right_half": [
     "s",
@@ -11590,16 +11479,6 @@
     "C",
     "D"
    ],
-   "base_shape": [],
-   "corner_face": [
-    "corner",
-    "axis",
-    "kfaces",
-    "r"
-   ],
-   "corner_shape": [
-    "corner"
-   ],
    "cube": [
     "size",
     "center",
@@ -11709,13 +11588,6 @@
     "orient",
     "convexity"
    ],
-   "extended_flares": [
-    "extensions"
-   ],
-   "face_extensions": [
-    "extensions",
-    "rr"
-   ],
    "fillet": [
     "l",
     "r",
@@ -11738,11 +11610,6 @@
     "chamfer",
     "chamfer1",
     "chamfer2"
-   ],
-   "flat_face": [
-    "axis",
-    "side",
-    "r"
    ],
    "heightfield": [
     "data",
@@ -11778,22 +11645,6 @@
     "anchor",
     "spin",
     "orient"
-   ],
-   "kernel_end_points": [
-    "kind",
-    "r",
-    "td",
-    "ca"
-   ],
-   "kernel_face": [
-    "points",
-    "axis",
-    "side",
-    "r"
-   ],
-   "kernel_points": [
-    "kind",
-    "r"
    ],
    "octahedron": [
     "size",
@@ -12129,18 +11980,6 @@
     "spin",
     "orient"
    ],
-   "trunc_cube": [
-    "s",
-    "corner"
-   ],
-   "tsphere": [
-    "r"
-   ],
-   "tsphere_end": [
-    "r",
-    "teardrop",
-    "clip_angle"
-   ],
    "tube": [
     "h",
     "or",
@@ -12243,16 +12082,6 @@
     "anchor",
     "spin"
    ],
-   "xtcyl": [
-    "l",
-    "r"
-   ],
-   "xtcyl_end": [
-    "l",
-    "r",
-    "teardrop",
-    "clip_angle"
-   ],
    "ycyl": [
     "h",
     "r",
@@ -12299,16 +12128,6 @@
     "extra2",
     "anchor",
     "spin"
-   ],
-   "ytcyl": [
-    "l",
-    "r"
-   ],
-   "ytcyl_end": [
-    "l",
-    "r",
-    "teardrop",
-    "clip_angle"
    ],
    "zcyl": [
     "h",

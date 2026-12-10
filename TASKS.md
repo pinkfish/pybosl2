@@ -53,6 +53,7 @@ spec renumbers as items close, and all but S-46a have.
 | 31 | B2-1 / G-8 | [T166](#t166--the-edge-that-is-not-a-right-angle-) ✅ | M |
 | 32 | B2-1 / D-5 | [T167](#t167--the-other-two-profiles-at-an-angle-) ✅ | S |
 | 33 | B2-1 / D-5 / S-26c | [T168](#t168--the-chamfer-you-can-state-six-ways-) ✅ | M |
+| 34 | B2-1 / C-21 | [T169](#t169--the-callables-the-scan-cannot-see-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8732,6 +8733,137 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T169 — The callables the scan cannot see ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), C-21 (one
+quantity, every conventional spelling).
+
+**Why:** T168's successor list named three features. Sizing the largest of them meant re-reading
+`masks.scad`, and counting what the scan actually reaches turned up something ahead of all three.
+
+### Two correct instruments, and a callable unmeasured between them
+
+| instrument | question | granularity |
+|---|---|---|
+| `docs/_covgen.py` | is this **file** ported? | one upstream file — `masks.scad`: *ported* |
+| `docs/_argcovgen.py` | can each of this **callable's** arguments be given? | callables whose *name* it finds in the port |
+
+Upstream's `mask2d_teardrop` is this port's `mask2d_tear`. So the argument scan skipped that name
+**exactly as it skips a name nobody ported**, the coverage table called its file ported, and
+thirteen arguments had never been compared with anything.
+
+Neither instrument was wrong. Nothing joined them up.
+
+Ten of the thirteen are gaps: the 2-D mask family's `inset`, `mask_angle`, `flat_top` and
+`excess`, the teardrop's own `angle`, and the `d`/`h`/`height`/`cut`/`joint` spellings of its one
+dimension. The page had always carried the caveat — *"whether a name is ported at all is the
+coverage table's question"* — and the caveat was the hole: that table answers per **file**, so for
+a file it calls ported, nothing said which of its callables were.
+
+### `PORTED_AS`, read in both directions
+
+T164 asserted each argument-rename row both ways because a wrong row marks an argument reachable
+while nothing says otherwise. A callable rename is the same hazard one level up and sharper: a
+wrong row hides **a whole callable's arguments**, and hides them while reporting success. So each
+row is checked against upstream's headers, against this port's signatures, and against being a
+rename at all — a row for a name the port already has under upstream's spelling is dead weight that
+reads as if it did something.
+
+### The rest is published, not inferred
+
+`skipped()` lists the public callables the scan does not compare, per triaged file, with a note
+each:
+
+| file | public | compared | not compared |
+|---|---|---|---|
+| `masks.scad` | 27 | 10 | **16** |
+| `shapes2d.scad` | 29 | 26 | 3 |
+| `shapes3d.scad` | 31 | 30 | 1 |
+
+Of the 16 in `masks.scad`: two are deprecated upstream (`rounding_angled_edge_mask` and
+`rounding_angled_corner_mask`, which upstream forwards), two are attachment operators
+(`corner_mask`, `face_mask`), and **twelve are mask constructors this port does not have** — the
+corner and cylinder-rim cutters, `mask2d_dovetail`/`ogee`/`rabbet`/`smooth`, `polygon_edge_mask`,
+`rounding_hole_mask` and `teardrop_edge_mask`.
+
+That a file can be "ported" with twelve of its public constructors absent is the coverage table's
+granularity. Recorded here rather than fixed.
+
+### The denominator was wrong too
+
+```
+_HEADER = re.compile(r"^[ \t]*(?:module|function)[ \t]+([A-Za-z_]\w*)[ \t]*\(", re.M)
+                       ^^^^^^^
+```
+
+That `[ \t]*` meant a `function` declared **inside** a module body counted as an upstream
+callable. `rounding_edge_mask` declares `make_path` and `getarc` in its own; `shapes3d.scad` has
+16 such, `masks.scad` 15, `joiners.scad` 8. Anchored at column 0:
+
+| | before | after |
+|---|---|---|
+| upstream callables | 2146 | **2095** |
+| arguments they carry | 10453 | **10366** |
+
+**The obvious test for this would have passed with the bug back in.** The fixture is checked in, so
+un-anchoring the pattern changes nothing until somebody runs `--refresh` — both of the
+fixture-reading tests passed under that control. `test_the_parser_itself_refuses_an_indented_declaration`
+reads the pattern's behaviour directly, on the shape of source it got wrong.
+
+### Closing a blind spot raises the gap count
+
+Which is the honest direction, and worth saying plainly: a fix to an instrument that only ever
+improved the headline would be the suspicious kind.
+
+| | before | after |
+|---|---|---|
+| callables compared | 251 | **252** |
+| arguments in scope | 2514 | **2527** |
+| reachable | 1568 | **1571** |
+| triaged gaps | 112 | **122** |
+| `masks.scad` | 24 | **34** |
+
+`render()` needed the same fix as `residue()`: its `in_scope` still matched on the bare name, so
+the teardrop's ten gaps came off a total that had never counted its thirteen arguments, and the
+page rendered 1558 of 2514 — a number belonging to neither reading.
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_every_rename_names_a_callable_upstream_really_has` | the left-hand side, against the pinned tree |
+| `test_every_rename_names_a_callable_this_port_really_has` | the right-hand side, against the port |
+| `test_a_rename_is_not_a_name_upstream_already_shares` | that a row is not dead weight |
+| `test_the_renamed_callable_is_actually_compared_now` | the ten gaps, by name and count |
+| `test_every_uncompared_callable_in_a_triaged_file_has_a_note` | the triage claim's boundary |
+| `test_no_note_describes_a_callable_that_is_compared` | and that no note goes stale |
+| `test_a_triaged_files_callables_are_accounted_for_one_way_or_the_other` | compared ∪ listed = every public callable |
+| `test_no_upstream_local_helper_is_counted_as_a_callable` | by name, not by count |
+| `test_the_parser_itself_refuses_an_indented_declaration` | the pattern, independent of the fixture |
+| `test_the_denominator_is_the_column_zero_declarations` | 2095 |
+| `test_the_scan_compares_what_it_says_it_compares` | 252, a vacuity check on the headline |
+| `test_the_triaged_gap_total_went_up_when_the_blind_spot_closed` | 122, and the direction |
+
+Three negative controls: ignoring the rename table — the original blind spot — fails 5, resolving
+the rename but comparing against the wrong signature fails 2, and un-anchoring the pattern fails
+exactly the one test that reads the pattern rather than the fixture.
+
+### Found and not fixed
+
+* **`Mask2D.tear(maxgap=)` is a parameter that does nothing**, and it is not BOSL2's — the name
+  appears **nowhere** in the pinned tree. It is documented "Maximum gap height (unused, kept for
+  compatibility)" and discarded in the body with `_ = maxgap`. That is T158's defect class
+  (SPEC B-9 / B-3, a declared option that quietly does nothing) sitting in the one corner no
+  instrument had looked at, which is why it survived: the scan reads upstream's arguments against
+  the port's, and an argument the port has that upstream has *not* is invisible to it in either
+  direction.
+* **The teardrop's ten gaps**, now visible and unbuilt. The four family arguments are the same
+  ones T166–T168 built on the other three profiles, so this is a well-understood M.
+* **The twelve unported mask constructors** listed above, and the two attachment operators.
+* **The scan still cannot see an argument this port has and upstream does not.** `maxgap` was
+  found by reading, not measuring. The inverse scan — port arguments with no upstream counterpart
+  — would be a different instrument, and would have caught it.
+
 ## T168 — The chamfer you can state six ways ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), D-5 (a
@@ -8856,9 +8988,13 @@ functions — the checks, the `width` branch, the dispatch — rather than a rai
 
 ### Found and not fixed
 
-* **`partition_mask` carries a bare `w` parameter**, the one abbreviation left in a public
-  signature, and the only other upstream callable declaring `w`. Out of scope here, but it is now
-  the only thing standing between S-26c and a signature-wide assertion.
+* **`partition_mask` carries a bare `w` parameter** — the only other upstream callable declaring
+  `w`, which is the sense in which it is the last of *that* abbreviation. It is **not** the last
+  abbreviation in a public signature, as this entry first claimed: `Mask2D.tear` takes `r` with no
+  `radius`, and the five `*_threaded_rod` constructors take `d` and `l`. The four
+  `edge_profile`/`corner_profile`/`face_profile`/`edge_profile_asym` methods offer `r`/`d`
+  *alongside* `radius`/`diameter`, which is a different question — whether to keep BOSL2-compat
+  aliases — and needs deciding before S-26c can be asserted signature-wide.
 * **The cove's `bulge` and `quarter_round`, and `h`/`height` on the cove and the roundover.**
   Still the missing half of `flat_top`'s purpose: matching roundings across edges of *different*
   angle needs the size given as a height.

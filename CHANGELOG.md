@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2514 arguments on the 251 upstream names that exist here, **1568 can be given**; 112 of the
+  the 2527 arguments on the 252 upstream names that exist here, **1571 can be given**; 122 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -322,6 +322,22 @@ exactly what it built; only `inspect.signature(...)` differs.
   meshes cached before the colour export were still on disk, and the committed cache shipped them:
   **7 of 690 meshes carried a colour.** The spellings are read off
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
+
+### Fixes
+
+- **The argument scan could not see a callable this port renamed.** It matches upstream's name
+  against a pybosl2 callable of the same name, so upstream's `mask2d_teardrop` — spelled
+  `mask2d_tear` here — was skipped exactly as a name nobody ported is skipped, while the
+  file-level coverage table called `masks.scad` ported. Neither instrument was wrong and nothing
+  joined them up, so **thirteen arguments had never been compared with anything**; ten of them are
+  gaps. A rename table closes that case, and the callables the scan still does not reach are now
+  published per triaged file instead of being inferred from a missing row — 16 in `masks.scad`,
+  3 in `shapes2d.scad`, 1 in `shapes3d.scad`.
+
+- **The upstream header pattern counted BOSL2's own local helpers.** It allowed leading
+  whitespace, so a `function` declared *inside* a module body — `rounding_edge_mask` alone has two
+  — counted as an upstream callable. 51 across the 56 files, so the denominator reads 2095
+  callables and 10366 arguments rather than 2146 and 10453.
 
 ### New features
 
