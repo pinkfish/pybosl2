@@ -2223,7 +2223,7 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.shapes3d.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">Bosl2Solid</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._backend</span><span class="w"> </span><span class="kn">import</span> <span class="n">current_backend</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">quantup</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnchorType</span><span class="p">,</span> <span class="n">law_of_sines</span><span class="p">,</span> <span class="n">quantup</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">anchor_vector</span> <span class="k">as</span> <span class="n">_anchor_vector</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">frag_count</span> <span class="k">as</span> <span class="n">_frag_count</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2._helpers</span><span class="w"> </span><span class="kn">import</span> <span class="n">pick_radius</span> <span class="k">as</span> <span class="n">_pick_radius</span>
@@ -2383,6 +2383,213 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
             <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">param</span><span class="si">}</span><span class="s2"> must be between 0 and 180 degrees, got </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2">. It is the angle "</span>
             <span class="sa">f</span><span class="s2">"between the two faces meeting at the edge, so 0 and 180 are not edges."</span>
         <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_chamfer_leg_from_edge</span><span class="p">(</span><span class="n">known</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">edge</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">named</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return a chamfer's other leg, given one leg and the length of the slant between them.</span>
+
+<span class="sd">    The law of cosines, ``edge^2 = known^2 + leg^2 - 2*known*leg*cos(mask_angle)``, is a quadratic</span>
+<span class="sd">    in the unknown leg, and upstream takes its **larger** real root: the smaller one is the chamfer</span>
+<span class="sd">    that doubles back on the same slant length, which is the shape the fit check refuses anyway.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        known: the leg the caller gave, along its own face.</span>
+<span class="sd">        edge: the length of the chamfer's slanted face.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+<span class="sd">        named: what the caller spelled *known*, so the message names an argument they wrote.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The other leg, measured along the other face.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if no triangle closes on those two lengths (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">rad</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span>
+    <span class="c1"># The slant cannot be shorter than the perpendicular distance from the far face to the known</span>
+    <span class="c1"># leg's tip, or the two never meet. At a right angle that floor is the leg itself.</span>
+    <span class="n">floor</span> <span class="o">=</span> <span class="nb">abs</span><span class="p">(</span><span class="n">known</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">edge</span> <span class="o">&lt;</span> <span class="n">floor</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: an edge of </span><span class="si">{</span><span class="n">edge</span><span class="si">}</span><span class="s2"> is too short to reach across a chamfer with </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">known</span><span class="si">}</span><span class="s2"> on an edge of mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- it must be at least "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">floor</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">. Lengthen edge, or shorten </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="n">leg</span> <span class="o">=</span> <span class="n">known</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">edge</span> <span class="o">*</span> <span class="n">edge</span> <span class="o">-</span> <span class="n">floor</span> <span class="o">*</span> <span class="n">floor</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">leg</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: an edge of </span><span class="si">{</span><span class="n">edge</span><span class="si">}</span><span class="s2"> with </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">known</span><span class="si">}</span><span class="s2"> closes no chamfer on an edge of "</span>
+            <span class="sa">f</span><span class="s2">"mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- the other leg comes out </span><span class="si">{</span><span class="n">leg</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">, which is not a "</span>
+            <span class="sa">f</span><span class="s2">"length. Lengthen edge, or shorten </span><span class="si">{</span><span class="n">named</span><span class="si">}</span><span class="s2">."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">leg</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_chamfer_dimensions</span><span class="p">(</span>
+    <span class="n">width</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">x</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">y</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">edge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise unless the dimensions given describe one chamfer, and a possible one.</span>
+
+<span class="sd">    Upstream's own three checks: every length positive, neither of the two pairs that fix the same</span>
+<span class="sd">    leg given twice over, and the slant's lean inside what the edge can hold.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        width: the slant's horizontal run, or None.</span>
+<span class="sd">        height: the slant's vertical rise, or None.</span>
+<span class="sd">        x: the set-back along the first face, or None.</span>
+<span class="sd">        y: the set-back along the second face, or None.</span>
+<span class="sd">        edge: the slant's length, or None.</span>
+<span class="sd">        angle: the slant's lean away from vertical, or None.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: on a non-positive length, a doubly-fixed leg, or an impossible lean</span>
+<span class="sd">            (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"width"</span><span class="p">,</span> <span class="n">width</span><span class="p">),</span> <span class="p">(</span><span class="s2">"height"</span><span class="p">,</span> <span class="n">height</span><span class="p">),</span> <span class="p">(</span><span class="s2">"x"</span><span class="p">,</span> <span class="n">x</span><span class="p">),</span> <span class="p">(</span><span class="s2">"y"</span><span class="p">,</span> <span class="n">y</span><span class="p">),</span> <span class="p">(</span><span class="s2">"edge"</span><span class="p">,</span> <span class="n">edge</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">value</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be positive, got </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">y</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give height or y, not both -- height is the slant's vertical rise and y its "</span>
+            <span class="sa">f</span><span class="s2">"set-back along the second face, so one fixes the other."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">width</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">x</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give width or x, not both -- width is the slant's horizontal run and x its "</span>
+            <span class="sa">f</span><span class="s2">"set-back along the first face, so one fixes the other."</span>
+        <span class="p">)</span>
+    <span class="c1"># Zero at and below a right angle, so this only ever bites on an obtuse edge -- the same</span>
+    <span class="c1"># shape of guard as the fit check, and invisible for the same reason.</span>
+    <span class="k">if</span> <span class="n">angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">angle</span> <span class="o">&gt;</span> <span class="n">mask_angle</span> <span class="o">-</span> <span class="mi">90</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: angle must be greater than </span><span class="si">{</span><span class="n">mask_angle</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">90</span><span class="si">}</span><span class="s2"> on an edge of mask_angle "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">angle</span><span class="si">}</span><span class="s2"> -- below that the chamfer leans past the face it is "</span>
+            <span class="sa">f</span><span class="s2">"cutting. Increase angle, or open out mask_angle."</span>
+        <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_chamfer_legs_from_run</span><span class="p">(</span>
+    <span class="n">width</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">y</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">edge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">lean</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return the two set-backs of a chamfer whose slant runs *width* horizontally.</span>
+
+<span class="sd">    Note what upstream does *not* do here: it resolves the second leg as ``width/tan(lean)``</span>
+<span class="sd">    rather than from the triangle, so the default lean leaves the two set-backs **unequal** off a</span>
+<span class="sd">    right angle -- unlike the `edge`-only spelling, which is symmetric at every angle. Replicated,</span>
+<span class="sd">    not tidied.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        width: the slant's horizontal run.</span>
+<span class="sd">        y: the set-back along the second face, if the caller fixed it.</span>
+<span class="sd">        edge: the slant's length, which this spelling cannot take as well.</span>
+<span class="sd">        angle: the lean the caller gave, used only to detect a conflict with *y*.</span>
+<span class="sd">        lean: the lean to use, in radians, already defaulted to half the mask angle.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The two set-backs, ``(along the first face, along the second face)``.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if *edge* is given too, or if *y* and *angle* both fix the second leg.</span>
+
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">edge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give width or edge, not both -- width is the slant's horizontal run and edge "</span>
+            <span class="sa">f</span><span class="s2">"its whole length, so one fixes the other once the angle is known."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">y</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: width, and then both y (or height) and angle, over-determine the chamfer. Drop one of y and angle."</span>
+        <span class="p">)</span>
+    <span class="n">far</span> <span class="o">=</span> <span class="n">y</span> <span class="k">if</span> <span class="n">y</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">width</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">lean</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">width</span> <span class="o">+</span> <span class="n">far</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)),</span> <span class="n">far</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_chamfer_legs</span><span class="p">(</span>
+    <span class="n">width</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">x</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">y</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">edge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a chamfer's two set-backs from whichever of upstream's six spellings was given.</span>
+
+<span class="sd">    The six are **four** quantities rather than two under two names apiece, an identity that holds</span>
+<span class="sd">    only at a right angle: ``x``/``y`` are the set-backs along each face, ``width`` and ``height``</span>
+<span class="sd">    the slanted face's run and rise (``x = width + y*cos(a)``, ``y = height/sin(a)``), ``edge`` its</span>
+<span class="sd">    length and ``angle`` its lean from vertical, defaulting to ``mask_angle/2``.</span>
+<span class="sd">    :meth:`Mask2D.chamfer` documents the table; this resolves it.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        width: the slant's horizontal run, upstream's ``w``/``width``.</span>
+<span class="sd">        height: the slant's vertical rise, upstream's ``h``/``height``.</span>
+<span class="sd">        x: the set-back along the first face.</span>
+<span class="sd">        y: the set-back along the second face.</span>
+<span class="sd">        edge: the length of the slanted face.</span>
+<span class="sd">        angle: the slant's lean away from vertical, in degrees.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The two set-backs, ``(along the first face, along the second face)``.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if nothing was given, or if what was given over-determines the chamfer</span>
+<span class="sd">            (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">_check_chamfer_dimensions</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">angle</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+    <span class="n">lean</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">angle</span> <span class="k">if</span> <span class="n">angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">mask_angle</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span>
+    <span class="n">degrees</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">lean</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">y</span> <span class="o">=</span> <span class="n">height</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">width</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_chamfer_legs_from_run</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">angle</span><span class="p">,</span> <span class="n">lean</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">x</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="nb">sum</span><span class="p">(</span><span class="n">value</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">angle</span><span class="p">))</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: x fixes one leg, so give at most one of y (or height), edge and angle "</span>
+                <span class="sa">f</span><span class="s2">"to fix the other. Drop all but one."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">y</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span>
+        <span class="k">if</span> <span class="n">edge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">x</span><span class="p">,</span> <span class="n">_chamfer_leg_from_edge</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">,</span> <span class="s2">"x"</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">x</span><span class="p">,</span> <span class="n">law_of_sines</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">mask_angle</span> <span class="o">+</span> <span class="n">degrees</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">degrees</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">y</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">edge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: y fixes one leg, so give edge or angle to fix the other, not both."</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">edge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">_chamfer_leg_from_edge</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">,</span> <span class="s2">"y"</span><span class="p">),</span> <span class="n">y</span>
+        <span class="k">return</span> <span class="n">law_of_sines</span><span class="p">(</span><span class="n">y</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">degrees</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">mask_angle</span> <span class="o">+</span> <span class="n">degrees</span><span class="p">),</span> <span class="n">y</span>
+    <span class="k">if</span> <span class="n">edge</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give one of width, height, x, y or edge to say how big the chamfer is."</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">(</span>
+        <span class="n">law_of_sines</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">mask_angle</span> <span class="o">+</span> <span class="n">degrees</span><span class="p">),</span>
+        <span class="n">law_of_sines</span><span class="p">(</span><span class="n">edge</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="mi">90</span> <span class="o">-</span> <span class="n">degrees</span><span class="p">),</span>
+    <span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_place_mask2d</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[float]]"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span> <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
@@ -3241,31 +3448,48 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <a class="viewcode-back" href="../../foundational/masking.html#pybosl2.masking.Mask2D.chamfer">[docs]</a>
     <span class="nd">@staticmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">chamfer</span><span class="p">(</span>
-        <span class="n">width</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+        <span class="n">width</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.01</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
+        <span class="n">x</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">y</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">edge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
         <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span><span class="p">,</span>
         <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
         <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the 2-D L-shaped cutter cross-section for chamfering a 90-degree edge.</span>
+<span class="w">        </span><span class="sd">"""Return the 2-D cutter cross-section for chamfering an edge, stated any of six ways.</span>
 
-<span class="sd">        A symmetric chamfer needs one number; give *height* only for an asymmetric one. These were</span>
-<span class="sd">        spelled ``x`` and ``y``, which named the axes rather than the thing being described</span>
-<span class="sd">        (SPEC S-26c).</span>
+<span class="sd">        The corner sits at the origin with the first face along +X and the second *mask_angle*</span>
+<span class="sd">        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask</span>
+<span class="sd">        against. At the default right angle that is the +X/+Y quadrant.</span>
+
+<span class="sd">        **These are four quantities, not two under two names.** ``width`` and ``height`` measure</span>
+<span class="sd">        the slanted face -- its horizontal run and its vertical rise -- while ``x`` and ``y``</span>
+<span class="sd">        measure the set-backs *along the two faces*, which is what the corner is built from:</span>
+
+<span class="sd">        * ``x = width + y * cos(mask_angle)``</span>
+<span class="sd">        * ``y = height / sin(mask_angle)``</span>
+
+<span class="sd">        At ``mask_angle=90`` the cosine vanishes and the sine is one, so the two pairs coincide --</span>
+<span class="sd">        which is why this profile could name its legs ``width``/``height`` for as long as a right</span>
+<span class="sd">        angle was the only edge it could build (SPEC S-26c).</span>
 
 <span class="sd">        Args:</span>
-<span class="sd">            width: Chamfer width, measured back along the first face.</span>
-<span class="sd">            height: Chamfer height, measured back along the second face (default: *width*, a</span>
-<span class="sd">                symmetric 45-degree chamfer).</span>
+<span class="sd">            width: Horizontal run of the slanted face. Upstream's ``w``/``width``.</span>
+<span class="sd">            height: Vertical rise of the slanted face. Upstream's ``h``/``height``.</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).</span>
+<span class="sd">            x: Set-back along the first face.</span>
+<span class="sd">            y: Set-back along the second face.</span>
+<span class="sd">            edge: Length of the slanted face itself.</span>
+<span class="sd">            angle: The slant's lean away from vertical, in degrees. Defaults to</span>
+<span class="sd">                ``mask_angle / 2``, which is the symmetric chamfer.</span>
 <span class="sd">            inset: Scalar or ``(x, y)`` inset of the chamfer from the corner (default 0).</span>
 <span class="sd">            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).</span>
-<span class="sd">                The two legs are measured along the faces, so they keep their lengths and it is</span>
-<span class="sd">                the *slant* between them that changes with the angle (SPEC B2-1).</span>
 <span class="sd">            flat_top: Cut the far side of the mask off square, keeping it at the corner's own</span>
 <span class="sd">                height, instead of carrying it perpendicular to the second face. A no-op at</span>
 <span class="sd">                ``mask_angle=90``.</span>
@@ -3278,9 +3502,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
 
 <span class="sd">        Raises:</span>
-<span class="sd">            Bosl2ValueError: If *width* or a given *height* is not positive, if *mask_angle* is</span>
-<span class="sd">                not strictly between 0 and 180, or if the two legs cannot meet across an edge of</span>
-<span class="sd">                that angle.</span>
+<span class="sd">            Bosl2ValueError: If nothing says how big the chamfer is, if what is given</span>
+<span class="sd">                over-determines it, if a dimension is not positive, if *mask_angle* is not</span>
+<span class="sd">                strictly between 0 and 180, or if the chamfer cannot fit on an edge of that angle.</span>
 
 <span class="sd">        Examples:</span>
 <span class="sd">            .. pythonscad-example::</span>
@@ -3289,13 +3513,22 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 
 <span class="sd">                cuboid([30, 30, 20]).edge_profile(edges=[Anchor.TOP], mask=Mask2D.chamfer(4)).show()</span>
 
+<span class="sd">            The same slant length laid on an acute edge and an obtuse one. Stating the chamfer by</span>
+<span class="sd">            its ``edge`` is the spelling that keeps the slanted face itself the same size as the</span>
+<span class="sd">            angle changes:</span>
+
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                sharp = polygon(Mask2D.chamfer(edge=6, mask_angle=60)).linear_extrude(height=10)</span>
+<span class="sd">                blunt = polygon(Mask2D.chamfer(edge=6, mask_angle=120)).linear_extrude(height=10)</span>
+<span class="sd">                (sharp | blunt.right(16)).show()</span>
+
 <span class="sd">        """</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">width</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.chamfer(): width must be positive, got </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
-        <span class="n">y_val</span> <span class="o">=</span> <span class="n">width</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="nb">float</span><span class="p">(</span><span class="n">height</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">y_val</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Mask2D.chamfer(): height must be positive, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
         <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.chamfer()"</span><span class="p">)</span>
+        <span class="n">x_val</span><span class="p">,</span> <span class="n">y_val</span> <span class="o">=</span> <span class="n">_chamfer_legs</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="n">height</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="n">edge</span><span class="p">,</span> <span class="n">angle</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.chamfer()"</span><span class="p">)</span>
         <span class="n">ins</span> <span class="o">=</span> <span class="n">inset</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inset</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">))</span>
         <span class="c1"># The two legs are independent here, which is what separates a chamfer from the other two</span>
         <span class="c1"># treatments: a roundover and a cove each meet both faces at one distance derived from the</span>
@@ -3306,14 +3539,15 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="c1"># the corner and the "chamfer" is a sliver on the wrong side of it. It is automatic at a</span>
         <span class="c1"># right angle, where that component is zero, and at any obtuse angle, where it is</span>
         <span class="c1"># negative -- which is why a port that built only right angles never needed it.</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">width</span> <span class="o">&gt;</span> <span class="n">y_val</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">x_val</span> <span class="o">&gt;</span> <span class="n">y_val</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)):</span>
             <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"Mask2D.chamfer(): a chamfer </span><span class="si">{</span><span class="n">width</span><span class="si">}</span><span class="s2"> wide and </span><span class="si">{</span><span class="n">y_val</span><span class="si">}</span><span class="s2"> high does not fit on an "</span>
-                <span class="sa">f</span><span class="s2">"edge of mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- the slanted face doubles back across the "</span>
-                <span class="sa">f</span><span class="s2">"corner. Width must exceed </span><span class="si">{</span><span class="n">y_val</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> "</span>
-                <span class="sa">f</span><span class="s2">"here; lengthen the width or shorten the height."</span>
+                <span class="sa">f</span><span class="s2">"Mask2D.chamfer(): a chamfer setting back </span><span class="si">{</span><span class="n">x_val</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> along the first face and "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">y_val</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> along the second does not fit on an edge of mask_angle "</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- the slanted face doubles back across the corner. The first "</span>
+                <span class="sa">f</span><span class="s2">"set-back must exceed </span><span class="si">{</span><span class="n">y_val</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2"> here; "</span>
+                <span class="sa">f</span><span class="s2">"lengthen it, or shorten the second."</span>
             <span class="p">)</span>
-        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">width</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">second</span><span class="o">=</span><span class="n">y_val</span><span class="p">)</span>
+        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">x_val</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">second</span><span class="o">=</span><span class="n">y_val</span><span class="p">)</span>
         <span class="c1"># The second is the inset: a large enough y inset carries the corner back past the origin</span>
         <span class="c1"># on an obtuse edge, where `inset.y / tan(mask_angle)` is negative.</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>

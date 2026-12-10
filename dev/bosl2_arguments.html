@@ -2295,10 +2295,13 @@ any of the three – so the whole family could only be placed by transforming it
 A gap that uniform is exactly what a file-level table cannot show: <code class="docutils literal notranslate"><span class="pre">masks.scad</span></code> has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of <em>any</em> angle, and this port built the right-angled cutter and refused the
-rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).</p>
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167). Doing so
+falsified two of this page’s own rename rows, which had been true: <code class="docutils literal notranslate"><span class="pre">mask2d_chamfer</span></code>’s <code class="docutils literal notranslate"><span class="pre">w</span></code> and
+<code class="docutils literal notranslate"><span class="pre">h</span></code> are the slanted face’s run and rise, equal to the two set-backs only at a right angle, so a
+scan that matched them by name counted four arguments reachable that were not (T168).</p>
 <p>Checked against BOSL2 <strong>v2.0.791</strong> (tree <code class="docutils literal notranslate"><span class="pre">8158a70535ac</span></code>). 2146 upstream callables carry
 10453 arguments between them; 251 of those names exist in pybosl2 and are compared here,
-and <strong>1566 of their 2514 arguments can be given</strong>, by upstream’s own name or by the
+and <strong>1568 of their 2514 arguments can be given</strong>, by upstream’s own name or by the
 name this port spells it with.</p>
 <p>What the scan does not claim:</p>
 <ul class="simple">
@@ -2313,7 +2316,7 @@ that is what <code class="docutils literal notranslate"><span class="pre">tests/
 <h2 id="names-that-differ">Names that differ<a class="headerlink" href="#names-that-differ" title="Link to this heading">¶</a></h2>
 <p>BOSL2 writes OpenSCAD’s abbreviations, because OpenSCAD has no keyword-only arguments and every
 call site is positional. This port spells them out, so these are the same argument under two
-names, not 53 missing features:</p>
+names, not 54 missing features:</p>
 <table class="docutils data align-default">
 <colgroup>
 <col style="width: 14.0%" />
@@ -2531,18 +2534,22 @@ names, not 53 missing features:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">shoulder_radius</span></code></p></td>
 <td><p>the abbreviation spelled out</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">w1</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">w</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">width</span></code></p></td>
+<td><p>the abbreviation spelled out</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">w1</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">width1</span></code></p></td>
 <td><p>the abbreviation spelled out</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">w2</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">w2</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">width2</span></code></p></td>
 <td><p>the abbreviation spelled out</p></td>
 </tr>
 </tbody>
 </table>
 <h2 id="arguments-with-no-pybosl2-spelling">Arguments with no pybosl2 spelling<a class="headerlink" href="#arguments-with-no-pybosl2-spelling" title="Link to this heading">¶</a></h2>
-<p><code class="docutils literal notranslate"><span class="pre">masks.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes2d.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes3d.scad</span></code> are triaged argument by argument: each of the 114 below is a feature this port
+<p><code class="docutils literal notranslate"><span class="pre">masks.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes2d.scad</span></code>, <code class="docutils literal notranslate"><span class="pre">shapes3d.scad</span></code> are triaged argument by argument: each of the 112 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read – a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.</p>
@@ -2779,415 +2786,411 @@ is an upper bound until each row has been read against the source.</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">excess</span></code>, <code class="docutils literal notranslate"><span class="pre">axis</span></code></p></td>
 <td><p><cite>excess</cite>, as <cite>edge_profile</cite> above – it forwards to it – and <cite>axis</cite>, which it forwards to <cite>corner_profile</cite>.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_chamfer</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">edge</span></code>, <code class="docutils literal notranslate"><span class="pre">angle</span></code></p></td>
-<td><p>the chamfer stated as an <cite>edge</cite> length and an <cite>angle</cite> rather than as two legs – a five-way dimension resolution (law of sines, and a quadratic for the <cite>edge</cite> forms) where this port takes the two legs directly. <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite> were on this row until T167.</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_cove</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_cove</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bulge</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">quarter_round</span></code></p></td>
 <td><p><cite>bulge</cite>, which lifts the scoop off the circular arc onto one through a point that far off the chord, <cite>quarter_round</cite>, which cuts the corner square instead, and the <cite>h</cite>/<cite>height</cite> spelling of its dimension. <cite>d</cite>, <cite>inset</cite>, <cite>mask_angle</cite> and <cite>flat_top</cite> were on this row until T167.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_roundover</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:mask2d_roundover</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">cut</span></code>, <code class="docutils literal notranslate"><span class="pre">quarter_round</span></code>, <code class="docutils literal notranslate"><span class="pre">joint</span></code>, <code class="docutils literal notranslate"><span class="pre">clip_angle</span></code></p></td>
 <td><p>the other three spellings of the one dimension (<cite>cut</cite>, <cite>joint</cite> and <cite>h</cite>/<cite>height</cite>), <cite>clip_angle</cite>, which cuts the arc flat before its tangent, and <cite>quarter_round</cite>, which uses a quarter circle of the given radius whatever the mask angle. <cite>mask_angle</cite> and <cite>flat_top</cite> were on this row until T166.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:rounding_edge_mask</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">masks.scad:rounding_edge_mask</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code>, <code class="docutils literal notranslate"><span class="pre">rounding1</span></code>, <code class="docutils literal notranslate"><span class="pre">rounding2</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer1</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer2</span></code></p></td>
 <td><p>the <cite>rounding</cite>/<cite>chamfer</cite> family, which treats the two <em>ends</em> of the cutter so a mask can be blended into the face it stops at. <cite>ang</cite> was on this row until T166, which built it along with the anchor table that depends on it.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:count</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:count</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">step</span></code>, <code class="docutils literal notranslate"><span class="pre">reverse</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:lerp</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:lerp</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">u</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:quant</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:quant</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:slerp</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:slerp</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v1</span></code>, <code class="docutils literal notranslate"><span class="pre">v2</span></code>, <code class="docutils literal notranslate"><span class="pre">u</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:slerpn</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">math.scad:slerpn</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v1</span></code>, <code class="docutils literal notranslate"><span class="pre">v2</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:bounding_box</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:bounding_box</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:minkowski_difference</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:minkowski_difference</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:path_extrude2d</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">miscellaneous.scad:path_extrude2d</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:back_half</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:back_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:bottom_half</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:bottom_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:front_half</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:front_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:half_of</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:half_of</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:left_half</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:left_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">size</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_cut_mask</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_cut_mask</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_mask</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_mask</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_path</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:partition_path</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">width</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:right_half</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:right_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:top_half</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">partitions.scad:top_half</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">planar</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_size</span></code>, <code class="docutils literal notranslate"><span class="pre">pattern_width</span></code>, <code class="docutils literal notranslate"><span class="pre">repeat</span></code>, <code class="docutils literal notranslate"><span class="pre">cut_width</span></code>, <code class="docutils literal notranslate"><span class="pre">flip</span></code>, <code class="docutils literal notranslate"><span class="pre">spread</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:is_path_simple</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:is_path_simple</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_closest_point</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_closest_point</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">closed</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_cut_points</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_cut_points</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">direction</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_normals</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:path_normals</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tangents</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:polygon_parts</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:polygon_parts</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">poly</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:resample_path</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:resample_path</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code>, <code class="docutils literal notranslate"><span class="pre">keep_corners</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:subdivide_path</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">paths.scad:subdivide_path</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">n</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:debug_region</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:debug_region</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">region</span></code>, <code class="docutils literal notranslate"><span class="pre">edges</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:difference</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:difference</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">regions</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:fill</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:fill</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">region</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:intersection</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:intersection</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">regions</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:offset</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:offset</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">closed</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">error</span></code>, <code class="docutils literal notranslate"><span class="pre">return_faces</span></code>, <code class="docutils literal notranslate"><span class="pre">firstface_index</span></code>, <code class="docutils literal notranslate"><span class="pre">flip_faces</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:region</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:region</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">r</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:union</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">regions.scad:union</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">regions</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">c</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:attach_prism</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:attach_prism</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">inside</span></code>, <code class="docutils literal notranslate"><span class="pre">endpoint</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">shift</span></code>, <code class="docutils literal notranslate"><span class="pre">overlap</span></code>, <code class="docutils literal notranslate"><span class="pre">n_base</span></code>, <code class="docutils literal notranslate"><span class="pre">n_end</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">k_base</span></code>, <code class="docutils literal notranslate"><span class="pre">k_end</span></code>, <code class="docutils literal notranslate"><span class="pre">uniform</span></code>, <code class="docutils literal notranslate"><span class="pre">smooth_normals</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_r</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_joint</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_k</span></code>, <code class="docutils literal notranslate"><span class="pre">scale</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:bent_cutout_mask</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:bent_cutout_mask</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:convex_offset_extrude</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:convex_offset_extrude</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">r</span></code>, <code class="docutils literal notranslate"><span class="pre">extra</span></code>, <code class="docutils literal notranslate"><span class="pre">cut</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer_width</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer_height</span></code>, <code class="docutils literal notranslate"><span class="pre">joint</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:join_prism</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:join_prism</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">polygon</span></code>, <code class="docutils literal notranslate"><span class="pre">base</span></code>, <code class="docutils literal notranslate"><span class="pre">base_r</span></code>, <code class="docutils literal notranslate"><span class="pre">base_d</span></code>, <code class="docutils literal notranslate"><span class="pre">base_T</span></code>, <code class="docutils literal notranslate"><span class="pre">scale</span></code>, <code class="docutils literal notranslate"><span class="pre">prism_end_T</span></code>, <code class="docutils literal notranslate"><span class="pre">short</span></code>, <code class="docutils literal notranslate"><span class="pre">aux</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_T</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_r</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_d</span></code>, <code class="docutils literal notranslate"><span class="pre">overlap</span></code>, <code class="docutils literal notranslate"><span class="pre">base_overlap</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_overlap</span></code>, <code class="docutils literal notranslate"><span class="pre">base_n</span></code>, <code class="docutils literal notranslate"><span class="pre">end_n</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_n</span></code>, <code class="docutils literal notranslate"><span class="pre">base_fillet</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_fillet</span></code>, <code class="docutils literal notranslate"><span class="pre">end_round</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">base_k</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_k</span></code>, <code class="docutils literal notranslate"><span class="pre">end_k</span></code>, <code class="docutils literal notranslate"><span class="pre">start</span></code>, <code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">uniform</span></code>, <code class="docutils literal notranslate"><span class="pre">base_uniform</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_uniform</span></code>, <code class="docutils literal notranslate"><span class="pre">smooth_normals</span></code>, <code class="docutils literal notranslate"><span class="pre">base_smooth_normals</span></code>, <code class="docutils literal notranslate"><span class="pre">aux_smooth_normals</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">extent</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">return_axis</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:offset_stroke</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:offset_stroke</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">rounded</span></code>, <code class="docutils literal notranslate"><span class="pre">start</span></code>, <code class="docutils literal notranslate"><span class="pre">end</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:offset_sweep</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:offset_sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">ends</span></code>, <code class="docutils literal notranslate"><span class="pre">bot</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code>, <code class="docutils literal notranslate"><span class="pre">r</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">extra</span></code>, <code class="docutils literal notranslate"><span class="pre">cut</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer_width</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer_height</span></code>, <code class="docutils literal notranslate"><span class="pre">joint</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">top_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">bot_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">bottom_hole</span></code>, <code class="docutils literal notranslate"><span class="pre">ends_hole</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_chamfer</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_chamfer</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">steps</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_circle</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_circle</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">cut</span></code>, <code class="docutils literal notranslate"><span class="pre">clip_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">steps</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_flat</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_flat</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">angle</span></code>, <code class="docutils literal notranslate"><span class="pre">abs_angle</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_profile</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_profile</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">points</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_smooth</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_smooth</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">joint</span></code>, <code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">steps</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_teardrop</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:os_teardrop</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">check_valid</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">steps</span></code>, <code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:path_join</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:path_join</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:prism_connector</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:prism_connector</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">profile</span></code>, <code class="docutils literal notranslate"><span class="pre">desc1</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor1</span></code>, <code class="docutils literal notranslate"><span class="pre">desc2</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor2</span></code>, <code class="docutils literal notranslate"><span class="pre">shift1</span></code>, <code class="docutils literal notranslate"><span class="pre">shift2</span></code>, <code class="docutils literal notranslate"><span class="pre">shift</span></code>, <code class="docutils literal notranslate"><span class="pre">spin_align</span></code>, <code class="docutils literal notranslate"><span class="pre">scale</span></code>, <code class="docutils literal notranslate"><span class="pre">overlap</span></code>, <code class="docutils literal notranslate"><span class="pre">overlap1</span></code>, <code class="docutils literal notranslate"><span class="pre">overlap2</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">k1</span></code>, <code class="docutils literal notranslate"><span class="pre">k2</span></code>, <code class="docutils literal notranslate"><span class="pre">n1</span></code>, <code class="docutils literal notranslate"><span class="pre">n2</span></code>, <code class="docutils literal notranslate"><span class="pre">uniform</span></code>, <code class="docutils literal notranslate"><span class="pre">uniform1</span></code>, <code class="docutils literal notranslate"><span class="pre">uniform2</span></code>, <code class="docutils literal notranslate"><span class="pre">smooth_normals</span></code>, <code class="docutils literal notranslate"><span class="pre">smooth_normals1</span></code>, <code class="docutils literal notranslate"><span class="pre">smooth_normals2</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_r</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_joint</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_k</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_r1</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_joint1</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_k1</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_r2</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_joint2</span></code>, <code class="docutils literal notranslate"><span class="pre">edge_k2</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:round_corners</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:round_corners</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">verbose</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:rounded_prism</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:rounded_prism</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bottom</span></code>, <code class="docutils literal notranslate"><span class="pre">k_bot</span></code>, <code class="docutils literal notranslate"><span class="pre">k_top</span></code>, <code class="docutils literal notranslate"><span class="pre">k</span></code>, <code class="docutils literal notranslate"><span class="pre">splinesteps</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:smooth_path</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">rounding.scad:smooth_path</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">method</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:glued_circles</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:glued_circles</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">r1</span></code>, <code class="docutils literal notranslate"><span class="pre">r2</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">bulge</span></code>, <code class="docutils literal notranslate"><span class="pre">blendR</span></code>, <code class="docutils literal notranslate"><span class="pre">blendD</span></code>, <code class="docutils literal notranslate"><span class="pre">width</span></code></p></td>
 <td><p>two <em>different</em> circle radii, and the blend controls <cite>bulge</cite>, <cite>blendR</cite>/<cite>blendD</cite> and <cite>width</cite> that shape the join. This port glues two circles of one radius.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:polygon</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:polygon</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">paths</span></code></p></td>
 <td><p><cite>paths</cite>, which draws several outlines as one polygon with the even-odd rule. A <a class="reference internal" href="paths/regions.html#pybosl2.regions.Region" title="pybosl2.regions.Region (Python class) — Bases: object"><code class="xref py py-class docutils literal notranslate"><span class="pre">Region</span></code></a> is how this port holds that, and <cite>polygon</cite> takes one outline.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:rect</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:rect</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">corner_flip</span></code></p></td>
 <td><p><cite>corner_flip</cite>, which mirrors the rounding or chamfer of alternate corners outward.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:teardrop2d</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:teardrop2d</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bot_corner</span></code></p></td>
 <td><p><cite>bot_corner</cite>, which flattens the bottom of the circle as the top is already flattened.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:trapezoid</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes2d.scad:trapezoid</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">atype</span></code></p></td>
 <td><p><cite>atype</cite>, the box-or-perimeter anchor vocabulary. <cite>rect</cite> and <cite>squircle</cite> both have it here (T160); the trapezoid is the third of BOSL2’s shapes that offers it and the one left.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:cuboid</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:cuboid</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">clip_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">extra</span></code></p></td>
 <td><p><cite>clip_angle</cite>, which cuts the teardrop flat at a given angle instead of at its tangent – the same argument <cite>cyl</cite> has here and this does not – and <cite>extra</cite>, which lengthens the teardrop past the face it is cut into.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:cyl</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:cyl</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">style</span></code></p></td>
 <td><p><cite>style</cite>, which picks the triangulation of the generated VNF.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:fillet</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:fillet</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">rounding</span></code>, <code class="docutils literal notranslate"><span class="pre">rounding1</span></code>, <code class="docutils literal notranslate"><span class="pre">rounding2</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer1</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfer2</span></code></p></td>
 <td><p>the <cite>rounding</cite>/<cite>chamfer</cite> family, as <cite>rounding_edge_mask</cite> above: this forwards to it, so the two gaps are one gap. The attachment arguments were the other half of this row until T165 gave the mask family all three.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:onion</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:onion</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">realign</span></code></p></td>
 <td><p><cite>realign</cite>, the half-step turn of the facets T162 built for <cite>ellipse</cite>.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:path_text</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:path_text</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">valign</span></code></p></td>
 <td><p><cite>valign</cite>, and the reason is specific rather than an omission (T163): upstream’s is a number <em>or</em> a keyword with an optional numeric suffix (<cite>“ycenter-2”</cite>), it computes a <cite>vadjustment</cite> from the font’s ascent and descent, and it asserts <cite>valign==”baseline”</cite> unless <cite>textmetrics</cite> is available – a vocabulary with a host dependency, not a forwarded argument.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:plot_revolution</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:plot_revolution</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">arclength</span></code>, <code class="docutils literal notranslate"><span class="pre">reverse</span></code></p></td>
 <td><p><cite>arclength</cite>, which parametrises the profile by arc length rather than by its own variable, and <cite>reverse</cite>, which turns the surface inside out.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:prismoid</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:prismoid</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">xang</span></code>, <code class="docutils literal notranslate"><span class="pre">yang</span></code></p></td>
 <td><p><cite>xang</cite> and <cite>yang</cite>, which size the top face from the angles of the sides instead of from <cite>size2</cite>. One of the two may be <cite>undef</cite>, which upstream reads as “that axis is vertical”.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:regular_prism</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:regular_prism</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ir1</span></code>, <code class="docutils literal notranslate"><span class="pre">ir2</span></code>, <code class="docutils literal notranslate"><span class="pre">or1</span></code>, <code class="docutils literal notranslate"><span class="pre">or2</span></code>, <code class="docutils literal notranslate"><span class="pre">side1</span></code>, <code class="docutils literal notranslate"><span class="pre">side2</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">id1</span></code>, <code class="docutils literal notranslate"><span class="pre">id2</span></code>, <code class="docutils literal notranslate"><span class="pre">od1</span></code>, <code class="docutils literal notranslate"><span class="pre">od2</span></code>, <code class="docutils literal notranslate"><span class="pre">ang</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfang</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfang1</span></code>, <code class="docutils literal notranslate"><span class="pre">chamfang2</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">clip_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">from_end</span></code>, <code class="docutils literal notranslate"><span class="pre">from_end1</span></code>, <code class="docutils literal notranslate"><span class="pre">from_end2</span></code>, <code class="docutils literal notranslate"><span class="pre">texture</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_size</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_reps</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_inset</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_rot</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_taper</span></code>, <code class="docutils literal notranslate"><span class="pre">style</span></code></p></td>
 <td><p>the tapered prism: per-end inner and outer radii and diameters, per-end side lengths, a cone <cite>ang</cite>, the chamfer angles, teardrop and clip-angle shaping, the from-the-end chamfers, the texture family and the VNF <cite>style</cite>. This port builds the prism of one radius pair, and <cite>cyl</cite> is where the tapering arguments live.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:spheroid</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:spheroid</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">style</span></code>, <code class="docutils literal notranslate"><span class="pre">dual</span></code></p></td>
 <td><p><cite>style</cite>, the triangulation of the generated VNF, and <cite>dual</cite>, which builds the dual of the icosahedral tessellation.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:surface</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:surface</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">center</span></code>, <code class="docutils literal notranslate"><span class="pre">invert</span></code></p></td>
 <td><p>the OpenSCAD <cite>surface()</cite> builtin’s own arguments: a height-map <cite>file</cite> to read, the <cite>center</cite> flag and <cite>invert</cite>. This port builds a surface from a callable or an array rather than from a file on disk.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:teardrop</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:teardrop</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bot_corner1</span></code>, <code class="docutils literal notranslate"><span class="pre">bot_corner2</span></code>, <code class="docutils literal notranslate"><span class="pre">bot_corner</span></code></p></td>
 <td><p><cite>bot_corner</cite>, <cite>bot_corner1</cite> and <cite>bot_corner2</cite>, which flatten the bottom of the cylinder’s circles as <cite>cap_h</cite> already flattens the top.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:textured_tile</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:textured_tile</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">ysize</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">w1</span></code>, <code class="docutils literal notranslate"><span class="pre">w2</span></code>, <code class="docutils literal notranslate"><span class="pre">ang</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">shift</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code></p></td>
 <td><p>the tile shapes that are not a square: a separate <cite>ysize</cite>, the trapezoid widths <cite>w1</cite>/<cite>w2</cite> and angle <cite>ang</cite>, a <cite>shift</cite>, and a depth. This port’s <cite>textured_tile</cite> is square.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:tube</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:tube</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">irounding1</span></code>, <code class="docutils literal notranslate"><span class="pre">irounding2</span></code>, <code class="docutils literal notranslate"><span class="pre">ichamfer1</span></code>, <code class="docutils literal notranslate"><span class="pre">ichamfer2</span></code>, <code class="docutils literal notranslate"><span class="pre">irounding</span></code>, <code class="docutils literal notranslate"><span class="pre">ichamfer</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">clip_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">shift</span></code>, <code class="docutils literal notranslate"><span class="pre">ifn</span></code>, <code class="docutils literal notranslate"><span class="pre">rounding_fn</span></code>, <code class="docutils literal notranslate"><span class="pre">circum</span></code></p></td>
 <td><p>the inner edge treatments per end (<cite>rect_tube</cite> has them and <cite>tube</cite> does not), teardrop and clip-angle shaping, an axial <cite>shift</cite>, a separate facet count for the inner wall (<cite>ifn</cite>, <cite>rounding_fn</cite>), and the circumscribed form.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:xcyl</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:xcyl</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">style</span></code></p></td>
 <td><p><cite>style</cite>, which picks the triangulation of the generated VNF.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:ycyl</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:ycyl</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">style</span></code></p></td>
 <td><p><cite>style</cite>, which picks the triangulation of the generated VNF.</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:zcyl</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">shapes3d.scad:zcyl</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">style</span></code></p></td>
 <td><p><cite>style</cite>, which picks the triangulation of the generated VNF.</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:linear_extrude</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:linear_extrude</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">segments</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:linear_sweep</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:linear_sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">region</span></code>, <code class="docutils literal notranslate"><span class="pre">maxseg</span></code>, <code class="docutils literal notranslate"><span class="pre">texture</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_size</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_reps</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_counts</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_inset</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_rot</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_scale</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:path_sweep</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:path_sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">profiles</span></code>, <code class="docutils literal notranslate"><span class="pre">width</span></code>, <code class="docutils literal notranslate"><span class="pre">texture</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_reps</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_size</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_inset</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_rot</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_extra</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_skip</span></code>, <code class="docutils literal notranslate"><span class="pre">transforms</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:path_sweep2d</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:path_sweep2d</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">path</span></code>, <code class="docutils literal notranslate"><span class="pre">quality</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rot_resample</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rot_resample</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">n</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rotate_extrude</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rotate_extrude</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">start</span></code>, <code class="docutils literal notranslate"><span class="pre">a</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rotate_sweep</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:rotate_sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">shape</span></code>, <code class="docutils literal notranslate"><span class="pre">texture</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_size</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_counts</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_reps</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_inset</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_rot</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_scale</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_aspect</span></code>, <code class="docutils literal notranslate"><span class="pre">pixel_aspect</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_taper</span></code>, <code class="docutils literal notranslate"><span class="pre">shift</span></code>, <code class="docutils literal notranslate"><span class="pre">closed</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_extra</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:spiral_sweep</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:spiral_sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">poly</span></code>, <code class="docutils literal notranslate"><span class="pre">taper</span></code>, <code class="docutils literal notranslate"><span class="pre">internal</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_sample</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:sweep</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">skin.scad:sweep</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code>, <code class="docutils literal notranslate"><span class="pre">atype</span></code>, <code class="docutils literal notranslate"><span class="pre">texture</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_reps</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_size</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_samples</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_inset</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_rot</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_depth</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_extra</span></code>, <code class="docutils literal notranslate"><span class="pre">tex_skip</span></code>, <code class="docutils literal notranslate"><span class="pre">normals</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:acme_threaded_nut</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:acme_threaded_nut</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tpi</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">bevang</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:acme_threaded_rod</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:acme_threaded_rod</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">tpi</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">internal</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:buttress_threaded_nut</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:buttress_threaded_nut</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">bevang</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:buttress_threaded_rod</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:buttress_threaded_rod</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">internal</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:square_threaded_nut</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:square_threaded_nut</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">bevang</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:square_threaded_rod</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:square_threaded_rod</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">internal</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:trapezoidal_threaded_nut</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:trapezoidal_threaded_nut</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">flank_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">bevang</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">ibevel</span></code>, <code class="docutils literal notranslate"><span class="pre">thickness</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">id1</span></code>, <code class="docutils literal notranslate"><span class="pre">id2</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">l</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:trapezoidal_threaded_rod</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">threading.scad:trapezoidal_threaded_rod</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">flank_angle</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel1</span></code>, <code class="docutils literal notranslate"><span class="pre">bevel2</span></code>, <code class="docutils literal notranslate"><span class="pre">internal</span></code>, <code class="docutils literal notranslate"><span class="pre">d1</span></code>, <code class="docutils literal notranslate"><span class="pre">d2</span></code>, <code class="docutils literal notranslate"><span class="pre">length</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code>, <code class="docutils literal notranslate"><span class="pre">height</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start1</span></code>, <code class="docutils literal notranslate"><span class="pre">blunt_start2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang1</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_ang2</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len1</span></code>, <code class="docutils literal notranslate"><span class="pre">end_len2</span></code>, <code class="docutils literal notranslate"><span class="pre">lead_in_shape</span></code>, <code class="docutils literal notranslate"><span class="pre">teardrop</span></code>, <code class="docutils literal notranslate"><span class="pre">anchor</span></code>, <code class="docutils literal notranslate"><span class="pre">spin</span></code>, <code class="docutils literal notranslate"><span class="pre">orient</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:frame_map</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:frame_map</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">reverse</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:move</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:move</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:scale</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">transforms.scad:scale</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">cp</span></code>, <code class="docutils literal notranslate"><span class="pre">dir</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">trigonometry.scad:law_of_sines</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">trigonometry.scad:law_of_sines</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">a</span></code>, <code class="docutils literal notranslate"><span class="pre">A</span></code>, <code class="docutils literal notranslate"><span class="pre">b</span></code>, <code class="docutils literal notranslate"><span class="pre">B</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">turtle3d.scad:turtle3d</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">turtle3d.scad:turtle3d</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">transforms</span></code>, <code class="docutils literal notranslate"><span class="pre">full_state</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">utility.scad:scalar_vec3</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">utility.scad:scalar_vec3</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v</span></code>, <code class="docutils literal notranslate"><span class="pre">dflt</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:closest_point</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:closest_point</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">points</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:is_vector</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:is_vector</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">all_nonzero</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:v_theta</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vectors.scad:v_theta</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">v</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">version.scad:supports</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">version.scad:supports</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">minlev</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">vnf.scad:projection</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">vnf.scad:projection</span></code></p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">vnf</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">eps</span></code></p></td>
 <td><p>not yet read against the source</p></td>
 </tr>
