@@ -86,6 +86,7 @@ ARGUMENT_GAPS = {
     "masks.scad:face_profile": 2,
     "masks.scad:mask2d_cove": 4,
     "masks.scad:mask2d_roundover": 6,
+    "masks.scad:mask2d_teardrop": 10,
     "masks.scad:rounding_edge_mask": 6,
     "shapes2d.scad:glued_circles": 8,
     "shapes2d.scad:polygon": 1,

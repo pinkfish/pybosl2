@@ -148,6 +148,46 @@ PLUMBING: dict[str, str] = {
 #: "file.scad:name" -> {upstream argument: why it is not a gap}. One callable at a time, because
 #: these reasons do not generalise: the same name is a rename on one constructor and a genuine
 #: absence on the next.
+#: Upstream callables this port ports under a different name. Without these the scan skips them
+#: silently: it matches on the name, so a renamed callable is indistinguishable from an unported
+#: one, while `_covgen.py` -- which answers "is it ported" per *file* -- calls its file ported. A
+#: row here is read in both directions by
+#: `tests/test_the_callables_the_scan_cannot_see.py`, because a wrong row hides a whole callable's
+#: arguments rather than one of them.
+PORTED_AS: dict[str, str] = {
+    "masks.scad:mask2d_teardrop": "mask2d_tear",
+}
+
+#: Why each public upstream callable in a triaged file is not compared. A file triaged "argument
+#: by argument" is only triaged across the callables the scan reaches, so for those three files
+#: the unreached ones are listed rather than left to be inferred from the absence of a row.
+SKIPPED_NOTES: dict[str, str] = {
+    "masks.scad:chamfer_corner_mask": "not ported -- the corner cutters have no equivalent here.",
+    "masks.scad:chamfer_cylinder_mask": "not ported -- the cylinder-rim cutters have no equivalent here.",
+    "masks.scad:corner_mask": (
+        "not ported -- the attachment operator that sweeps a corner cutter, as `edge_mask` does for edges."
+    ),
+    "masks.scad:face_mask": "not ported -- the attachment operator for a face cutter.",
+    "masks.scad:mask2d_dovetail": "not ported.",
+    "masks.scad:mask2d_ogee": "not ported.",
+    "masks.scad:mask2d_rabbet": "not ported.",
+    "masks.scad:mask2d_smooth": "not ported.",
+    "masks.scad:polygon_edge_mask": "not ported.",
+    "masks.scad:rounding_angled_corner_mask": "deprecated upstream, which forwards it to `rounding_corner_mask`.",
+    "masks.scad:rounding_angled_edge_mask": "deprecated upstream, which forwards it to `rounding_edge_mask`.",
+    "masks.scad:rounding_corner_mask": "not ported -- the corner cutters have no equivalent here.",
+    "masks.scad:rounding_cylinder_mask": "not ported -- the cylinder-rim cutters have no equivalent here.",
+    "masks.scad:rounding_hole_mask": "not ported.",
+    "masks.scad:teardrop_corner_mask": "not ported -- the corner cutters have no equivalent here.",
+    "masks.scad:teardrop_edge_mask": (
+        "not ported -- the overhang-limited edge cutter, which is `rounding_edge_mask` with a teardrop profile."
+    ),
+    "shapes2d.scad:gs_get_tangent_R": "an upstream helper for `squircle`, not part of its public vocabulary.",
+    "shapes2d.scad:semicircle": "not ported.",
+    "shapes2d.scad:squircle_radius_se": "an upstream helper for `squircle`, not part of its public vocabulary.",
+    "shapes3d.scad:hemicyl": "not ported.",
+}
+
 RECORDED: dict[str, dict[str, str]] = {
     "shapes2d.scad:egg": {
         "R": "the blending arc's radius, which this port calls `arc_radius`",
@@ -210,6 +250,14 @@ GAP_NOTES: dict[str, str] = {
     ),
     "masks.scad:face_profile": (
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
+    ),
+    "masks.scad:mask2d_teardrop": (
+        "the whole 2-D mask family's `inset`, `mask_angle`, `flat_top` and `excess`, the `angle` "
+        "of the teardrop's flat, and the `d`/`h`/`height`/`cut`/`joint` spellings of its one "
+        "dimension. **None of these had ever been compared**: upstream is `mask2d_teardrop` and "
+        "this port spells it `mask2d_tear`, so the scan skipped the name exactly as it skips a "
+        "name nobody ported (T169). The port also declares a `maxgap` that BOSL2 has nowhere, "
+        "documented as unused and discarded in the body."
     ),
     "masks.scad:mask2d_cove": (
         "`bulge`, which lifts the scoop off the circular arc onto one through a point that far "
@@ -307,7 +355,10 @@ GAP_NOTES: dict[str, str] = {
 
 # ── parsing the upstream headers ────────────────────────────────────────────────────────────────
 
-_HEADER = re.compile(r"^[ \t]*(?:module|function)[ \t]+([A-Za-z_]\w*)[ \t]*\(", re.M)
+# Anchored at column 0 on purpose. BOSL2 declares local helpers *inside* module bodies --
+# `rounding_edge_mask` alone has `make_path` and `getarc` -- and an indented match counted
+# those as upstream callables, inflating the denominator by 51 across the 56 files.
+_HEADER = re.compile(r"^(?:module|function)[ \t]+([A-Za-z_]\w*)[ \t]*\(", re.M)
 _ARG = re.compile(r"\$?[A-Za-z_]\w*")
 
 
@@ -441,12 +492,36 @@ def _reachable(arg: str, have: frozenset[str], key: str) -> bool:
     return any(spelling in have for spelling in EXPANSIONS.get(arg, ((), ""))[0])
 
 
+def _port_name(scad: str, name: str, port: "dict[str, frozenset[str]]") -> str | None:
+    """Return the pybosl2 callable standing in for upstream *name*, or None if there is none.
+
+    Upstream's own name first; then `PORTED_AS`, for the callables this port renamed. Matching on
+    the name alone is what let `mask2d_teardrop` sit unexamined: the port has it as `mask2d_tear`,
+    so the scan skipped it exactly as it skips a name nobody ported, and its thirteen arguments
+    were never compared with anything.
+
+    Args:
+        scad: the upstream file's name.
+        name: the upstream callable's name.
+        port: this port's signatures, by callable name.
+
+    Returns:
+        The pybosl2 name to compare against, or None.
+
+    """
+    if name in port:
+        return name
+    renamed = PORTED_AS.get(f"{scad}:{name}")
+    return renamed if renamed is not None and renamed in port else None
+
+
 def residue() -> dict[str, list[str]]:
     """Return ``{"file.scad:name": arguments upstream declares and this port cannot be given}``.
 
-    Only names this port already has a callable for are compared. Whether a *name* is ported at
-    all is `_covgen.py`'s question, and answering both here would let a wholly unported file
-    swamp the figure that matters.
+    Only names this port has a callable for are compared -- under upstream's own name or under
+    `PORTED_AS`. Whether a *name* is ported at all is `_covgen.py`'s question, and answering both
+    here would let a wholly unported file swamp the figure that matters; `skipped()` names the
+    ones this leaves out, for the files that claim to be triaged.
 
     Returns:
         One entry per upstream callable with at least one unreachable argument, its arguments in
@@ -456,19 +531,48 @@ def residue() -> dict[str, list[str]]:
     out: dict[str, list[str]] = {}
     for scad, callables in sorted(upstream().items()):
         for name, args in sorted(callables.items()):
-            if name not in port:
+            ours = _port_name(scad, name, port)
+            if ours is None:
                 continue
             key = f"{scad}:{name}"
-            missing = [a for a in args if not _reachable(a.lstrip("$"), port[name], key)]
+            missing = [a for a in args if not _reachable(a.lstrip("$"), port[ours], key)]
             if missing:
                 out[key] = missing
+    return out
+
+
+def skipped() -> dict[str, list[str]]:
+    """Return ``{"file.scad": public callables the scan does not compare}`` for the triaged files.
+
+    The page has always said that whether a name is ported is the coverage table's question. That
+    table answers it one *file* at a time, so for a file it calls ported nothing said which of its
+    callables were -- and `masks.scad` is "ported" with 17 of its 27 public callables uncompared.
+    This is that list, so the triage claim is bounded by something published rather than by
+    inference from a missing row.
+
+    Returns:
+        One entry per triaged file, its uncompared public callables in upstream's own order.
+
+    """
+    port = port_signatures()
+    out: dict[str, list[str]] = {}
+    for scad in TRIAGED:
+        names = [
+            name
+            for name in sorted(upstream().get(scad, {}))
+            if not name.startswith("_") and _port_name(scad, name, port) is None
+        ]
+        if names:
+            out[scad] = names
     return out
 
 
 def compared() -> int:
     """Return how many upstream callables the scan actually compares, for a vacuity check."""
     port = port_signatures()
-    return sum(1 for callables in upstream().values() for name in callables if name in port)
+    return sum(
+        1 for scad, callables in upstream().items() for name in callables if _port_name(scad, name, port) is not None
+    )
 
 
 # ── the page ────────────────────────────────────────────────────────────────────────────────────
@@ -496,6 +600,16 @@ rest by name (T166), on the roundover first and then on the cove and the chamfer
 falsified two of this page's own rename rows, which had been true: ``mask2d_chamfer``'s ``w`` and
 ``h`` are the slanted face's run and rise, equal to the two set-backs only at a right angle, so a
 scan that matched them by name counted four arguments reachable that were not (T168).
+
+Matching by name is also how a whole callable went unexamined. This port spells upstream's
+``mask2d_teardrop`` as ``mask2d_tear``, so the scan skipped that name exactly as it skips a name
+nobody ported, while :doc:`the coverage table <bosl2_coverage>` -- which answers "is it ported"
+one *file* at a time -- called ``masks.scad`` ported. Nothing was wrong in either instrument and
+nothing joined them up, so **thirteen arguments had never been compared with anything** (T169).
+The rename table below closes that case; the callables the scan still does not reach are listed at
+the foot of this page rather than left to be inferred. T169 also anchored the header pattern at
+column 0: it had matched any indentation, so the local helpers BOSL2 declares *inside* module
+bodies counted as upstream callables, 51 of them across the 56 files.
 
 Checked against BOSL2 **{version}** (tree ``{tree}``). {callables} upstream callables carry
 {args} arguments between them; {compared} of those names exist in pybosl2 and are compared here,
@@ -539,7 +653,25 @@ Arguments with no pybosl2 spelling
    * - Upstream callable
      - Arguments that cannot be given
      - What they would take
-{gaps}"""
+{gaps}
+Callables the scan does not compare
+-----------------------------------
+
+A file triaged argument by argument is only triaged across the callables this scan *reaches*, and
+it reaches a callable by name. Above, ``masks.scad`` is described as ported module for module; it
+has {skipped_count} public callables that nothing here compares, and until T169 one of them was
+ported all along -- upstream's ``mask2d_teardrop`` is this port's ``mask2d_tear``, so the scan
+skipped the name exactly as it skips a name nobody ported, and its thirteen arguments had never
+been measured against anything. That one is compared now, through the rename table; the rest are
+listed, so the triage claim is bounded by something published rather than by the absence of a row.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Upstream callable
+     - Why it is not compared
+{skipped}"""
 
 
 def _rename_rows() -> str:
@@ -557,6 +689,16 @@ def _gap_rows(found: dict[str, list[str]]) -> str:
         args = ", ".join(f"``{a}``" for a in found[key])
         note = GAP_NOTES.get(key, "not yet read against the source" if key.split(":")[0] not in TRIAGED else "")
         out.append(f"   * - ``{key}``\n     - {args}\n     - {note}\n")
+    return "".join(out)
+
+
+def _skipped_rows() -> str:
+    out = []
+    for scad, names in skipped().items():
+        for name in names:
+            key = f"{scad}:{name}"
+            note = SKIPPED_NOTES.get(key, "not read against the source yet.")
+            out.append(f"   * - ``{key}``\n     - {note}\n")
     return "".join(out)
 
 
@@ -578,7 +720,9 @@ def render() -> str:
     port = port_signatures()
     callables = sum(len(c) for c in files.values())
     args = sum(len(a) for c in files.values() for a in c.values())
-    in_scope = sum(len(a) for c in files.values() for n, a in c.items() if n in port)
+    # `_port_name`, not `n in port`: a renamed callable's arguments are in scope exactly when
+    # `residue()` compares them, or its gaps come off a total that never counted them.
+    in_scope = sum(len(a) for scad, c in files.items() for n, a in c.items() if _port_name(scad, n, port) is not None)
     found = residue()
     return _PAGE.format(
         version=BOSL2_VERSION,
@@ -592,6 +736,8 @@ def render() -> str:
         renames=_rename_rows(),
         triage=_triage_note(found),
         gaps=_gap_rows(found),
+        skipped=_skipped_rows(),
+        skipped_count=sum(len(v) for v in skipped().values()),
     )
 
 
