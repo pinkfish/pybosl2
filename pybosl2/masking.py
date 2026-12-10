@@ -93,33 +93,49 @@ _osphere = native("sphere")
 #     on the two radii. `_rounding_edge_anchor` is that table.
 
 
-def _mask_corner(mask_angle: float, joint: float, inset: tuple[float, float]) -> list[list[float]]:
-    """Return the corner ``[on the second leg, the vertex, on the first leg]`` a 2-D mask fills.
+def _mask_corner(
+    mask_angle: float,
+    joint: float,
+    inset: tuple[float, float],
+    second: float | None = None,
+) -> list[list[float]]:
+    """Return the corner ``[on the second face, the vertex, on the first face]`` a 2-D mask fills.
 
     BOSL2's 2-D masks are documented against one frame: the corner at the origin, the first face
     along +X, and the second *mask_angle* degrees counterclockwise from it. At 90 degrees that is
     the +X/+Y quadrant every mask in this port used to assume.
 
-    *joint* is how far along each face the rounding meets it, and `inset` moves the whole corner
-    out of the material -- upstream's `_inset_corner`, whose `vertex` term is what makes an inset
+    *joint* is how far along the first face the treatment meets it, and *second* how far along the
+    other -- the same for a rounding or a cove, and two different numbers for a chamfer, which is
+    the one treatment of the three whose two legs are independent. `inset` moves the whole corner
+    out of the material: upstream's `_inset_corner`, whose `vertex` term is what makes an inset
     mask still meet both faces when they are not perpendicular.
+
+    Where that distance comes from is the treatment's own business, and it differs:
+
+    * a **roundover** meets each face at ``radius / tan(mask_angle / 2)``, the tangent distance,
+      because its arc is tangent to both;
+    * a **cove** meets each at ``radius``, because its arc is centred on the vertex itself;
+    * a **chamfer** meets them at its two leg lengths, which the caller gives.
 
     Args:
         mask_angle: the angle between the two faces, in degrees.
-        joint: the distance from the vertex to where the treatment meets each face.
+        joint: the distance from the vertex to where the treatment meets the first face.
         inset: how far the corner is moved out of the material, ``(x, y)``.
+        second: the same for the other face; *joint* when not given.
 
     Returns:
         The three points, in the order `arc(corner=...)` wants them.
 
     """
     rad = math.radians(mask_angle)
+    far = joint if second is None else second
     # `inset.y/tan(mask_angle)` is zero at a right angle, which is why a hardcoded 90-degree mask
     # could add the inset to each axis independently and still be right.
     vx = inset[0] / math.sin(rad) + (inset[1] / math.tan(rad) if mask_angle != 90 else 0.0)
     vy = inset[1]
     return [
-        [vx + joint * math.cos(rad), vy + joint * math.sin(rad)],
+        [vx + far * math.cos(rad), vy + far * math.sin(rad)],
         [vx, vy],
         [vx + joint, vy],
     ]
@@ -1018,6 +1034,9 @@ class Mask2D:
         height: float | None = None,
         excess: float = 0.01,
         *,
+        inset: float | tuple[float, float] = 0.0,
+        mask_angle: float = 90,
+        flat_top: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
     ) -> "Path2D":
@@ -1032,6 +1051,13 @@ class Mask2D:
             height: Chamfer height, measured back along the second face (default: *width*, a
                 symmetric 45-degree chamfer).
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            inset: Scalar or ``(x, y)`` inset of the chamfer from the corner (default 0).
+            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).
+                The two legs are measured along the faces, so they keep their lengths and it is
+                the *slant* between them that changes with the angle (SPEC B2-1).
+            flat_top: Cut the far side of the mask off square, keeping it at the corner's own
+                height, instead of carrying it perpendicular to the second face. A no-op at
+                ``mask_angle=90``.
             anchor: Which point of the profile to bring to the origin (default
                 ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
                 ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
@@ -1041,7 +1067,9 @@ class Mask2D:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
         Raises:
-            Bosl2ValueError: If *width* or a given *height* is not positive.
+            Bosl2ValueError: If *width* or a given *height* is not positive, if *mask_angle* is
+                not strictly between 0 and 180, or if the two legs cannot meet across an edge of
+                that angle.
 
         Examples:
             .. pythonscad-example::
@@ -1056,31 +1084,71 @@ class Mask2D:
         y_val = width if height is None else float(height)
         if not (y_val > 0):
             raise Bosl2ValueError(f"Mask2D.chamfer(): height must be positive, got {height}.")
-        pts = [
-            [width, -excess],
-            [-excess, -excess],
-            [-excess, y_val],
-            [0.0, y_val],
-            [width, 0.0],
-        ]
-        return _place_mask2d(pts, anchor, spin)
+        _check_mask_angle(mask_angle, "Mask2D.chamfer()")
+        ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
+        # The two legs are independent here, which is what separates a chamfer from the other two
+        # treatments: a roundover and a cove each meet both faces at one distance derived from the
+        # radius, and a chamfer is told each leg. So the corner takes both.
+        # Upstream's two fit checks, which only ever fired at an angle this port could not build.
+        # The first is the chamfer itself: measured along the faces, the first leg has to reach
+        # further in x than the second leg's x-component, or the slanted face doubles back across
+        # the corner and the "chamfer" is a sliver on the wrong side of it. It is automatic at a
+        # right angle, where that component is zero, and at any obtuse angle, where it is
+        # negative -- which is why a port that built only right angles never needed it.
+        if not width > y_val * math.cos(math.radians(mask_angle)):
+            raise Bosl2ValueError(
+                f"Mask2D.chamfer(): a chamfer {width} wide and {y_val} high does not fit on an "
+                f"edge of mask_angle {mask_angle} -- the slanted face doubles back across the "
+                f"corner. Width must exceed {y_val * math.cos(math.radians(mask_angle)):.4f} "
+                f"here; lengthen the width or shorten the height."
+            )
+        corner = _mask_corner(mask_angle, width, ins, second=y_val)
+        # The second is the inset: a large enough y inset carries the corner back past the origin
+        # on an obtuse edge, where `inset.y / tan(mask_angle)` is negative.
+        if not corner[2][0] > 0:
+            raise Bosl2ValueError(
+                f"Mask2D.chamfer(): inset {ins} carries the corner back past the origin on an "
+                f"edge of mask_angle {mask_angle}, so there is no chamfer left to cut. Reduce the "
+                f"y inset or add x inset to make space."
+            )
+        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
+        return _place_mask2d([[corner[2][0], -excess], under, past, corner[0], corner[2]], anchor, spin)
 
     @staticmethod
     def cove(
-        radius: float,
+        radius: float | None = None,
         excess: float = 0.01,
+        diameter: float | None = None,
         *,
+        inset: float | tuple[float, float] = 0.0,
+        mask_angle: float = 90,
+        flat_top: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
     ) -> "Path2D":
-        """Return the 2-D L-shaped cutter cross-section for a concave corner fillet (cove).
+        """Return the 2-D cutter cross-section for a concave corner fillet (cove).
+
+        The corner sits at the origin with the first face along +X and the second *mask_angle*
+        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask
+        against. At the default right angle that is the +X/+Y quadrant.
 
         Args:
             radius: Cove radius.
             excess: Amount the flat sides extend past the origin, for a clean cut (default 0.01).
+            diameter: Cove diameter (alternative to *radius*; giving both is an error). `roundover`
+                has taken both spellings for releases and this took only the radius, which SPEC
+                D-5 asks of every dimension with two conventional names.
+            inset: Scalar or ``(x, y)`` inset of the scoop from the corner (default 0).
+            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).
+                The scoop's arc is centred on the corner itself, so -- unlike a roundover -- it
+                meets each face at exactly *radius* whatever the angle; what the angle changes is
+                how much of the disc the sector spans (SPEC B2-1).
+            flat_top: Cut the far side of the mask off square, keeping it at the corner's own
+                height, instead of carrying it perpendicular to the second face. A no-op at
+                ``mask_angle=90``.
             anchor: Which point of the profile to bring to the origin (default
                 ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
                 ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
@@ -1090,23 +1158,50 @@ class Mask2D:
             fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
             fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
 
+        Returns:
+            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
+
+        Raises:
+            Bosl2ValueError: If neither radius nor diameter is given, if both are, or if
+                *mask_angle* is not strictly between 0 and 180.
+
+        Examples:
+            The same radius scooped out of an acute edge and an obtuse one, extruded so the two
+            can be compared -- here it is the *sector* that changes, not where the scoop meets
+            the faces:
+
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                sharp = polygon(Mask2D.cove(4, mask_angle=60)).linear_extrude(height=10)
+                blunt = polygon(Mask2D.cove(4, mask_angle=120)).linear_extrude(height=10)
+                (sharp | blunt.right(16)).show()
+
         """
-        steps = max(1, int(quantup(_frag_count(radius, fn, fa, fs), 4) // 4))
+        from pybosl2.path2d import Path2D, arc
+
+        rad = _pick_radius(radius=radius, diameter=diameter)
+        if rad is None:
+            raise Bosl2ValueError("Mask2D.cove(): give radius= or diameter=.")
+        _check_mask_angle(mask_angle, "Mask2D.cove()")
+        ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
         # The arc is centred on the corner, so it bulges *away* from it and the mask scoops the
         # corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,
         # as this was until T89, it is `Mask2D.roundover`'s arc exactly: the two came out the same
         # polygon, cove differing only by two duplicated vertices, so `cove_edges` rounded rather
         # than coved. The areas say which is which -- a roundover takes `r^2 - pi*r^2/4` off the
         # corner and a cove takes the quarter-disc `pi*r^2/4` itself.
-        path = [
-            [radius, -excess],
-            [-excess, -excess],
-            [-excess, radius],
-        ]
-        for i in range(steps + 1):
-            ang = math.radians(90.0 - (90.0 * i / steps))
-            path.append([radius * math.cos(ang), radius * math.sin(ang)])
-        return _place_mask2d(path, anchor, spin)
+        #
+        # Because the centre is the vertex, the scoop meets each face at `radius` rather than at
+        # the roundover's tangent distance, and the sector it sweeps is the mask angle itself.
+        full = quantup(_frag_count(rad, fn, fa, fs), 4)
+        steps = max(1, int(full * mask_angle / 360.0))
+        corner = _mask_corner(mask_angle, rad, ins)
+        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
+        scoop = arc(center=corner[1], points=Path2D([corner[0], corner[2]]), count=steps + 1).to_list
+        return _place_mask2d([[corner[2][0], -excess], under, past, *scoop], anchor, spin)
 
     @staticmethod
     def tear(

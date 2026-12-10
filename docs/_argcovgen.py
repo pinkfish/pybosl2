@@ -216,16 +216,16 @@ GAP_NOTES: dict[str, str] = {
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
     ),
     "masks.scad:mask2d_chamfer": (
-        "the chamfer stated as an `edge` length and an `angle` rather than as two legs, and the "
-        "arguments shared by the whole 2-D mask family: `inset`, `mask_angle` and `flat_top` -- "
-        "the last two built on `mask2d_roundover` by T166, through helpers this one can reuse."
+        "the chamfer stated as an `edge` length and an `angle` rather than as two legs -- a "
+        "five-way dimension resolution (law of sines, and a quadratic for the `edge` forms) where "
+        "this port takes the two legs directly. `inset`, `mask_angle` and `flat_top` were on this "
+        "row until T167."
     ),
     "masks.scad:mask2d_cove": (
-        "`bulge`, which lifts the scoop off the circular arc, `quarter_round`, which cuts the "
-        "corner square instead, the `d`/`h`/`height` spellings of its one dimension, and the "
-        "family arguments `inset`, `mask_angle` and `flat_top`. T166 built the last two on "
-        "`mask2d_roundover` and left the shared corner helpers in place for this one and for "
-        "`mask2d_chamfer`, whose general-angle forms are each their own curve."
+        "`bulge`, which lifts the scoop off the circular arc onto one through a point that far "
+        "off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/"
+        "`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on "
+        "this row until T167."
     ),
     "masks.scad:mask2d_roundover": (
         "the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), "
@@ -502,7 +502,7 @@ any of the three -- so the whole family could only be placed by transforming it 
 A gap that uniform is exactly what a file-level table cannot show: ``masks.scad`` has been ported
 for releases, module for module. Reading that file for the triage also turned up the next one:
 BOSL2 rounds an edge of *any* angle, and this port built the right-angled cutter and refused the
-rest by name (T166).
+rest by name (T166), on the roundover first and then on the cove and the chamfer (T167).
 
 Checked against BOSL2 **{version}** (tree ``{tree}``). {callables} upstream callables carry
 {args} arguments between them; {compared} of those names exist in pybosl2 and are compared here,

@@ -51,6 +51,7 @@ spec renumbers as items close, and all but S-46a have.
 | 29 | B2-1 / C-21 | [T164](#t164--the-arguments-upstream-has-) ✅ | L |
 | 30 | S-26 / B2-1 | [T165](#t165--the-masks-nothing-could-place-) ✅ | M |
 | 31 | B2-1 / G-8 | [T166](#t166--the-edge-that-is-not-a-right-angle-) ✅ | M |
+| 32 | B2-1 / D-5 | [T167](#t167--the-other-two-profiles-at-an-angle-) ✅ | S |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8730,6 +8731,133 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T167 — The other two profiles at an angle ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), D-5 (a
+dimension with two conventional spellings accepts both), E-4 (bad input raises, naming the fix),
+S-26 (masks are first-class shapes).
+
+**Why:** T166 generalised `mask2d_roundover` to any edge angle and left `_mask_corner` and
+`_mask_skirt` general, recording this as the smallest open row in `masks.scad`. The cove and the
+chamfer were still right-angled.
+
+### The three treatments differ in exactly one number
+
+| treatment | meets each face at | because |
+|---|---|---|
+| roundover | `radius / tan(a/2)` | its arc is **tangent** to both faces |
+| cove | `radius` | its arc is **centred on the vertex** |
+| chamfer | its two leg lengths | the caller gives them, and they are **independent** |
+
+That is the whole of the shared helper's `joint` argument — generalised here to take a second
+distance, because the chamfer is the one treatment whose two legs are not the same number. And it
+is the one thing `arc()` cannot check on your behalf: it reads only the faces' *directions*, which
+is exactly how T166's deliberately wrong joint distance passed every test it had.
+
+### Each curve against its own closed form
+
+| | claim | how it is checked |
+|---|---|---|
+| cove | the circular sector `π r² a/360` | converges **down** onto it as the arc refines, since an inscribed polygon falls short |
+| cove | every scoop point is `radius` from the vertex | to 9e-16 at every angle |
+| chamfer | the triangle `w·h·sin(a)/2` | **exactly** — a chamfer is a polygon, so there is no arc to discretise |
+| chamfer | the slant obeys the law of cosines | a separate claim: a sheared quadrilateral could enclose the same area with the wrong slant |
+
+Both right-angled profiles come out **bit-for-bit unchanged**, asserted against transcriptions of
+the implementations replaced rather than against the new formulae.
+
+`inset` arrived on both with the shared helper, so it is measured rather than assumed: the test
+recomputes upstream's vertex term — `inset.x/sin(a) + inset.y/tan(a)` — independently, and checks
+the scoop is still a radius from *there* and the chamfer's two legs still their own lengths.
+
+### The fit check was the thing to get wrong
+
+A chamfer fits only when
+
+```
+width > height · cos(mask_angle)
+```
+
+or its slanted face doubles back across the corner. That term is **zero at a right angle and
+negative at any obtuse one**, so a port that built only right angles never needed it — and the
+first version of this change guarded upstream's *inset* condition (`corner[2].x > 0`) instead,
+which cannot fail for a positive width without an inset. It built four shapes upstream refuses:
+
+| | upstream | what the wrong guard built |
+|---|---|---|
+| `chamfer(1.5, 3.0, mask_angle=30)` | refused | area 1.125, simple outline |
+| `chamfer(2.0, 4.0, mask_angle=45)` | refused | area 2.828, simple outline |
+| `chamfer(1.0, 5.0, mask_angle=20)` | refused | area 0.855, simple outline |
+
+Each has a positive area and a non-self-crossing outline, so **nothing but that inequality tells
+them apart** — which is why the test asserts against the condition itself across a table of eight
+cases rather than against a hand-picked failure. Upstream's inset guard is in too, under its own
+message, since this port now takes an inset here.
+
+### And a D-5 row closed on the way past
+
+`mask2d_roundover` has taken `radius` and `diameter` for releases; `mask2d_cove` took only the
+radius. It takes both now, through the shared `pick_radius`, so giving both raises.
+
+### The measurement
+
+| | before | after |
+|---|---|---|
+| reachable, of 2514 compared | 1559 | **1566** |
+| triaged gaps | 121 | **114** |
+| `masks.scad` | 33 | **26** |
+| `mask2d_cove` | 8 | **4** |
+| `mask2d_chamfer` | 5 | **2** |
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_the_right_angled_cove_is_unchanged` | the default cove, against the old code |
+| `test_the_right_angled_chamfer_is_unchanged` | the default chamfer, the same way |
+| `test_flat_top_is_a_no_op_at_a_right_angle_for_both` | why the argument could be absent this long |
+| `test_each_treatment_meets_the_face_where_its_own_geometry_says` | the one difference between the three |
+| `test_the_cove_encloses_the_circular_sector` | the sector, and that refining converges |
+| `test_every_point_of_the_scoop_is_one_radius_from_the_corner` | centred on the vertex, not tangent |
+| `test_an_inset_cove_still_scoops_a_radius_from_the_corner_it_moved_to` | `inset`, newly offered |
+| `test_the_cove_takes_a_diameter_as_well_as_a_radius` | D-5 |
+| `test_the_chamfer_encloses_the_triangle_its_two_legs_make` | the area, exactly |
+| `test_the_chamfers_slant_obeys_the_law_of_cosines` | the slant, which the area does not give |
+| `test_an_inset_chamfer_keeps_both_leg_lengths_from_the_corner_it_moved_to` | `inset`, both legs |
+| `test_a_chamfer_that_cannot_fit_is_refused_on_upstreams_own_condition` | the inequality, over eight cases |
+| `test_an_inset_that_swallows_the_chamfer_is_refused_separately` | upstream's second guard |
+| `test_an_angle_that_is_not_an_edge_is_refused_naming_the_caller` | E-2, both constructors |
+| `test_both_profiles_stay_simple_polygons` | T89/T90's defect, at every angle |
+| `test_the_three_treatments_are_still_three_different_shapes` | T89's defect specifically |
+| `test_the_scan_no_longer_reports_the_angle_on_either` | the measurement that opened the task |
+
+Three negative controls, each failing the right thing: the cove given the roundover's tangent
+distance fails 16 cases, the chamfer's two legs collapsed to one fails 15, and the fit check
+dropped fails exactly the three non-fitting rows.
+
+One test needed loosening for an honest reason rather than a convenient one:
+`test_the_three_treatments_are_still_three_different_shapes` compares against `π r²/4`, and an arc
+of 32 segments is 0.011 short of the true sector. The arc is refined to `fn=512` rather than the
+tolerance widened, because the claim is about π and deserves the tolerance π deserves.
+
+### Found and not fixed
+
+* **The chamfer's `edge` and `angle` spellings.** Upstream resolves its two legs from any of
+  `edge`, `angle`, `x`/`w`/`width` and `y`/`h`/`height` — a five-way resolution using the law of
+  sines, and a quadratic for the `edge` forms, with its own conflict checks. This port takes the
+  two legs directly. That is a dimension-resolution tranche (a D-5 family), not a geometry one.
+* **The cove's `bulge`**, which lifts the scoop off the circular arc onto one through a point that
+  far off the chord, and **`quarter_round`**, which cuts the corner square instead of scooping it.
+* **`h`/`height` on both, and on the roundover.** This is the half of `flat_top`'s purpose that is
+  still missing: matching roundings across edges of *different* angle needs the size given as a
+  height, and all three profiles take only the radius or the legs.
+* **`edge_profile` and friends still pass no `mask_angle`.** The 2-D profiles can be built at any
+  angle now and the 3-D `rounding_edge_mask` takes one, but the *attachment* operators
+  (`edge_profile`, `face_profile`, `corner_profile`) sweep a mask along a cuboid's edges, which
+  are all right-angled. Upstream sets `$edge_angle` per edge from the parent's geometry and the
+  masks default to it — a mechanism this port has no equivalent of, and the reason the angled
+  masks must still be positioned by hand on a non-box solid.
+
 ## T166 — The edge that is not a right angle ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), G-8 (a
@@ -8871,7 +8999,9 @@ was pinned now pins the feature.
   smallest open row in the file and the helpers are already shared: `_mask_corner` and
   `_mask_skirt` are general. What is *not* shared is the curve — a cove is a sector centred on the
   vertex and a chamfer is a chord, so each needs its own reading of upstream's body rather than a
-  forward to this one.
+  forward to this one. **Closed by [T167](#t167--the-other-two-profiles-at-an-angle-)**, and the
+  reading was indeed the work: the sector and the chord were each three lines, and knowing *which
+  distance* each meets the faces at was the whole of it.
 * **`rounding_edge_mask` and `fillet` still take no `rounding`/`chamfer`**, the treatments that
   blend the two *ends* of a cutter into the face it stops at. Twelve arguments, one gap.
 * **`mask2d_roundover` still has no `cut`, `joint`, `h`/`height`, `quarter_round` or

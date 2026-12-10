@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2514 arguments on the 251 upstream names that exist here, **1559 can be given**; 121 of the
+  the 2514 arguments on the 251 upstream names that exist here, **1566 can be given**; 114 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -324,6 +324,21 @@ exactly what it built; only `inspect.signature(...)` differs.
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
 
 ### New features
+
+- **The cove and the chamfer take an edge angle too, and an inset.** T166's work on
+  `mask2d_roundover` left the corner geometry shared, so `Mask2D.cove` and `Mask2D.chamfer` now
+  take `mask_angle`, `flat_top` and `inset` as well — the whole 2-D mask family builds at any edge
+  angle. What differs between the three is only *how far along each face the treatment meets it*:
+  a roundover at `radius / tan(angle/2)` because its arc is tangent to both faces, a cove at
+  `radius` because its arc is centred on the corner itself, and a chamfer at its two leg lengths.
+  Both right-angled profiles are unchanged bit-for-bit. A chamfer whose slanted face would double
+  back across the corner now raises, on upstream's own condition
+  (`width > height * cos(mask_angle)`), which is automatic at a right angle and so never bit
+  before.
+
+- **`Mask2D.cove` takes a `diameter`.** `Mask2D.roundover` has taken both spellings for releases
+  and the cove took only the radius, which SPEC D-5 asks of every dimension with two conventional
+  names. Giving both raises.
 
 - **An edge that is not a right angle can be rounded.** BOSL2's masks take the dihedral angle of
   the edge -- `rounding_edge_mask(ang=)`, `mask2d_roundover(mask_angle=)`, `fillet(angle=)` -- and
