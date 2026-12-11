@@ -2693,6 +2693,329 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="k">return</span> <span class="n">circle</span> <span class="o">/</span> <span class="n">half</span><span class="p">,</span> <span class="n">circle</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_clip_angle</span><span class="p">(</span><span class="n">clip_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise unless *clip_angle* is a lean the bottom of a rounding can actually be cut at.</span>
+
+<span class="sd">    Upstream's own bound, and the teardrop's `angle` bound one profile over: the clip lands where</span>
+<span class="sd">    the circle's own tangent leans *clip_angle* from vertical, and that point is on the arc only</span>
+<span class="sd">    while the angle stays above ``mask_angle - 90``. 90 is the whole arc, unclipped, which is why</span>
+<span class="sd">    this limit is closed at the top and the teardrop's is not -- a teardrop has to cut somewhere.</span>
+
+<span class="sd">    `quarter_round` draws a quarter circle whatever the faces do, so its floor is 0 rather than</span>
+<span class="sd">    ``mask_angle - 90``: the arc it clips always runs a full 90 degrees from vertical to</span>
+<span class="sd">    horizontal, and the edge angle has stopped describing it.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        clip_angle: how far the steepest remaining surface may lean from vertical, in degrees.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        quarter_round: whether the arc is a quarter circle independent of *mask_angle*.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if *clip_angle* is outside that range (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">floor</span> <span class="o">=</span> <span class="p">(</span><span class="mf">90.0</span> <span class="k">if</span> <span class="n">quarter_round</span> <span class="k">else</span> <span class="n">mask_angle</span><span class="p">)</span> <span class="o">-</span> <span class="mf">90.0</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">floor</span> <span class="o">&lt;</span> <span class="n">clip_angle</span> <span class="o">&lt;=</span> <span class="mf">90.0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: clip_angle must be above </span><span class="si">{</span><span class="n">floor</span><span class="si">}</span><span class="s2"> and at most 90 degrees, got </span><span class="si">{</span><span class="n">clip_angle</span><span class="si">}</span><span class="s2">. "</span>
+            <span class="sa">f</span><span class="s2">"It is how far the rounding's steepest remaining surface leans from vertical, so 90 "</span>
+            <span class="sa">f</span><span class="s2">"leaves the whole arc and anything at or below </span><span class="si">{</span><span class="n">floor</span><span class="si">}</span><span class="s2"> would cut past the face."</span>
+        <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_check_roundover_options</span><span class="p">(</span>
+    <span class="o">*</span><span class="p">,</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">excess</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">clip_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Raise on the roundover options that are wrong before any geometry is worked out.</span>
+
+<span class="sd">    Separated from :meth:`Mask2D.roundover` so the method stays one readable pass over the shape</span>
+<span class="sd">    rather than half a page of guards (PLAN S-2). *size* is the radius or diameter if either was</span>
+<span class="sd">    given, which is the only thing `quarter_round` cares about.</span>
+
+<span class="sd">    `quarter_round` is the pair of refusals worth explaining. It draws a quarter circle of the</span>
+<span class="sd">    given radius whatever the edge angle, so `cut` and `joint` -- which are measured from the</span>
+<span class="sd">    corner along directions the quarter circle does not use -- cannot describe it, and `height`</span>
+<span class="sd">    is already fixed at the radius. Upstream refuses the first of those and allows the second,</span>
+<span class="sd">    where it then resolves the height through the *tangent* arc's relation: on a 135-degree edge</span>
+<span class="sd">    that silently produces a mask 9.07 units tall when 2 was asked for, and on a 50-degree edge</span>
+<span class="sd">    it fails inside `line_intersection` with an internal assertion. Neither is behaviour to</span>
+<span class="sd">    replicate, so this refuses the combination and says which option to drop (SPEC E-4).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        size: the radius, or the diameter, if either was given.</span>
+<span class="sd">        height: how far up the second face the mask reaches, if it was given.</span>
+<span class="sd">        excess: how far past each face the flat sides run.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        quarter_round: whether the arc is a quarter circle independent of *mask_angle*.</span>
+<span class="sd">        clip_angle: how far the steepest remaining surface may lean from vertical, if given.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if *mask_angle*, *excess* or *clip_angle* is out of range, or if</span>
+<span class="sd">            *quarter_round* was asked for without a radius or alongside a *height* (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">excess</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: excess must be non-negative, got </span><span class="si">{</span><span class="n">excess</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">quarter_round</span> <span class="ow">and</span> <span class="n">size</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: quarter_round needs radius or diameter -- it is a quarter circle of that "</span>
+            <span class="sa">f</span><span class="s2">"radius whatever the edge angle, so cut and joint do not describe it."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">quarter_round</span> <span class="ow">and</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: quarter_round already makes the mask one radius tall on every edge, so "</span>
+            <span class="sa">f</span><span class="s2">"height and quarter_round together over-determine it. Drop one -- height on its own "</span>
+            <span class="sa">f</span><span class="s2">"is the other way to match roundings across edges of different angle."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">clip_angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_check_clip_angle</span><span class="p">(</span><span class="n">clip_angle</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">quarter_round</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_roundover_radius</span><span class="p">(</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">cut</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">joint</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the arc radius a roundover's radius, cut or joint spelling asks for, or None.</span>
+
+<span class="sd">    Three measures of one circle (SPEC C-21), so at most one may be given -- and none may be,</span>
+<span class="sd">    because `height` is a fourth way to say it and `clip_angle` turns `height` and the radius into</span>
+<span class="sd">    two sides of one relation rather than a conflict. Which is why this returns None instead of</span>
+<span class="sd">    raising when nothing was given: whether that is an error is :func:`_roundover_dimensions`'s</span>
+<span class="sd">    question, not this one's.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        radius: the arc's radius, already resolved from the diameter spelling.</span>
+<span class="sd">        cut: how deep into the corner the arc bites, along the bisector.</span>
+<span class="sd">        joint: how far along each face the arc meets it.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The arc radius, or None when none of the three was given.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if more than one was given, or if the one given is not positive (E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">given</span> <span class="o">=</span> <span class="p">[(</span><span class="n">n</span><span class="p">,</span> <span class="n">v</span><span class="p">)</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="p">((</span><span class="s2">"radius"</span><span class="p">,</span> <span class="n">radius</span><span class="p">),</span> <span class="p">(</span><span class="s2">"cut"</span><span class="p">,</span> <span class="n">cut</span><span class="p">),</span> <span class="p">(</span><span class="s2">"joint"</span><span class="p">,</span> <span class="n">joint</span><span class="p">))</span> <span class="k">if</span> <span class="n">v</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">]</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">given</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give one of radius, diameter, cut and joint, not "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="k">for</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="ow">in</span><span class="w"> </span><span class="n">given</span><span class="p">)</span><span class="si">}</span><span class="s2"> -- each one fixes the same circle, so two of "</span>
+            <span class="sa">f</span><span class="s2">"them conflict. Drop all but one."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">given</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="n">name</span><span class="p">,</span> <span class="n">value</span> <span class="o">=</span> <span class="n">given</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">value</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> must be positive, got </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">half</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span> <span class="o">/</span> <span class="mf">2.0</span>
+    <span class="k">if</span> <span class="n">joint</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">joint</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">half</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># The arc's nearest point to the vertex sits `radius/sin(mask_angle/2) - radius` from it.</span>
+        <span class="k">return</span> <span class="n">cut</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">half</span><span class="p">)</span> <span class="o">-</span> <span class="mf">1.0</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_roundover_dimensions</span><span class="p">(</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">clip_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a roundover's ``(arc radius, clip angle)`` from whichever measures were given.</span>
+
+<span class="sd">    Upstream resolves this in four branches; they are all one relation, which is worth writing</span>
+<span class="sd">    down because it is the whole of why `radius` and `height` may be given *together* here when no</span>
+<span class="sd">    other mask allows two spellings of its size at once:</span>
+
+<span class="sd">    ``height = radius * (cos(mask_angle) + sin(clip_angle))``</span>
+
+<span class="sd">    An unclipped rounding has ``clip_angle = 90``, so its height is ``radius * (1 + cos(mask_angle))``</span>
+<span class="sd">    -- the tangent point on the second face, which is where the whole family's</span>
+<span class="sd">    ``radius / tan(mask_angle / 2)`` joint distance comes from. Clipping the bottom slides the arc</span>
+<span class="sd">    down the second face, and the height falls by exactly the amount clipped.</span>
+
+<span class="sd">    So any two of the three fix the third, and that is the API: `height` alone or the radius alone</span>
+<span class="sd">    leaves ``clip_angle = 90``; the two together *derive* the clip angle; and `clip_angle` with</span>
+<span class="sd">    either one derives the other. All three is over-determined and raises.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        radius: the arc's radius, as :func:`_roundover_radius` resolved it.</span>
+<span class="sd">        height: how far up the second face the mask reaches, after `flat_top`'s correction.</span>
+<span class="sd">        clip_angle: how far the steepest remaining surface leans from vertical, if it was given.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        who: the caller's name, for the messages.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The arc radius, and the clip angle -- 90 when nothing clips it.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if nothing was given, if all three were, or if *height* is larger than</span>
+<span class="sd">            the unclipped arc is tall (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">height</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: height must be positive, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+    <span class="n">cosine</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">clip_angle</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: with clip_angle, give exactly one of radius, diameter, height, cut and "</span>
+                <span class="sa">f</span><span class="s2">"joint -- clip_angle is the third side of a relation between the radius and the "</span>
+                <span class="sa">f</span><span class="s2">"height, so all three over-determine it. Drop one."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">radius</span><span class="p">,</span> <span class="n">clip_angle</span>
+        <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: with clip_angle, give exactly one of radius, diameter, height, cut and "</span>
+                <span class="sa">f</span><span class="s2">"joint -- clip_angle says where the arc is cut, not how big it is."</span>
+            <span class="p">)</span>
+        <span class="c1"># Only a tangent rounding reaches here, because `quarter_round` is refused without a</span>
+        <span class="c1"># radius, and its bound `clip_angle &gt; mask_angle - 90` is exactly `sin(clip) &gt; -cos(a)`,</span>
+        <span class="c1"># so the divisor is positive.</span>
+        <span class="k">return</span> <span class="n">height</span> <span class="o">/</span> <span class="p">(</span><span class="n">cosine</span> <span class="o">+</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">clip_angle</span><span class="p">))),</span> <span class="n">clip_angle</span>
+    <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">lean</span> <span class="o">=</span> <span class="n">height</span> <span class="o">/</span> <span class="n">radius</span> <span class="o">-</span> <span class="n">cosine</span>
+        <span class="c1"># The full arc is `lean == 1`, and asking for exactly that height has to give exactly the</span>
+        <span class="c1"># unclipped profile rather than a clip of 1e-16, which `asin` alone would not: it lands a</span>
+        <span class="c1"># hair under 90 degrees whenever `cos(mask_angle)` does not come out exact.</span>
+        <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">lean</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="n">rel_tol</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">abs_tol</span><span class="o">=</span><span class="mf">1e-12</span><span class="p">):</span>
+            <span class="k">return</span> <span class="n">radius</span><span class="p">,</span> <span class="mf">90.0</span>
+        <span class="k">if</span> <span class="n">lean</span> <span class="o">&gt;</span> <span class="mf">1.0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: height must be at most </span><span class="si">{</span><span class="n">radius</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="mf">1.0</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">cosine</span><span class="p">)</span><span class="si">}</span><span class="s2"> on a radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2"> "</span>
+                <span class="sa">f</span><span class="s2">"rounding of mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2">, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2"> -- that is the height of the "</span>
+                <span class="sa">f</span><span class="s2">"whole arc, and a smaller height is what clips the bottom off it."</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">radius</span><span class="p">,</span> <span class="n">math</span><span class="o">.</span><span class="n">degrees</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">asin</span><span class="p">(</span><span class="n">lean</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">radius</span><span class="p">,</span> <span class="mf">90.0</span>
+    <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">height</span> <span class="o">/</span> <span class="p">(</span><span class="mf">1.0</span> <span class="o">+</span> <span class="n">cosine</span><span class="p">),</span> <span class="mf">90.0</span>
+    <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give one of radius, diameter, height, cut or joint to say how big the rounding is."</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_roundover_corner</span><span class="p">(</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span> <span class="n">inset</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span> <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span> <span class="n">who</span><span class="p">:</span> <span class="nb">str</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a rounding's ``(corner the skirt follows, corner the arc fills, arc sweep)``.</span>
+
+<span class="sd">    Ordinarily those two corners are the same one -- the edge's own, with the arc meeting each</span>
+<span class="sd">    face ``radius / tan(mask_angle / 2)`` from the vertex -- and the arc sweeps whatever is left</span>
+<span class="sd">    of a straight angle, ``180 - mask_angle``.</span>
+
+<span class="sd">    `quarter_round` is the exception, and the reason this returns two corners. It is the one 2-D</span>
+<span class="sd">    mask whose arc does not depend on *mask_angle*: always a quarter circle of the given radius,</span>
+<span class="sd">    tangent to the first face and to a *vertical* line, so the mask stands the same height on</span>
+<span class="sd">    every edge of a solid without the caller matching heights by hand. The arc therefore needs a</span>
+<span class="sd">    right-angled corner of its own to fill, while the skirt still has to follow the real edge.</span>
+
+<span class="sd">    The two differ by one more thing on an obtuse edge. Placed from the vertex, the quarter</span>
+<span class="sd">    circle's own top point lands exactly *on* the second face, touching it from the inside, which</span>
+<span class="sd">    leaves the mask a neck of zero width and the boolean nothing to cut. `radius / sin(mask_angle)</span>
+<span class="sd">    - radius` is the push that puts the circle where the face is tangent to it from outside</span>
+<span class="sd">    instead, and upstream adds another twentieth of the radius so even that is not exact: the</span>
+<span class="sd">    face ends up clearing the circle by ``radius / 20 * sin(mask_angle)``. An acute edge needs</span>
+<span class="sd">    none of this, because there the face cuts straight through the circle anyway.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        radius: the arc's radius.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        inset: how far the corner is moved out of the material, ``(x, y)``.</span>
+<span class="sd">        quarter_round: draw a quarter circle rather than an arc tangent to both faces.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The corner for :func:`_mask_skirt`, the corner for the arc, and the arc's sweep in degrees.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if the inset pushes the mask back past the corner it is cutting (E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">quarter_round</span><span class="p">:</span>
+        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">),</span> <span class="n">inset</span><span class="p">)</span>
+        <span class="n">skirt</span><span class="p">,</span> <span class="n">bent</span><span class="p">,</span> <span class="n">sweep</span> <span class="o">=</span> <span class="n">corner</span><span class="p">,</span> <span class="n">corner</span><span class="p">,</span> <span class="mf">180.0</span> <span class="o">-</span> <span class="n">mask_angle</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">vertex</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="n">inset</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="n">top</span> <span class="o">=</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="mf">90.0</span><span class="p">)</span> <span class="k">else</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">))</span>
+        <span class="n">nudge</span> <span class="o">=</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="mf">180.0</span> <span class="o">-</span> <span class="n">mask_angle</span><span class="p">))</span> <span class="o">-</span> <span class="n">radius</span> <span class="o">+</span> <span class="n">radius</span> <span class="o">/</span> <span class="mf">20.0</span>
+        <span class="n">shift</span> <span class="o">=</span> <span class="n">nudge</span> <span class="k">if</span> <span class="n">mask_angle</span> <span class="o">&gt;</span> <span class="mf">90.0</span> <span class="k">else</span> <span class="mf">0.0</span>
+        <span class="n">far</span> <span class="o">=</span> <span class="p">[</span><span class="n">vertex</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">radius</span> <span class="o">+</span> <span class="n">top</span> <span class="o">+</span> <span class="n">shift</span><span class="p">,</span> <span class="n">vertex</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
+        <span class="n">skirt</span> <span class="o">=</span> <span class="p">[[</span><span class="n">vertex</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">top</span><span class="p">,</span> <span class="n">vertex</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">radius</span><span class="p">],</span> <span class="n">vertex</span><span class="p">,</span> <span class="n">far</span><span class="p">]</span>
+        <span class="n">bent</span> <span class="o">=</span> <span class="p">[[</span><span class="n">vertex</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">top</span> <span class="o">+</span> <span class="n">shift</span><span class="p">,</span> <span class="n">vertex</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">radius</span><span class="p">],</span> <span class="p">[</span><span class="n">vertex</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">top</span> <span class="o">+</span> <span class="n">shift</span><span class="p">,</span> <span class="n">vertex</span><span class="p">[</span><span class="mi">1</span><span class="p">]],</span> <span class="n">far</span><span class="p">]</span>
+        <span class="n">sweep</span> <span class="o">=</span> <span class="mf">90.0</span>
+    <span class="k">if</span> <span class="n">bent</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: inset </span><span class="si">{</span><span class="n">inset</span><span class="si">}</span><span class="s2"> is too large for a rounding of radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2"> on an edge of "</span>
+            <span class="sa">f</span><span class="s2">"mask_angle </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> -- it pushes the mask back past the corner it cuts. Reduce "</span>
+            <span class="sa">f</span><span class="s2">"the inset, or give a larger size."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">skirt</span><span class="p">,</span> <span class="n">bent</span><span class="p">,</span> <span class="n">sweep</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_clip_rounding</span><span class="p">(</span>
+    <span class="n">bend</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span>
+    <span class="n">base</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">clip_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">shift</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Return *bend* with its shallow bottom cut off and slid back down onto the face it cuts.</span>
+
+<span class="sd">    The arc runs from the second face down to the first and gets shallower as it goes, so the</span>
+<span class="sd">    overhang a printer sees under a bottom rounding is worst at the very end. Cutting the arc</span>
+<span class="sd">    where its own tangent leans `clip_angle` from vertical caps that, and sliding what is left</span>
+<span class="sd">    back down the second face by the height removed puts the cut edge on the face again -- which</span>
+<span class="sd">    is what moves the rest of the profile, :func:`_mask_skirt`'s far point included.</span>
+
+<span class="sd">    The cut point is solved on the circle, where upstream intersects the *chord* between the two</span>
+<span class="sd">    vertices either side of it with the cut height. The chord runs inside the circle, so its</span>
+<span class="sd">    crossing sits further from the centre than the circle's own point does and the last segment</span>
+<span class="sd">    comes out steeper than was asked for: measured against upstream, 30 degrees requested on a</span>
+<span class="sd">    right angle leaves 30.94 at ``fn=64`` and 30.06 at ``fn=1024``. That is second order in the</span>
+<span class="sd">    fragment count rather than the teardrop's first order, but `clip_angle` is a limit, and a</span>
+<span class="sd">    limit the default resolution exceeds is not one. Every chord between two kept vertices leans</span>
+<span class="sd">    less than the tangent at the lower of them, so with the cut point on the circle the whole</span>
+<span class="sd">    profile is inside the limit at every resolution (SPEC B2-1, a deliberate deviation).</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        bend: the arc, from the second face to the first.</span>
+<span class="sd">        base: the height of the face the arc lands on, which is ``inset.y``.</span>
+<span class="sd">        radius: the arc's radius; its centre stands that far above *bend*'s last point.</span>
+<span class="sd">        clip_angle: how far the steepest remaining surface leans from vertical, in degrees.</span>
+<span class="sd">        shift: how far the kept arc slides, ``(x, y)``.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The kept vertices and the cut point, all moved by ``-shift``.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if the cut falls off the end of the arc (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">line</span> <span class="o">=</span> <span class="n">base</span> <span class="o">+</span> <span class="n">shift</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="n">below</span> <span class="o">=</span> <span class="nb">next</span><span class="p">((</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">point</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">bend</span><span class="p">)</span> <span class="k">if</span> <span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">&lt;</span> <span class="n">line</span><span class="p">),</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">below</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: clip_angle cuts above the whole rounding, so nothing of the arc is left. "</span>
+            <span class="sa">f</span><span class="s2">"Raise clip_angle, or give a larger radius."</span>
+        <span class="p">)</span>
+    <span class="c1"># The arc lands on a horizontal face, so its centre is one radius straight above that point,</span>
+    <span class="c1"># and the cut is `radius * cos(clip_angle)` back from the centre at the cut height.</span>
+    <span class="n">tip</span> <span class="o">=</span> <span class="p">[</span><span class="n">bend</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">radius</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">clip_angle</span><span class="p">)),</span> <span class="n">line</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[[</span><span class="n">point</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">shift</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">shift</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">bend</span><span class="p">[:</span><span class="n">below</span><span class="p">],</span> <span class="n">tip</span><span class="p">)]</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_place_mask2d</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[float]]"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span> <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.</span>
 
@@ -3465,22 +3788,42 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="n">diameter</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="o">*</span><span class="p">,</span>
         <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span><span class="p">,</span>
-        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">cut</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">joint</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">clip_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
         <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
-<span class="w">        </span><span class="sd">"""Return the 2-D cutter cross-section that rounds an edge to radius *radius*.</span>
+<span class="w">        </span><span class="sd">"""Return the 2-D cutter cross-section that rounds an edge off with a circular arc.</span>
 
 <span class="sd">        The corner sits at the origin with the first face along +X and the second *mask_angle*</span>
 <span class="sd">        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask</span>
 <span class="sd">        against. At the default right angle that is the +X/+Y quadrant.</span>
 
+<span class="sd">        **Four spellings of one size, and two of them may be combined.** ``radius``/``diameter``,</span>
+<span class="sd">        ``cut`` and ``joint`` are three measures of the same circle, so exactly one of those may</span>
+<span class="sd">        be given (SPEC C-21). ``height`` is a fourth, and it is the one that makes roundings on</span>
+<span class="sd">        edges of *different* angle meet at the same level -- the base of a prismoid, where</span>
+<span class="sd">        matching the radius or the joint would not, because those are measured in directions the</span>
+<span class="sd">        edges do not share. Unusually for this library, ``height`` may be given *together* with</span>
+<span class="sd">        the radius: the two then fix *clip_angle*, through the one relation the whole resolution</span>
+<span class="sd">        rests on,</span>
+
+<span class="sd">        ``height = radius * (cos(mask_angle) + sin(clip_angle))``</span>
+
+<span class="sd">        so any two of radius, height and ``clip_angle`` determine the third, and all three</span>
+<span class="sd">        together over-determine it and raise.</span>
+
 <span class="sd">        Args:</span>
 <span class="sd">            radius: Rounding radius.</span>
-<span class="sd">            inset: Scalar or ``(x, y)`` inset of the rounding center from the corner (default 0).</span>
+<span class="sd">            inset: Scalar or ``(x, y)`` inset of the rounding from the corner, which turns the</span>
+<span class="sd">                rounding into a bead (default 0).</span>
 <span class="sd">            excess: Amount the flat sides extend past the origin, for a clean boolean cut (default 0.01).</span>
 <span class="sd">            diameter: Rounding diameter (alternative to *radius*).</span>
 <span class="sd">            mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).</span>
@@ -3489,10 +3832,25 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">                wider mask for the same radius (SPEC B2-1).</span>
 <span class="sd">            flat_top: Cut the far side of the mask off square -- keeping it at the corner's own</span>
 <span class="sd">                height -- instead of carrying it perpendicular to the second face. A no-op at</span>
-<span class="sd">                ``mask_angle=90``, where the two are the same point. Upstream pairs this with its</span>
-<span class="sd">                ``height=`` spelling of the size to match roundings across edges of *different*</span>
-<span class="sd">                angle (the base of a prismoid); that spelling is not ported, so this is the half</span>
-<span class="sd">                of the pair that is.</span>
+<span class="sd">                ``mask_angle=90``, where the two are the same point, and the default follows</span>
+<span class="sd">                *quarter_round*: on by default with it, off without it, as upstream does.</span>
+<span class="sd">            height: How far up the second face the mask reaches, excluding the inset and the</span>
+<span class="sd">                excess; an alternative to *radius* for matching roundings across edges of</span>
+<span class="sd">                different angle, and the one spelling that may also be combined with the radius.</span>
+<span class="sd">            cut: How deep into the corner the arc bites, measured along the bisector</span>
+<span class="sd">                (alternative to *radius*).</span>
+<span class="sd">            joint: How far along each face the arc meets it (alternative to *radius*). Equal to</span>
+<span class="sd">                the radius only at a right angle.</span>
+<span class="sd">            quarter_round: Draw a quarter circle of *radius* whatever the edge angle, rather than</span>
+<span class="sd">                an arc tangent to both faces (default False). This gives every edge of a solid</span>
+<span class="sd">                the same mask height without a *height* calculation, and needs *radius* or</span>
+<span class="sd">                *diameter* -- a quarter circle has no joint or cut to be measured by. Paired with</span>
+<span class="sd">                an *inset* it wants *flat_top*, which is why that is its default.</span>
+<span class="sd">            clip_angle: Cut the shallow bottom of the arc off where the circle's own tangent leans</span>
+<span class="sd">                this many degrees from vertical, and slide what is left back down onto the face</span>
+<span class="sd">                (default: no clipping). This caps the overhang a printer sees under a bottom</span>
+<span class="sd">                rounding. Must be above ``mask_angle - 90`` -- above 0 for *quarter_round* -- and</span>
+<span class="sd">                at most 90, which is the whole arc.</span>
 <span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
 <span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
 <span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
@@ -3506,8 +3864,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
 
 <span class="sd">        Raises:</span>
-<span class="sd">            Bosl2ValueError: If neither radius nor diameter is given, or *mask_angle* is not</span>
-<span class="sd">                strictly between 0 and 180.</span>
+<span class="sd">            Bosl2ValueError: If no size is given, if two spellings of the one circle conflict, if</span>
+<span class="sd">                all three of radius, *height* and *clip_angle* are given, if *height* is taller</span>
+<span class="sd">                than the whole arc, if *quarter_round* is asked for without a radius, or if</span>
+<span class="sd">                *mask_angle*, *clip_angle* or *excess* is out of range.</span>
 
 <span class="sd">        Examples:</span>
 <span class="sd">            The same radius on an acute edge and an obtuse one, extruded so the two</span>
@@ -3523,25 +3883,75 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">                blunt = polygon(Mask2D.roundover(4, mask_angle=120)).linear_extrude(height=10)</span>
 <span class="sd">                (sharp | blunt.right(20)).show()</span>
 
+<span class="sd">            One height on three different edges, which is what ``height`` is for -- the three</span>
+<span class="sd">            masks reach the same way up their second face, so roundings cut with them line up</span>
+<span class="sd">            where the edges meet:</span>
+
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                row = [</span>
+<span class="sd">                    polygon(Mask2D.roundover(height=5, mask_angle=angle)).linear_extrude(height=4).right(14 * i)</span>
+<span class="sd">                    for i, angle in enumerate((60, 90, 135))</span>
+<span class="sd">                ]</span>
+<span class="sd">                (row[0] | row[1] | row[2]).show()</span>
+
+<span class="sd">            A bottom rounding clipped at 45 degrees from vertical, beside the unclipped arc of the</span>
+<span class="sd">            same radius -- the clipped one stops before the overhang gets shallower than a printer</span>
+<span class="sd">            can bridge, and the rest of the profile slides down to meet the face:</span>
+
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                whole = polygon(Mask2D.roundover(6)).linear_extrude(height=4)</span>
+<span class="sd">                capped = polygon(Mask2D.roundover(6, clip_angle=45)).linear_extrude(height=4)</span>
+<span class="sd">                (whole | capped.right(12)).show()</span>
+
 <span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span><span class="p">,</span> <span class="n">arc</span>
 
-        <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="p">(</span><span class="n">diameter</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"Mask2D.roundover(): must give radius or diameter"</span><span class="p">)</span>
-            <span class="n">radius</span> <span class="o">=</span> <span class="n">diameter</span> <span class="o">/</span> <span class="mi">2</span>
-        <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.roundover()"</span><span class="p">)</span>
-        <span class="n">rad</span> <span class="o">=</span> <span class="nb">float</span><span class="p">(</span><span class="n">radius</span><span class="p">)</span>
+        <span class="n">who</span> <span class="o">=</span> <span class="s2">"Mask2D.roundover()"</span>
+        <span class="n">_check_roundover_options</span><span class="p">(</span>
+            <span class="n">size</span><span class="o">=</span><span class="n">radius</span> <span class="k">if</span> <span class="n">radius</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">diameter</span><span class="p">,</span>
+            <span class="n">height</span><span class="o">=</span><span class="n">height</span><span class="p">,</span>
+            <span class="n">excess</span><span class="o">=</span><span class="n">excess</span><span class="p">,</span>
+            <span class="n">mask_angle</span><span class="o">=</span><span class="n">mask_angle</span><span class="p">,</span>
+            <span class="n">quarter_round</span><span class="o">=</span><span class="n">quarter_round</span><span class="p">,</span>
+            <span class="n">clip_angle</span><span class="o">=</span><span class="n">clip_angle</span><span class="p">,</span>
+            <span class="n">who</span><span class="o">=</span><span class="n">who</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="n">square</span> <span class="o">=</span> <span class="n">quarter_round</span> <span class="k">if</span> <span class="n">flat_top</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">flat_top</span>
         <span class="n">ins</span> <span class="o">=</span> <span class="n">inset</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inset</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">))</span>
-        <span class="c1"># The fillet arc sweeps `180 - mask_angle`, so its share of a full circle's fragments is</span>
-        <span class="c1"># that fraction. Rounding the full count up to a multiple of four first is what the</span>
-        <span class="c1"># right-angled version did, and keeping it means the 90-degree mask is unchanged to the</span>
-        <span class="c1"># last digit -- the arc is the same five segments it has always been.</span>
+        <span class="n">rad_a</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span>
+        <span class="n">circle</span> <span class="o">=</span> <span class="n">_roundover_radius</span><span class="p">(</span><span class="n">_pick_radius</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">),</span> <span class="n">cut</span><span class="p">,</span> <span class="n">joint</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="c1"># `height` is measured to the top of the mask, and which point that is depends on the</span>
+        <span class="c1"># other two options. `flat_top` carries the far side back horizontally, and an obtuse</span>
+        <span class="c1"># edge throws the perpendicular offset downwards, so in both of those the arc's own top</span>
+        <span class="c1"># is the highest point. On an acute edge without `flat_top` the offset goes *up* instead,</span>
+        <span class="c1"># by `inset.x * cos(mask_angle)`, and the arc has to start that much lower for the corner</span>
+        <span class="c1"># it lifts to land where the caller asked. The teardrop's correction has the opposite</span>
+        <span class="c1"># sign and the opposite condition, because it measures to a different point.</span>
+        <span class="n">reach</span> <span class="o">=</span> <span class="n">height</span> <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">square</span> <span class="ow">or</span> <span class="n">mask_angle</span> <span class="o">&gt;=</span> <span class="mi">90</span> <span class="k">else</span> <span class="n">height</span> <span class="o">-</span> <span class="n">ins</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">rad_a</span><span class="p">)</span>
+        <span class="n">rad</span><span class="p">,</span> <span class="n">clip</span> <span class="o">=</span> <span class="n">_roundover_dimensions</span><span class="p">(</span><span class="n">circle</span><span class="p">,</span> <span class="n">reach</span><span class="p">,</span> <span class="n">clip_angle</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="n">skirt</span><span class="p">,</span> <span class="n">bent</span><span class="p">,</span> <span class="n">sweep</span> <span class="o">=</span> <span class="n">_roundover_corner</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">quarter_round</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">skirt</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">square</span><span class="p">)</span>
+        <span class="c1"># The arc gets its share of a full circle's fragments: `180 - mask_angle` of 360, or a</span>
+        <span class="c1"># flat 90 for a quarter round, which is what makes that one's height angle-independent.</span>
+        <span class="c1"># Rounding the full count up to a multiple of four first is what the right-angled version</span>
+        <span class="c1"># did, and keeping it means the 90-degree mask is unchanged to the last digit -- the arc</span>
+        <span class="c1"># is the same five segments it has always been.</span>
         <span class="n">full</span> <span class="o">=</span> <span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span>
-        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">full</span> <span class="o">*</span> <span class="p">(</span><span class="mf">180.0</span> <span class="o">-</span> <span class="n">mask_angle</span><span class="p">)</span> <span class="o">/</span> <span class="mf">360.0</span><span class="p">))</span>
-        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">rad</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)),</span> <span class="n">ins</span><span class="p">)</span>
-        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">corner</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">flat_top</span><span class="p">)</span>
-        <span class="n">bend</span> <span class="o">=</span> <span class="n">arc</span><span class="p">(</span><span class="n">corner</span><span class="o">=</span><span class="n">Path2D</span><span class="p">(</span><span class="n">corner</span><span class="p">),</span> <span class="n">radius</span><span class="o">=</span><span class="n">rad</span><span class="p">,</span> <span class="n">count</span><span class="o">=</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
+        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">full</span> <span class="o">*</span> <span class="n">sweep</span> <span class="o">/</span> <span class="mf">360.0</span><span class="p">))</span>
+        <span class="n">bend</span> <span class="o">=</span> <span class="n">arc</span><span class="p">(</span><span class="n">corner</span><span class="o">=</span><span class="n">Path2D</span><span class="p">(</span><span class="n">bent</span><span class="p">),</span> <span class="n">radius</span><span class="o">=</span><span class="n">rad</span><span class="p">,</span> <span class="n">count</span><span class="o">=</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
+        <span class="k">if</span> <span class="n">clip</span> <span class="o">&lt;</span> <span class="mf">90.0</span><span class="p">:</span>
+            <span class="n">lean</span> <span class="o">=</span> <span class="mf">1.0</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">clip</span><span class="p">))</span>
+            <span class="n">slide</span> <span class="o">=</span> <span class="p">(</span><span class="mf">0.0</span> <span class="k">if</span> <span class="n">mask_angle</span> <span class="o">==</span> <span class="mi">90</span> <span class="k">else</span> <span class="n">rad</span> <span class="o">*</span> <span class="n">lean</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">rad_a</span><span class="p">),</span> <span class="n">rad</span> <span class="o">*</span> <span class="n">lean</span><span class="p">)</span>
+            <span class="n">bend</span> <span class="o">=</span> <span class="n">_clip_rounding</span><span class="p">(</span><span class="n">bend</span><span class="p">,</span> <span class="n">ins</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">rad</span><span class="p">,</span> <span class="n">clip</span><span class="p">,</span> <span class="n">slide</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+            <span class="n">past</span> <span class="o">=</span> <span class="p">[</span><span class="n">past</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">slide</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">past</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">slide</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span>
         <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">([[</span><span class="n">bend</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span> <span class="n">under</span><span class="p">,</span> <span class="n">past</span><span class="p">,</span> <span class="o">*</span><span class="n">bend</span><span class="p">],</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
