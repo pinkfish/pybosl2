@@ -257,12 +257,6 @@ GAP_NOTES: dict[str, str] = {
         "`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on "
         "this row until T167."
     ),
-    "masks.scad:mask2d_roundover": (
-        "the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), "
-        "`clip_angle`, which cuts the arc flat before its tangent, and `quarter_round`, which "
-        "uses a quarter circle of the given radius whatever the mask angle. `mask_angle` and "
-        "`flat_top` were on this row until T166."
-    ),
     "masks.scad:rounding_edge_mask": (
         "the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can "
         "be blended into the face it stops at. `ang` was on this row until T166, which built it "

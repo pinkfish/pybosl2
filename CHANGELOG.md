@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2527 arguments on the 252 upstream names that exist here, **1581 can be given**; 112 of the
+  the 2527 arguments on the 252 upstream names that exist here, **1587 can be given**; 106 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -331,6 +331,37 @@ exactly what it built; only `inspect.signature(...)` differs.
   a call that passed it positionally now sets `angle` instead; passing it by keyword raises.
 
 ### New features
+
+- **The roundover mask can be sized four ways, clipped for printing, and squared off to one
+  height.** `Mask2D.roundover` took a radius or a diameter. It now also takes `height` — the reach
+  above the face it cuts, which is the measure that makes roundings on edges of *different* angle
+  meet at the same level — along with `cut` and `joint`, two more measures of the same circle, and
+  the two options that change the arc itself:
+
+  - **`clip_angle`** cuts the shallow bottom off the arc where the circle's own tangent leans that
+    far from vertical and slides what is left down onto the face, which caps the overhang under a
+    bottom rounding. Allowed from just above `mask_angle - 90` up to 90, which is the whole arc.
+  - **`quarter_round`** draws a quarter circle of the given radius whatever the edge angle, so the
+    mask stands exactly one radius tall on every edge of a solid with no height calculation. It
+    turns `flat_top` on by itself, as BOSL2 does.
+
+  `radius`, `cut` and `joint` are three measures of one circle, so exactly one may be given.
+  `height` is the exception: it may be given **with** the radius, and the two then fix `clip_angle`
+  through the one relation the whole resolution rests on,
+  `height = radius * (cos(mask_angle) + sin(clip_angle))`. Any two of the three determine the
+  third; all three raise.
+
+  Existing profiles are unchanged vertex for vertex, at every mask angle. `flat_top` now defaults
+  to `None`, meaning "follow `quarter_round`", as upstream does; `True` and `False` mean what they
+  meant.
+
+  Two deliberate deviations from BOSL2, both because upstream's behaviour there is not worth
+  replicating. The clip is solved on the circle rather than on the chord between the two vertices
+  either side of it, because a chord runs outside the arc and leaves the last segment steeper than
+  asked — 48 degrees where 45 was requested at `$fn=32`. And `quarter_round` with a `height` is
+  refused rather than resolved through the tangent arc's relation, which upstream does: measured
+  against the pinned tree that gives a mask 9.07 units tall when 2 was asked for on a 135-degree
+  edge, and fails inside `line_intersection` on a 50-degree one.
 
 - **The teardrop mask takes everything BOSL2 states it with.** `Mask2D.tear` was a right-angled
   teardrop with a hardcoded 45-degree overhang and one dimension. It now takes `mask_angle`,
