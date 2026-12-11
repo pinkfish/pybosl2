@@ -210,14 +210,16 @@ def test_the_scan_compares_what_it_says_it_compares() -> None:
 def test_the_triaged_gap_total_went_up_when_the_blind_spot_closed() -> None:
     """Closing a blind spot *raises* the gap count, and then building the features lowers it again.
 
-    Both halves are worth keeping in one place, because they are the same ten arguments twice.
-    T169 found the teardrop had never been compared and the triaged total went 112 -> **122**: a
-    fix to an instrument that only ever improved the headline would be the suspicious kind. T170
-    then built all ten and it came back to **112** -- the same number as before, now meaning
-    something different, which is the clearest illustration this project has that the figure is
-    only as good as what the scan can see.
+    The halves are worth keeping in one place, because the first two are the same ten arguments
+    twice. T169 found the teardrop had never been compared and the triaged total went 112 ->
+    **122**: a fix to an instrument that only ever improved the headline would be the suspicious
+    kind. T170 then built all ten and it came back to **112** -- the same number as before, now
+    meaning something different, which is the clearest illustration this project has that the
+    figure is only as good as what the scan can see. T171 took the roundover's six and it is
+    **106**.
     """
     found = residue()
     triaged = sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED)
-    assert triaged == 112
+    assert triaged == 106
     assert "masks.scad:mask2d_teardrop" not in found, "T170 built the ten that took it to 122"
+    assert "masks.scad:mask2d_roundover" not in found, "T171 built the six that took it to 106"

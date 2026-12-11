@@ -55,6 +55,7 @@ spec renumbers as items close, and all but S-46a have.
 | 33 | B2-1 / D-5 / S-26c | [T168](#t168--the-chamfer-you-can-state-six-ways-) ✅ | M |
 | 34 | B2-1 / C-21 | [T169](#t169--the-callables-the-scan-cannot-see-) ✅ | M |
 | 35 | B2-1 / C-21 / D-2 | [T170](#t170--the-teardrop-nothing-had-measured-) ✅ | M |
+| 36 | B2-1 / C-21 / D-5 | [T171](#t171--the-roundover-you-can-clip-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8734,6 +8735,267 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T171 — The roundover you can clip ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
+spelling), D-5 (a dimension with two conventional spellings accepts both), E-4 (bad input raises,
+naming the fix), B-9 (a declared option that quietly does something else).
+
+**Why:** T170's successor list sized this one and warned about it: *"Read upstream's resolution
+before assuming this is a transfer of `_teardrop_dimensions`."* It was right that it is not a
+transfer, and reading upstream turned up something better than a warning.
+
+### Six gaps, four features
+
+| upstream | what it says |
+|---|---|
+| `h` / `height` | the mask's reach above the face it cuts — one feature, two spellings |
+| `cut` | the depth into the corner along the bisector |
+| `joint` | the distance along each face to where the arc meets it |
+| `quarter_round` | a quarter circle of the given radius, whatever the edge angle |
+| `clip_angle` | cut the shallow bottom off at a given lean from vertical |
+
+### The whole resolution is one relation
+
+Upstream writes it as four branches of a `let`, and nothing in the source or the docs says they
+are the same equation:
+
+```
+height = radius * (cos(mask_angle) + sin(clip_angle))
+```
+
+An unclipped rounding has `clip_angle = 90`, so its height is `radius * (1 + cos(mask_angle))` —
+which is where the whole mask family's `radius / tan(mask_angle / 2)` joint distance comes from.
+Clipping the bottom slides the arc down the second face, and the height falls by exactly what was
+clipped.
+
+So **any two of radius, height and clip angle fix the third**, and that is the API:
+
+| given | derived |
+|---|---|
+| radius (or `cut`, or `joint`) | `clip_angle = 90` |
+| `height` | `clip_angle = 90`, radius from the relation |
+| radius **and** `height` | **`clip_angle`** |
+| `clip_angle` and either one | the other |
+| all three | refused — over-determined |
+
+That last-but-one row is why this is the one mask in the library where two spellings of the size
+may be given at once. `radius`, `cut` and `joint` remain three measures of one circle and still
+conflict (SPEC C-21); `height` is the exception because `clip_angle` is the third side.
+
+Writing the relation down also settles two of upstream's asserts without reading them. Upstream
+requires `h / rcalc + a <= 1` where `a = 1 - sin(a)/tan(a/2)`; since `sin(a)/tan(a/2) = 1 + cos(a)`
+exactly, that is `height <= radius * (1 + cos(mask_angle))` — the height of the whole arc. And the
+lower bound comes out as `height > 0`, which is why a derived `clip_angle` never needs checking
+against the bound a given one does.
+
+### `height` measures to the top of the mask, and which point that is moves
+
+The correction T170 flagged as "the opposite sign and the opposite condition":
+
+| | upstream's correction |
+|---|---|
+| teardrop | `+inset.x·cos(a)` when `flat_top` |
+| roundover | `−inset.x·cos(a)` when **not** `flat_top` *and* `a < 90` |
+
+Both are right, and the reason is that the top of the mask is a different point in different
+cases. `flat_top` carries the far side back horizontally, and an obtuse edge throws the
+perpendicular offset downwards; in both of those the arc's own top is the highest point. On an
+acute edge without `flat_top` the offset goes **up**, by `inset.x·cos(mask_angle)`, so the offset
+corner is the top and the arc has to start that much lower.
+
+The result is a clean claim, measured at every angle and both values of `flat_top`:
+
+```
+the top of the mask is at inset.y + height
+```
+
+The teardrop's top, from the same arguments, is `inset.x·cos(mask_angle)` **higher** — it lifts
+its squared-off arc to match its angled one, where the roundover lowers its angled arc to match
+the squared-off one. One helper could not do both. Pinned as equalities rather than as
+differences, which is T170's lesson about tests that assert something changed.
+
+### `quarter_round` is a different arc, not a different measure
+
+Always a quarter circle of the given radius, tangent to the first face and to a *vertical* line,
+so the mask stands **one radius tall on every edge** with no height calculation — exactly, to
+1e-9, across 30° to 150°. The arc therefore fills a right-angled corner of its own while the
+skirt still follows the real edge, which is why `_roundover_corner` returns two corners.
+
+On an obtuse edge the quarter circle placed from the vertex lands exactly **on** the second face,
+touching it from the inside and leaving the mask a neck of zero width. `radius / sin(mask_angle) −
+radius` is the push that puts the circle where the face is tangent to it from *outside* — derived
+by solving `(shift + radius)·sin(a) = radius` for the centre's distance to the face — and upstream
+adds `radius / 20` more so even that is not exact. The face then clears the circle by
+`radius / 20 · sin(mask_angle)`, which is what the test measures. An acute edge needs none of it,
+because there the face cuts straight through the circle: the centre sits `radius · sin(a)` away.
+
+**Upstream refuses `cut` and `joint` here and allows `height`**, resolving it through the *tangent*
+arc's relation. Measured under OpenSCAD against the pinned tree:
+
+| call | upstream |
+|---|---|
+| `mask2d_roundover(r=10, h=2, mask_angle=135, quarter_round=true)` | a mask **9.07** tall |
+| `mask2d_roundover(r=10, h=5, mask_angle=50, quarter_round=true)` | fails inside `line_intersection` |
+| `mask2d_roundover(r=10, h=5, mask_angle=135, quarter_round=true)` | refused, though 5 is under the quarter round's own height of 10 |
+
+Three different wrong answers from one combination, and none of them worth replicating, so this
+port refuses it and names the option to drop (SPEC B-9, E-4). `clip_angle` **is** meaningful on a
+quarter round and works on it.
+
+### `clip_angle`, and the one deliberate deviation
+
+The arc gets shallower as it runs down to the face, so the overhang a printer sees under a bottom
+rounding is worst at the very end. `clip_angle` cuts the arc where its own tangent leans that far
+from vertical and slides what is left down the second face, so the cut edge lands *on* the face
+and the profile closes vertically from there. Nothing shallower than `clip_angle` is left.
+
+Its bound is the teardrop's — `mask_angle − 90 < clip_angle <= 90` — closed at the top because 90
+is the whole arc, where a teardrop has to cut somewhere. `quarter_round` has its own floor of **0**
+instead, because the arc it cuts always starts vertical however the faces meet; upstream's
+`(quarter_round ? 90 : mask_angle) - 90` says exactly that.
+
+**Upstream cuts at the chord, not the circle.** A chord of this arc runs outside the circle, so
+its crossing of the cut height sits further from the centre than the circle's own point and the
+last segment leaves steeper than was asked for. Both rules computed on the same unclipped arc:
+
+| asked | edge | `$fn` | upstream's chord | this port |
+|---|---|---|---|---|
+| 30° | 90° | 64 | **30.94°** | 29.06° |
+| 30° | 90° | 256 | **30.23°** | 29.77° |
+| 45° | 120° | 32 | **48.00°** | 43.50° |
+| 10° | 60° | 32 | **12.00°** | 8.00° |
+
+It is second order in the fragment count where T170's was first order, but `clip_angle` is a
+limit, and a limit the default resolution exceeds is not one. The cut point here is solved in
+closed form — `radius · cos(clip_angle)` back from the centre at the cut height — and because
+every chord between two kept vertices leans less than the tangent at the lower of them, the whole
+profile is then inside the limit. Swept over **294** combinations of edge angle, clip angle and
+resolution (including `fn=8`, where the arc is two or three segments): zero segments over the
+limit, worst margin 0.000000.
+
+### Validated against real BOSL2, not against a reading of it
+
+27 parameter sets through `mask2d_roundover` under OpenSCAD with the pinned v2.0.791 tree, compared
+by Hausdorff distance and area because the two differ in arc *sampling* (below). Every case whose
+vertex count matches agrees to ~5e-5, which is the floor of the six significant figures `echo`
+prints. Five cases taken to `$fn=1024`:
+
+| case | `$fn=64` | `$fn=256` | `$fn=1024` |
+|---|---|---|---|
+| `clip_angle=45`, 120° | 1.17e-02 | 7.81e-04 | 4.93e-05 |
+| `clip_angle=0`, 60° | 1.13e-02 | 7.45e-04 | 4.46e-05 |
+| `cut=10`, 75° | 2.01e-02 | 1.20e-03 | 1.02e-04 |
+| `quarter_round`, 50°, inset 2 | 4.27e-05 | 4.85e-05 | 4.84e-05 |
+| `radius` + `height`, 66° | 1.67e-02 | 1.05e-03 | 7.33e-05 |
+
+The refusals were probed one call at a time as well, since an OpenSCAD assert aborts the render:
+every one of upstream's eight asserts has a counterpart here, and the two places upstream fails
+without a usable message — no size at all, which fails inside `arc()` with *"Must specify r= or d=
+when corner= is given"*, and `quarter_round` with a `height` — name the fix instead.
+
+### Nothing that already worked moved
+
+Six shipped profiles pinned against their pre-T171 output — the right-angled default, an acute
+edge, an obtuse edge with an asymmetric inset, a squared-off top, and two radii — all **identical
+to twelve decimal places**. At a right angle the joint distance equals the radius and
+`clip_angle = 90` is the whole arc, so the generalised resolution reproduces the arc the old code
+drew by hand.
+
+`flat_top` grew a third state. Upstream's default is "true if `quarter_round` is set, false
+otherwise", so the port's `None` means *not said*; `False` still beats `quarter_round`, which is
+the case a caller reaching for one and not the other hits.
+
+### The tests
+
+| Test | What it pins |
+|---|---|
+| `test_the_shipped_profiles_are_unchanged_to_the_last_digit` | six profiles, twelve decimal places |
+| `test_the_parameter_that_was_a_bool_still_is_but_now_has_a_default` | `flat_top`'s third state, both ways |
+| `test_the_four_spellings_are_four_measures_of_one_arc` | 28 angle × radius pairs, four spellings each |
+| `test_radius_and_joint_coincide_only_at_a_right_angle` | the vacuity check: at 90° three of them agree |
+| `test_two_spellings_of_the_circle_are_refused_naming_the_conflict` | the conflict, by name |
+| `test_no_size_at_all_says_which_words_to_use` | the message upstream does not have |
+| `test_the_whole_resolution_is_one_relation` | the relation, from either pair |
+| `test_the_third_side_of_the_relation_is_derived_not_demanded` | and that all three is refused |
+| `test_a_height_taller_than_the_whole_arc_is_refused_with_the_number` | `radius · (1 + cos)` |
+| `test_asking_for_exactly_the_full_height_gives_exactly_the_unclipped_profile` | the `asin` boundary |
+| `test_height_is_one_height_on_every_edge` | 30° to 170°, and that the radius is not fixed |
+| `test_the_top_of_the_mask_is_where_height_says_whatever_flat_top_does` | the correction, as an equality |
+| `test_the_height_correction_is_not_the_teardrops` | and that one helper could not do both |
+| `test_clip_angle_is_the_circles_own_lean_from_vertical` | fitted from the kept arc, 60 cases |
+| `test_the_limit_holds_at_every_resolution_and_on_every_edge` | 294 combinations, zero over |
+| `test_upstreams_chord_overshoots_the_limit_it_was_given` | both rules, computed |
+| `test_the_clipped_profile_closes_vertically_onto_the_face` | the vertical close |
+| `test_the_cut_slides_the_whole_rounding_down_the_second_face` | the slide, in both axes |
+| `test_clip_angle_is_bounded_by_the_edge_it_cuts` | the bound, seven cases |
+| `test_an_acute_edge_takes_a_zero_or_even_negative_clip_angle` | the other half of it |
+| `test_a_clip_angle_of_ninety_is_the_unclipped_arc` | the documented default is a no-op |
+| `test_quarter_round_is_one_radius_tall_whatever_the_edge` | 15 cases, exact |
+| `test_quarter_rounds_arc_really_is_a_quarter_circle` | the sweep, not just the height |
+| `test_quarter_rounds_resolution_follows_its_own_sweep` | the fragment count — the control's find |
+| `test_the_obtuse_quarter_round_clears_the_face_it_would_otherwise_touch` | `radius / 20 · sin(a)` |
+| `test_an_acute_quarter_round_is_not_shifted_because_it_does_not_need_to_be` | the condition |
+| `test_quarter_round_turns_flat_top_on_by_itself` | the paired default |
+| `test_quarter_round_refuses_the_spellings_that_do_not_measure_it` | with upstream's measurements |
+| `test_quarter_rounds_clip_angle_is_measured_off_its_own_arc` | floor 0 against floor `a − 90` |
+| `test_the_inset_cannot_push_the_mask_behind_the_corner` | upstream's own assert |
+| `test_excess_must_be_non_negative` | E-4 |
+| `test_the_profile_is_a_simple_polygon_wherever_upstreams_is` | 324 combinations, 4 folds, named |
+| `test_the_roundovers_row_closed_in_the_argument_scan` | 6 → 0, 24 → 18, 112 → 106 |
+
+### One of six negative controls passed, and that was the finding
+
+| control | failures |
+|---|---|
+| the `flat_top` height correction dropped | 4 |
+| the cut taken on the chord, as upstream does | 2 |
+| `joint` read as the radius | 25 |
+| `sin(mask_angle)` where the relation means `cos` | 64 |
+| the obtuse quarter round left tangent to the face | 21 |
+| **`quarter_round` given the tangent arc's sweep** | **0** |
+
+The last one passed everything. Giving the quarter round `180 − mask_angle` fragments still draws
+a quarter circle — the corner it fills is right-angled either way — so only the point *count*
+moves: a twelfth of a circle's worth on a 150° edge, five twelfths on a 30° one. No geometry
+measurement can see that, and the test for it had to be written separately. It fails 4 now.
+
+### What the scan says
+
+| | before | after |
+|---|---|---|
+| `masks.scad:mask2d_roundover` | 6 | **0** |
+| `masks.scad` | 24 | **18** |
+| triaged gaps | 112 | **106** |
+| reachable | 1581 of 2527 | **1587 of 2527** |
+
+### Found and not fixed
+
+* **This port takes the *floor* of an arc's fragment share where upstream takes the ceiling.**
+  `segs(r, angle)` in BOSL2 is `ceil(segs(r) · |angle| / 360)`; the masks here compute
+  `int(full · sweep / 360)`. At a right angle the share is exact and the two agree, which is why
+  nothing noticed — the whole point of the `quantup(..., 4)` base was to keep the 90° profile
+  identical. Away from 90 **every** mask in the family has one vertex fewer than BOSL2's, and it
+  is the *only* residual difference in all 27 parity cases: the nine with mismatched counts sit at
+  ~1e-2 Hausdorff and the eighteen that match sit at ~5e-5, the echo's print floor. Fixing it
+  spans `roundover`, `cove`, `chamfer` and `tear` and would move pinned vertices in four test
+  files, so it is its own task, not a line in this one.
+* **A large asymmetric `inset` on a 150° edge without `flat_top` folds the outline over itself.**
+  Four of the 324 combinations swept — all one case, where the far corner dips below the face it
+  is meant to meet. **Upstream folds on exactly the same case and no others**, checked under
+  OpenSCAD, and is simple again with `flat_top`, so it is replicated and pinned either way rather
+  than guarded. The same finding as T170's, in the second profile.
+* **`mask2d_cove` is next and is now the only `mask2d_*` row left**, at 4: `bulge`, `quarter_round`
+  and the `h`/`height` spelling. `quarter_round` and `height` should transfer from here — the cove's
+  arc is centred on the vertex rather than tangent to the faces, so its joint distance is the
+  radius itself, but the height relation and the quarter-round construction are the same shapes.
+  `bulge` is the new one: it lifts the scoop off the circular arc onto one through a point that far
+  off the chord, which is a different curve rather than a different measure. Sized S/M.
+* **`rounding_edge_mask` is the largest row left in the file** at 6 — the `rounding`/`chamfer`
+  family that treats the two *ends* of a 3-D cutter so a mask can be blended into the face it
+  stops at. Not a 2-D profile question at all.
+* **The twelve unported `masks.scad` constructors** from T169 (row 34) are still untouched.
+
 ## T170 — The teardrop nothing had measured ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
@@ -8910,6 +9172,8 @@ it.
   `flat_top` *and* the edge is acute. `clip_angle` also lets `r` and `height` be given *together*,
   which no other mask does, and `quarter_round` changes which bound `clip_angle` is checked
   against. Sized as its own task, not a rename.
+  **Closed by [T171](#t171--the-roundover-you-can-clip-)**, which found all four of those warnings
+  right and the four branches to be one relation.
 
 ## T169 — The callables the scan cannot see ✅
 

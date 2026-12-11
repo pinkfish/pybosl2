@@ -507,6 +507,329 @@ def _teardrop_dimensions(
     return circle / half, circle
 
 
+def _check_clip_angle(clip_angle: float, mask_angle: float, quarter_round: bool, who: str) -> None:
+    """Raise unless *clip_angle* is a lean the bottom of a rounding can actually be cut at.
+
+    Upstream's own bound, and the teardrop's `angle` bound one profile over: the clip lands where
+    the circle's own tangent leans *clip_angle* from vertical, and that point is on the arc only
+    while the angle stays above ``mask_angle - 90``. 90 is the whole arc, unclipped, which is why
+    this limit is closed at the top and the teardrop's is not -- a teardrop has to cut somewhere.
+
+    `quarter_round` draws a quarter circle whatever the faces do, so its floor is 0 rather than
+    ``mask_angle - 90``: the arc it clips always runs a full 90 degrees from vertical to
+    horizontal, and the edge angle has stopped describing it.
+
+    Args:
+        clip_angle: how far the steepest remaining surface may lean from vertical, in degrees.
+        mask_angle: the angle between the two faces, in degrees.
+        quarter_round: whether the arc is a quarter circle independent of *mask_angle*.
+        who: the caller's name, for the message.
+
+    Raises:
+        Bosl2ValueError: if *clip_angle* is outside that range (SPEC E-4).
+
+    """
+    floor = (90.0 if quarter_round else mask_angle) - 90.0
+    if not floor < clip_angle <= 90.0:
+        raise Bosl2ValueError(
+            f"{who}: clip_angle must be above {floor} and at most 90 degrees, got {clip_angle}. "
+            f"It is how far the rounding's steepest remaining surface leans from vertical, so 90 "
+            f"leaves the whole arc and anything at or below {floor} would cut past the face."
+        )
+
+
+def _check_roundover_options(
+    *,
+    size: float | None,
+    height: float | None,
+    excess: float,
+    mask_angle: float,
+    quarter_round: bool,
+    clip_angle: float | None,
+    who: str,
+) -> None:
+    """Raise on the roundover options that are wrong before any geometry is worked out.
+
+    Separated from :meth:`Mask2D.roundover` so the method stays one readable pass over the shape
+    rather than half a page of guards (PLAN S-2). *size* is the radius or diameter if either was
+    given, which is the only thing `quarter_round` cares about.
+
+    `quarter_round` is the pair of refusals worth explaining. It draws a quarter circle of the
+    given radius whatever the edge angle, so `cut` and `joint` -- which are measured from the
+    corner along directions the quarter circle does not use -- cannot describe it, and `height`
+    is already fixed at the radius. Upstream refuses the first of those and allows the second,
+    where it then resolves the height through the *tangent* arc's relation: on a 135-degree edge
+    that silently produces a mask 9.07 units tall when 2 was asked for, and on a 50-degree edge
+    it fails inside `line_intersection` with an internal assertion. Neither is behaviour to
+    replicate, so this refuses the combination and says which option to drop (SPEC E-4).
+
+    Args:
+        size: the radius, or the diameter, if either was given.
+        height: how far up the second face the mask reaches, if it was given.
+        excess: how far past each face the flat sides run.
+        mask_angle: the angle between the two faces, in degrees.
+        quarter_round: whether the arc is a quarter circle independent of *mask_angle*.
+        clip_angle: how far the steepest remaining surface may lean from vertical, if given.
+        who: the caller's name, for the messages.
+
+    Raises:
+        Bosl2ValueError: if *mask_angle*, *excess* or *clip_angle* is out of range, or if
+            *quarter_round* was asked for without a radius or alongside a *height* (SPEC E-4).
+
+    """
+    _check_mask_angle(mask_angle, who)
+    if excess < 0:
+        raise Bosl2ValueError(f"{who}: excess must be non-negative, got {excess}.")
+    if quarter_round and size is None:
+        raise Bosl2ValueError(
+            f"{who}: quarter_round needs radius or diameter -- it is a quarter circle of that "
+            f"radius whatever the edge angle, so cut and joint do not describe it."
+        )
+    if quarter_round and height is not None:
+        raise Bosl2ValueError(
+            f"{who}: quarter_round already makes the mask one radius tall on every edge, so "
+            f"height and quarter_round together over-determine it. Drop one -- height on its own "
+            f"is the other way to match roundings across edges of different angle."
+        )
+    if clip_angle is not None:
+        _check_clip_angle(clip_angle, mask_angle, quarter_round, who)
+
+
+def _roundover_radius(
+    radius: float | None, cut: float | None, joint: float | None, mask_angle: float, who: str
+) -> float | None:
+    """Return the arc radius a roundover's radius, cut or joint spelling asks for, or None.
+
+    Three measures of one circle (SPEC C-21), so at most one may be given -- and none may be,
+    because `height` is a fourth way to say it and `clip_angle` turns `height` and the radius into
+    two sides of one relation rather than a conflict. Which is why this returns None instead of
+    raising when nothing was given: whether that is an error is :func:`_roundover_dimensions`'s
+    question, not this one's.
+
+    Args:
+        radius: the arc's radius, already resolved from the diameter spelling.
+        cut: how deep into the corner the arc bites, along the bisector.
+        joint: how far along each face the arc meets it.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the messages.
+
+    Returns:
+        The arc radius, or None when none of the three was given.
+
+    Raises:
+        Bosl2ValueError: if more than one was given, or if the one given is not positive (E-4).
+
+    """
+    given = [(n, v) for n, v in (("radius", radius), ("cut", cut), ("joint", joint)) if v is not None]
+    if len(given) > 1:
+        raise Bosl2ValueError(
+            f"{who}: give one of radius, diameter, cut and joint, not "
+            f"{' and '.join(n for n, _ in given)} -- each one fixes the same circle, so two of "
+            f"them conflict. Drop all but one."
+        )
+    if not given:
+        return None
+    name, value = given[0]
+    if not value > 0:
+        raise Bosl2ValueError(f"{who}: {name} must be positive, got {value}.")
+    half = math.radians(mask_angle) / 2.0
+    if joint is not None:
+        return joint * math.tan(half)
+    if cut is not None:
+        # The arc's nearest point to the vertex sits `radius/sin(mask_angle/2) - radius` from it.
+        return cut / (1.0 / math.sin(half) - 1.0)
+    return value
+
+
+def _roundover_dimensions(
+    radius: float | None, height: float | None, clip_angle: float | None, mask_angle: float, who: str
+) -> tuple[float, float]:
+    """Return a roundover's ``(arc radius, clip angle)`` from whichever measures were given.
+
+    Upstream resolves this in four branches; they are all one relation, which is worth writing
+    down because it is the whole of why `radius` and `height` may be given *together* here when no
+    other mask allows two spellings of its size at once:
+
+    ``height = radius * (cos(mask_angle) + sin(clip_angle))``
+
+    An unclipped rounding has ``clip_angle = 90``, so its height is ``radius * (1 + cos(mask_angle))``
+    -- the tangent point on the second face, which is where the whole family's
+    ``radius / tan(mask_angle / 2)`` joint distance comes from. Clipping the bottom slides the arc
+    down the second face, and the height falls by exactly the amount clipped.
+
+    So any two of the three fix the third, and that is the API: `height` alone or the radius alone
+    leaves ``clip_angle = 90``; the two together *derive* the clip angle; and `clip_angle` with
+    either one derives the other. All three is over-determined and raises.
+
+    Args:
+        radius: the arc's radius, as :func:`_roundover_radius` resolved it.
+        height: how far up the second face the mask reaches, after `flat_top`'s correction.
+        clip_angle: how far the steepest remaining surface leans from vertical, if it was given.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the messages.
+
+    Returns:
+        The arc radius, and the clip angle -- 90 when nothing clips it.
+
+    Raises:
+        Bosl2ValueError: if nothing was given, if all three were, or if *height* is larger than
+            the unclipped arc is tall (SPEC E-4).
+
+    """
+    if height is not None and not height > 0:
+        raise Bosl2ValueError(f"{who}: height must be positive, got {height}.")
+    cosine = math.cos(math.radians(mask_angle))
+    if clip_angle is not None:
+        if radius is not None and height is not None:
+            raise Bosl2ValueError(
+                f"{who}: with clip_angle, give exactly one of radius, diameter, height, cut and "
+                f"joint -- clip_angle is the third side of a relation between the radius and the "
+                f"height, so all three over-determine it. Drop one."
+            )
+        if radius is not None:
+            return radius, clip_angle
+        if height is None:
+            raise Bosl2ValueError(
+                f"{who}: with clip_angle, give exactly one of radius, diameter, height, cut and "
+                f"joint -- clip_angle says where the arc is cut, not how big it is."
+            )
+        # Only a tangent rounding reaches here, because `quarter_round` is refused without a
+        # radius, and its bound `clip_angle > mask_angle - 90` is exactly `sin(clip) > -cos(a)`,
+        # so the divisor is positive.
+        return height / (cosine + math.sin(math.radians(clip_angle))), clip_angle
+    if radius is not None and height is not None:
+        lean = height / radius - cosine
+        # The full arc is `lean == 1`, and asking for exactly that height has to give exactly the
+        # unclipped profile rather than a clip of 1e-16, which `asin` alone would not: it lands a
+        # hair under 90 degrees whenever `cos(mask_angle)` does not come out exact.
+        if math.isclose(lean, 1.0, rel_tol=0.0, abs_tol=1e-12):
+            return radius, 90.0
+        if lean > 1.0:
+            raise Bosl2ValueError(
+                f"{who}: height must be at most {radius * (1.0 + cosine)} on a radius {radius} "
+                f"rounding of mask_angle {mask_angle}, got {height} -- that is the height of the "
+                f"whole arc, and a smaller height is what clips the bottom off it."
+            )
+        return radius, math.degrees(math.asin(lean))
+    if radius is not None:
+        return radius, 90.0
+    if height is not None:
+        return height / (1.0 + cosine), 90.0
+    raise Bosl2ValueError(f"{who}: give one of radius, diameter, height, cut or joint to say how big the rounding is.")
+
+
+def _roundover_corner(
+    radius: float, mask_angle: float, inset: tuple[float, float], quarter_round: bool, who: str
+) -> tuple[list[list[float]], list[list[float]], float]:
+    """Return a rounding's ``(corner the skirt follows, corner the arc fills, arc sweep)``.
+
+    Ordinarily those two corners are the same one -- the edge's own, with the arc meeting each
+    face ``radius / tan(mask_angle / 2)`` from the vertex -- and the arc sweeps whatever is left
+    of a straight angle, ``180 - mask_angle``.
+
+    `quarter_round` is the exception, and the reason this returns two corners. It is the one 2-D
+    mask whose arc does not depend on *mask_angle*: always a quarter circle of the given radius,
+    tangent to the first face and to a *vertical* line, so the mask stands the same height on
+    every edge of a solid without the caller matching heights by hand. The arc therefore needs a
+    right-angled corner of its own to fill, while the skirt still has to follow the real edge.
+
+    The two differ by one more thing on an obtuse edge. Placed from the vertex, the quarter
+    circle's own top point lands exactly *on* the second face, touching it from the inside, which
+    leaves the mask a neck of zero width and the boolean nothing to cut. `radius / sin(mask_angle)
+    - radius` is the push that puts the circle where the face is tangent to it from outside
+    instead, and upstream adds another twentieth of the radius so even that is not exact: the
+    face ends up clearing the circle by ``radius / 20 * sin(mask_angle)``. An acute edge needs
+    none of this, because there the face cuts straight through the circle anyway.
+
+    Args:
+        radius: the arc's radius.
+        mask_angle: the angle between the two faces, in degrees.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+        quarter_round: draw a quarter circle rather than an arc tangent to both faces.
+        who: the caller's name, for the message.
+
+    Returns:
+        The corner for :func:`_mask_skirt`, the corner for the arc, and the arc's sweep in degrees.
+
+    Raises:
+        Bosl2ValueError: if the inset pushes the mask back past the corner it is cutting (E-4).
+
+    """
+    if not quarter_round:
+        corner = _mask_corner(mask_angle, radius / math.tan(math.radians(mask_angle) / 2), inset)
+        skirt, bent, sweep = corner, corner, 180.0 - mask_angle
+    else:
+        vertex = _mask_corner(mask_angle, 0.0, inset)[1]
+        top = 0.0 if math.isclose(mask_angle, 90.0) else radius / math.tan(math.radians(mask_angle))
+        nudge = radius / math.sin(math.radians(180.0 - mask_angle)) - radius + radius / 20.0
+        shift = nudge if mask_angle > 90.0 else 0.0
+        far = [vertex[0] + radius + top + shift, vertex[1]]
+        skirt = [[vertex[0] + top, vertex[1] + radius], vertex, far]
+        bent = [[vertex[0] + top + shift, vertex[1] + radius], [vertex[0] + top + shift, vertex[1]], far]
+        sweep = 90.0
+    if bent[2][0] < 0:
+        raise Bosl2ValueError(
+            f"{who}: inset {inset} is too large for a rounding of radius {radius} on an edge of "
+            f"mask_angle {mask_angle} -- it pushes the mask back past the corner it cuts. Reduce "
+            f"the inset, or give a larger size."
+        )
+    return skirt, bent, sweep
+
+
+def _clip_rounding(
+    bend: list[list[float]],
+    base: float,
+    radius: float,
+    clip_angle: float,
+    shift: tuple[float, float],
+    who: str,
+) -> list[list[float]]:
+    """Return *bend* with its shallow bottom cut off and slid back down onto the face it cuts.
+
+    The arc runs from the second face down to the first and gets shallower as it goes, so the
+    overhang a printer sees under a bottom rounding is worst at the very end. Cutting the arc
+    where its own tangent leans `clip_angle` from vertical caps that, and sliding what is left
+    back down the second face by the height removed puts the cut edge on the face again -- which
+    is what moves the rest of the profile, :func:`_mask_skirt`'s far point included.
+
+    The cut point is solved on the circle, where upstream intersects the *chord* between the two
+    vertices either side of it with the cut height. The chord runs inside the circle, so its
+    crossing sits further from the centre than the circle's own point does and the last segment
+    comes out steeper than was asked for: measured against upstream, 30 degrees requested on a
+    right angle leaves 30.94 at ``fn=64`` and 30.06 at ``fn=1024``. That is second order in the
+    fragment count rather than the teardrop's first order, but `clip_angle` is a limit, and a
+    limit the default resolution exceeds is not one. Every chord between two kept vertices leans
+    less than the tangent at the lower of them, so with the cut point on the circle the whole
+    profile is inside the limit at every resolution (SPEC B2-1, a deliberate deviation).
+
+    Args:
+        bend: the arc, from the second face to the first.
+        base: the height of the face the arc lands on, which is ``inset.y``.
+        radius: the arc's radius; its centre stands that far above *bend*'s last point.
+        clip_angle: how far the steepest remaining surface leans from vertical, in degrees.
+        shift: how far the kept arc slides, ``(x, y)``.
+        who: the caller's name, for the message.
+
+    Returns:
+        The kept vertices and the cut point, all moved by ``-shift``.
+
+    Raises:
+        Bosl2ValueError: if the cut falls off the end of the arc (SPEC E-4).
+
+    """
+    line = base + shift[1]
+    below = next((i for i, point in enumerate(bend) if point[1] < line), None)
+    if not below:
+        raise Bosl2ValueError(
+            f"{who}: clip_angle cuts above the whole rounding, so nothing of the arc is left. "
+            f"Raise clip_angle, or give a larger radius."
+        )
+    # The arc lands on a horizontal face, so its centre is one radius straight above that point,
+    # and the cut is `radius * cos(clip_angle)` back from the centre at the cut height.
+    tip = [bend[-1][0] - radius * math.cos(math.radians(clip_angle)), line]
+    return [[point[0] - shift[0], point[1] - shift[1]] for point in (*bend[:below], tip)]
+
+
 def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
     """Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.
 
@@ -1257,22 +1580,42 @@ class Mask2D:
         diameter: float | None = None,
         *,
         mask_angle: float = 90,
-        flat_top: bool = False,
+        flat_top: bool | None = None,
+        height: float | None = None,
+        cut: float | None = None,
+        joint: float | None = None,
+        quarter_round: bool = False,
+        clip_angle: float | None = None,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
     ) -> "Path2D":
-        """Return the 2-D cutter cross-section that rounds an edge to radius *radius*.
+        """Return the 2-D cutter cross-section that rounds an edge off with a circular arc.
 
         The corner sits at the origin with the first face along +X and the second *mask_angle*
         degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask
         against. At the default right angle that is the +X/+Y quadrant.
 
+        **Four spellings of one size, and two of them may be combined.** ``radius``/``diameter``,
+        ``cut`` and ``joint`` are three measures of the same circle, so exactly one of those may
+        be given (SPEC C-21). ``height`` is a fourth, and it is the one that makes roundings on
+        edges of *different* angle meet at the same level -- the base of a prismoid, where
+        matching the radius or the joint would not, because those are measured in directions the
+        edges do not share. Unusually for this library, ``height`` may be given *together* with
+        the radius: the two then fix *clip_angle*, through the one relation the whole resolution
+        rests on,
+
+        ``height = radius * (cos(mask_angle) + sin(clip_angle))``
+
+        so any two of radius, height and ``clip_angle`` determine the third, and all three
+        together over-determine it and raise.
+
         Args:
             radius: Rounding radius.
-            inset: Scalar or ``(x, y)`` inset of the rounding center from the corner (default 0).
+            inset: Scalar or ``(x, y)`` inset of the rounding from the corner, which turns the
+                rounding into a bead (default 0).
             excess: Amount the flat sides extend past the origin, for a clean boolean cut (default 0.01).
             diameter: Rounding diameter (alternative to *radius*).
             mask_angle: Angle between the two faces meeting at the edge, in degrees (default 90).
@@ -1281,10 +1624,25 @@ class Mask2D:
                 wider mask for the same radius (SPEC B2-1).
             flat_top: Cut the far side of the mask off square -- keeping it at the corner's own
                 height -- instead of carrying it perpendicular to the second face. A no-op at
-                ``mask_angle=90``, where the two are the same point. Upstream pairs this with its
-                ``height=`` spelling of the size to match roundings across edges of *different*
-                angle (the base of a prismoid); that spelling is not ported, so this is the half
-                of the pair that is.
+                ``mask_angle=90``, where the two are the same point, and the default follows
+                *quarter_round*: on by default with it, off without it, as upstream does.
+            height: How far up the second face the mask reaches, excluding the inset and the
+                excess; an alternative to *radius* for matching roundings across edges of
+                different angle, and the one spelling that may also be combined with the radius.
+            cut: How deep into the corner the arc bites, measured along the bisector
+                (alternative to *radius*).
+            joint: How far along each face the arc meets it (alternative to *radius*). Equal to
+                the radius only at a right angle.
+            quarter_round: Draw a quarter circle of *radius* whatever the edge angle, rather than
+                an arc tangent to both faces (default False). This gives every edge of a solid
+                the same mask height without a *height* calculation, and needs *radius* or
+                *diameter* -- a quarter circle has no joint or cut to be measured by. Paired with
+                an *inset* it wants *flat_top*, which is why that is its default.
+            clip_angle: Cut the shallow bottom of the arc off where the circle's own tangent leans
+                this many degrees from vertical, and slide what is left back down onto the face
+                (default: no clipping). This caps the overhang a printer sees under a bottom
+                rounding. Must be above ``mask_angle - 90`` -- above 0 for *quarter_round* -- and
+                at most 90, which is the whole arc.
             anchor: Which point of the profile to bring to the origin (default
                 ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
                 ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
@@ -1298,8 +1656,10 @@ class Mask2D:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
         Raises:
-            Bosl2ValueError: If neither radius nor diameter is given, or *mask_angle* is not
-                strictly between 0 and 180.
+            Bosl2ValueError: If no size is given, if two spellings of the one circle conflict, if
+                all three of radius, *height* and *clip_angle* are given, if *height* is taller
+                than the whole arc, if *quarter_round* is asked for without a radius, or if
+                *mask_angle*, *clip_angle* or *excess* is out of range.
 
         Examples:
             The same radius on an acute edge and an obtuse one, extruded so the two
@@ -1315,25 +1675,75 @@ class Mask2D:
                 blunt = polygon(Mask2D.roundover(4, mask_angle=120)).linear_extrude(height=10)
                 (sharp | blunt.right(20)).show()
 
+            One height on three different edges, which is what ``height`` is for -- the three
+            masks reach the same way up their second face, so roundings cut with them line up
+            where the edges meet:
+
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                row = [
+                    polygon(Mask2D.roundover(height=5, mask_angle=angle)).linear_extrude(height=4).right(14 * i)
+                    for i, angle in enumerate((60, 90, 135))
+                ]
+                (row[0] | row[1] | row[2]).show()
+
+            A bottom rounding clipped at 45 degrees from vertical, beside the unclipped arc of the
+            same radius -- the clipped one stops before the overhang gets shallower than a printer
+            can bridge, and the rest of the profile slides down to meet the face:
+
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                whole = polygon(Mask2D.roundover(6)).linear_extrude(height=4)
+                capped = polygon(Mask2D.roundover(6, clip_angle=45)).linear_extrude(height=4)
+                (whole | capped.right(12)).show()
+
         """
         from pybosl2.path2d import Path2D, arc
 
-        if radius is None:
-            if not (diameter is not None):
-                raise Bosl2ValueError("Mask2D.roundover(): must give radius or diameter")
-            radius = diameter / 2
-        _check_mask_angle(mask_angle, "Mask2D.roundover()")
-        rad = float(radius)
+        who = "Mask2D.roundover()"
+        _check_roundover_options(
+            size=radius if radius is not None else diameter,
+            height=height,
+            excess=excess,
+            mask_angle=mask_angle,
+            quarter_round=quarter_round,
+            clip_angle=clip_angle,
+            who=who,
+        )
+        square = quarter_round if flat_top is None else flat_top
         ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
-        # The fillet arc sweeps `180 - mask_angle`, so its share of a full circle's fragments is
-        # that fraction. Rounding the full count up to a multiple of four first is what the
-        # right-angled version did, and keeping it means the 90-degree mask is unchanged to the
-        # last digit -- the arc is the same five segments it has always been.
+        rad_a = math.radians(mask_angle)
+        circle = _roundover_radius(_pick_radius(radius=radius, diameter=diameter), cut, joint, mask_angle, who)
+        # `height` is measured to the top of the mask, and which point that is depends on the
+        # other two options. `flat_top` carries the far side back horizontally, and an obtuse
+        # edge throws the perpendicular offset downwards, so in both of those the arc's own top
+        # is the highest point. On an acute edge without `flat_top` the offset goes *up* instead,
+        # by `inset.x * cos(mask_angle)`, and the arc has to start that much lower for the corner
+        # it lifts to land where the caller asked. The teardrop's correction has the opposite
+        # sign and the opposite condition, because it measures to a different point.
+        reach = height if height is None or square or mask_angle >= 90 else height - ins[0] * math.cos(rad_a)
+        rad, clip = _roundover_dimensions(circle, reach, clip_angle, mask_angle, who)
+        skirt, bent, sweep = _roundover_corner(rad, mask_angle, ins, quarter_round, who)
+        under, past = _mask_skirt(skirt, mask_angle, ins, excess, square)
+        # The arc gets its share of a full circle's fragments: `180 - mask_angle` of 360, or a
+        # flat 90 for a quarter round, which is what makes that one's height angle-independent.
+        # Rounding the full count up to a multiple of four first is what the right-angled version
+        # did, and keeping it means the 90-degree mask is unchanged to the last digit -- the arc
+        # is the same five segments it has always been.
         full = quantup(_frag_count(rad, fn, fa, fs), 4)
-        steps = max(1, int(full * (180.0 - mask_angle) / 360.0))
-        corner = _mask_corner(mask_angle, rad / math.tan(math.radians(mask_angle / 2)), ins)
-        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
-        bend = arc(corner=Path2D(corner), radius=rad, count=steps + 1).to_list
+        steps = max(1, int(full * sweep / 360.0))
+        bend = arc(corner=Path2D(bent), radius=rad, count=steps + 1).to_list
+        if clip < 90.0:
+            lean = 1.0 - math.sin(math.radians(clip))
+            slide = (0.0 if mask_angle == 90 else rad * lean / math.tan(rad_a), rad * lean)
+            bend = _clip_rounding(bend, ins[1], rad, clip, slide, who)
+            past = [past[0] - slide[0], past[1] - slide[1]]
         return _place_mask2d([[bend[-1][0], -excess], under, past, *bend], anchor, spin)
 
     @staticmethod

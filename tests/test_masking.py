@@ -90,7 +90,8 @@ def test_quarter_circle_bite_radius() -> None:
 
 
 def test_requires_r_or_d() -> None:
-    with pytest.raises(ValueError, match="must give radius or"):
+    # T171 added three more spellings of the one size, so the message now names all five.
+    with pytest.raises(ValueError, match="give one of radius, diameter, height, cut or joint"):
         mask2d_roundover()
 
 
