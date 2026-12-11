@@ -288,7 +288,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2527 arguments on the 252 upstream names that exist here, **1571 can be given**; 122 of the
+  the 2527 arguments on the 252 upstream names that exist here, **1581 can be given**; 112 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -322,6 +322,31 @@ exactly what it built; only `inspect.signature(...)` differs.
   meshes cached before the colour export were still on disk, and the committed cache shipped them:
   **7 of 690 meshes carried a colour.** The spellings are read off
   :class:`~pybosl2.color.Colorable` now, so a colour method added later counts by existing.
+
+### Removed
+
+- **`Mask2D.tear(maxgap=)`**, a parameter that never did anything. It was documented "unused, kept
+  for compatibility", discarded in the body with `_ = maxgap`, and the name appears **nowhere** in
+  BOSL2 — so there was nothing to be compatible with. It was the *second* positional parameter, so
+  a call that passed it positionally now sets `angle` instead; passing it by keyword raises.
+
+### New features
+
+- **The teardrop mask takes everything BOSL2 states it with.** `Mask2D.tear` was a right-angled
+  teardrop with a hardcoded 45-degree overhang and one dimension. It now takes `mask_angle`,
+  `inset`, `flat_top`, `excess`, an `angle` for the overhang, and all five of upstream's spellings
+  of its one dimension — `radius`/`diameter`, `height`, `cut` and `joint` — of which exactly one may
+  be given. `r` is now `radius`, `d` is `diameter` and `h` is `height`, as everywhere else in this
+  port.
+
+  **`angle` is measured from vertical**, which the default 45 hides: 45 from vertical is also 45
+  from horizontal. On an acute edge the bound opens below zero, so `angle=0` and negative angles
+  work there, as BOSL2 documents.
+
+  The right-angled default is unchanged vertex for vertex. One deviation from upstream is
+  deliberate: BOSL2 truncates the arc at a sampled vertex, which can leave it leaning 33.75 degrees
+  when 30 was asked for at `$fn=32`; this port solves for the tangent point, so the overhang limit
+  holds exactly at every resolution.
 
 ### Fixes
 

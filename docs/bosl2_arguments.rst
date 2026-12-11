@@ -34,7 +34,7 @@ bodies counted as upstream callables, 51 of them across the 56 files.
 
 Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``). 2095 upstream callables carry
 10366 arguments between them; 252 of those names exist in pybosl2 and are compared here,
-and **1571 of their 2527 arguments can be given**, by upstream's own name or by the
+and **1581 of their 2527 arguments can be given**, by upstream's own name or by the
 name this port spells it with.
 
 What the scan does not claim:
@@ -227,7 +227,7 @@ names, not 54 missing features:
 Arguments with no pybosl2 spelling
 ----------------------------------
 
-``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 122 below is a feature this port
+``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 112 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read -- a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.
@@ -410,9 +410,6 @@ is an upper bound until each row has been read against the source.
    * - ``masks.scad:mask2d_roundover``
      - ``h``, ``height``, ``cut``, ``quarter_round``, ``joint``, ``clip_angle``
      - the other three spellings of the one dimension (`cut`, `joint` and `h`/`height`), `clip_angle`, which cuts the arc flat before its tangent, and `quarter_round`, which uses a quarter circle of the given radius whatever the mask angle. `mask_angle` and `flat_top` were on this row until T166.
-   * - ``masks.scad:mask2d_teardrop``
-     - ``angle``, ``inset``, ``mask_angle``, ``excess``, ``flat_top``, ``d``, ``h``, ``height``, ``cut``, ``joint``
-     - the whole 2-D mask family's `inset`, `mask_angle`, `flat_top` and `excess`, the `angle` of the teardrop's flat, and the `d`/`h`/`height`/`cut`/`joint` spellings of its one dimension. **None of these had ever been compared**: upstream is `mask2d_teardrop` and this port spells it `mask2d_tear`, so the scan skipped the name exactly as it skips a name nobody ported (T169). The port also declares a `maxgap` that BOSL2 has nowhere, documented as unused and discarded in the body.
    * - ``masks.scad:rounding_edge_mask``
      - ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
      - the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can be blended into the face it stops at. `ang` was on this row until T166, which built it along with the anchor table that depends on it.
@@ -718,12 +715,14 @@ Callables the scan does not compare
 -----------------------------------
 
 A file triaged argument by argument is only triaged across the callables this scan *reaches*, and
-it reaches a callable by name. Above, ``masks.scad`` is described as ported module for module; it
-has 20 public callables that nothing here compares, and until T169 one of them was
-ported all along -- upstream's ``mask2d_teardrop`` is this port's ``mask2d_tear``, so the scan
-skipped the name exactly as it skips a name nobody ported, and its thirteen arguments had never
-been measured against anything. That one is compared now, through the rename table; the rest are
-listed, so the triage claim is bounded by something published rather than by the absence of a row.
+it reaches a callable by name. Across the triaged files, 20 public callables are not
+compared here -- 16 of them in ``masks.scad``, which the coverage table above
+describes as ported module for module. Until T169 one of those was ported all along: upstream's
+``mask2d_teardrop`` is this port's ``mask2d_tear``, so the scan skipped the name exactly as it
+skips a name nobody ported, and its thirteen arguments had never been measured against anything.
+That one is compared now, through the rename table, and T170 built the ten of them that were gaps;
+the rest are listed below, so the triage claim is bounded by something published rather than by the
+absence of a row.
 
 .. list-table::
    :header-rows: 1
