@@ -251,14 +251,6 @@ GAP_NOTES: dict[str, str] = {
     "masks.scad:face_profile": (
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
     ),
-    "masks.scad:mask2d_teardrop": (
-        "the whole 2-D mask family's `inset`, `mask_angle`, `flat_top` and `excess`, the `angle` "
-        "of the teardrop's flat, and the `d`/`h`/`height`/`cut`/`joint` spellings of its one "
-        "dimension. **None of these had ever been compared**: upstream is `mask2d_teardrop` and "
-        "this port spells it `mask2d_tear`, so the scan skipped the name exactly as it skips a "
-        "name nobody ported (T169). The port also declares a `maxgap` that BOSL2 has nowhere, "
-        "documented as unused and discarded in the body."
-    ),
     "masks.scad:mask2d_cove": (
         "`bulge`, which lifts the scoop off the circular arc onto one through a point that far "
         "off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/"
@@ -658,12 +650,14 @@ Callables the scan does not compare
 -----------------------------------
 
 A file triaged argument by argument is only triaged across the callables this scan *reaches*, and
-it reaches a callable by name. Above, ``masks.scad`` is described as ported module for module; it
-has {skipped_count} public callables that nothing here compares, and until T169 one of them was
-ported all along -- upstream's ``mask2d_teardrop`` is this port's ``mask2d_tear``, so the scan
-skipped the name exactly as it skips a name nobody ported, and its thirteen arguments had never
-been measured against anything. That one is compared now, through the rename table; the rest are
-listed, so the triage claim is bounded by something published rather than by the absence of a row.
+it reaches a callable by name. Across the triaged files, {skipped_count} public callables are not
+compared here -- {skipped_worst} of them in ``masks.scad``, which the coverage table above
+describes as ported module for module. Until T169 one of those was ported all along: upstream's
+``mask2d_teardrop`` is this port's ``mask2d_tear``, so the scan skipped the name exactly as it
+skips a name nobody ported, and its thirteen arguments had never been measured against anything.
+That one is compared now, through the rename table, and T170 built the ten of them that were gaps;
+the rest are listed below, so the triage claim is bounded by something published rather than by the
+absence of a row.
 
 .. list-table::
    :header-rows: 1
@@ -738,6 +732,7 @@ def render() -> str:
         gaps=_gap_rows(found),
         skipped=_skipped_rows(),
         skipped_count=sum(len(v) for v in skipped().values()),
+        skipped_worst=len(skipped().get("masks.scad", ())),
     )
 
 

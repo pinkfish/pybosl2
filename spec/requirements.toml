@@ -99,6 +99,14 @@ enforced_by = [
     "tests/test_the_callables_the_scan_cannot_see.py::test_a_triaged_files_callables_are_accounted_for_one_way_or_the_other",
     "tests/test_the_callables_the_scan_cannot_see.py::test_the_parser_itself_refuses_an_indented_declaration",
     "tests/test_the_callables_the_scan_cannot_see.py::test_the_triaged_gap_total_went_up_when_the_blind_spot_closed",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_right_angled_default_is_unchanged",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_five_dimensions_are_five_measures_of_one_arc",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_angle_is_measured_from_vertical_and_the_default_hides_it",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_limit_holds_on_the_arc_itself_and_not_only_on_the_run",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_an_acute_edge_takes_a_zero_or_even_negative_angle",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_flat_top_is_the_one_place_the_height_spelling_changes",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_profile_is_a_simple_polygon_wherever_upstreams_is",
+    "tests/test_the_teardrop_nothing_had_measured.py::test_the_parameter_that_did_nothing_is_gone",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -147,6 +155,10 @@ Three of upstream's behaviours here are traps, and each is pinned rather than sm
 **Two correct instruments, and a callable unmeasured between them** (T169). `_covgen.py` answers *is this file ported*, one upstream file at a time, and says `masks.scad` is. `_argcovgen.py` answers *can each argument be given*, for callables whose name it finds in the port. Upstream's `mask2d_teardrop` is this port's `mask2d_tear`, so the argument scan skipped the name exactly as it skips a name nobody ported, and thirteen arguments had never been compared with anything -- ten of them gaps. Neither instrument was wrong; nothing joined them up. A rename table closes that case and is read in both directions, because a wrong row hides a whole callable's arguments while reporting success. What the scan still does not reach is published per triaged file with a note each -- 16 callables in `masks.scad`, 3 in `shapes2d.scad`, 1 in `shapes3d.scad` -- so a file triaged "argument by argument" is bounded by a list rather than by the absence of a row. That `masks.scad` is "ported" with fourteen of its public constructors absent is the coverage table's granularity, recorded rather than fixed.
 
 The denominator was wrong as well: the header pattern allowed leading whitespace, so the helpers BOSL2 declares inside module bodies counted as upstream callables -- 51 across the 56 files, `rounding_edge_mask`'s own `make_path` and `getarc` among them. Anchored at column 0 the figures are 2095 callables and 10366 arguments, against 2146 and 10453. Closing the blind spot *raises* the triaged gap count, 112 to 122, which is the honest direction for a fix to an instrument.
+
+**The ten arguments that had never been compared, built** (T170). `Mask2D.tear` was a right-angled teardrop with a hardcoded 45-degree overhang and one dimension; BOSL2's `mask2d_teardrop` takes the 2-D mask family's `inset`, `mask_angle`, `flat_top` and `excess`, its own `angle`, and five spellings of one dimension. The profile is the roundover with its shallow end cut off, so the right-angled default did not move: at 90 degrees the joint distance equals the radius, and the arc now derived from `mask_angle` is the arc the old code drew by hand.
+
+`angle` is measured from **vertical**, and the default hides which: 45 from vertical is also 45 from horizontal, exactly the trap T168 found in the chamfer's `width`/`height`. It matters on an acute edge, where the bound `mask_angle - 90 < angle < 90` opens below zero and BOSL2 documents zero and negative angles as examples -- which the other reading forbids. One deviation from upstream is deliberate and stricter: BOSL2 truncates the arc by dropping sampled points whose chord has gone shallow, which can keep a vertex whose own tangent is already past the limit -- 33.75 degrees where 30 was asked for, at `$fn=32`. This port solves for the tangent point, so a printability bound holds at every resolution. Validated against real BOSL2 under OpenSCAD rather than a reconstruction: ten parameter sets agree to the six figures `echo` prints, converging to 2e-6 by `$fn=1024`. The same ten arguments that took the triaged figure from 112 up to 122 in T169 bring it back to 112 here.
 
 **BOSL2 rounds an edge of any angle; this port built the right-angled one and refused the rest by name** (T166). `rounding_edge_mask` takes `ang`, `mask2d_roundover` takes `mask_angle`, `fillet` takes `angle` -- one quantity, the dihedral angle of the edge -- and T165 recorded all three as gaps while reading `masks.scad`. `fillet` did not merely lack it: it *refused*, so a prismoid's sloped edge or a pie slice's apex could not be rounded by this library at all.
 

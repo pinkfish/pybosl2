@@ -34,7 +34,7 @@ def test_mask2d_cove() -> None:
 
 
 def test_mask2d_tear() -> None:
-    path = mask2d_tear(r=4.0)
+    path = mask2d_tear(radius=4.0)
     assert isinstance(path, Path2D)
     assert len(path) > 5
 

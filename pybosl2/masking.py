@@ -406,6 +406,107 @@ def _chamfer_legs(
     )
 
 
+def _check_teardrop_angle(angle: float, mask_angle: float, who: str) -> None:
+    """Raise unless *angle* is an overhang a teardrop on this edge can actually have.
+
+    Upstream's own two bounds, and they are exactly the condition that the point where the arc
+    leans *angle* from vertical lies on the arc at all: at 90 the straight run would be horizontal
+    and never reach the face, and at or below ``mask_angle - 90`` it leans past the face it is
+    cutting. That lower bound is **negative on an acute edge**, so zero and negative angles are
+    allowed there -- upstream documents both as examples -- and it only bites above 90 degrees.
+
+    Args:
+        angle: how far the cut may lean from vertical, in degrees.
+        mask_angle: the angle between the two faces, in degrees.
+        who: the caller's name, for the message.
+
+    Raises:
+        Bosl2ValueError: if *angle* is outside that range (SPEC E-4).
+
+    """
+    if not mask_angle - 90 < angle < 90:
+        raise Bosl2ValueError(
+            f"{who}: angle must be between {mask_angle - 90} and 90 degrees on an edge of "
+            f"mask_angle {mask_angle}, got {angle}. It is how far the cut may lean from "
+            f"vertical, so at 90 the straight run would be horizontal and never reach the face."
+        )
+
+
+def _teardrop_dimensions(
+    radius: float | None,
+    diameter: float | None,
+    height: float | None,
+    cut: float | None,
+    joint: float | None,
+    inset: tuple[float, float],
+    mask_angle: float,
+    flat_top: bool,
+    who: str,
+) -> tuple[float, float]:
+    """Return a teardrop's ``(joint distance, arc radius)`` from whichever dimension was given.
+
+    BOSL2 sizes this profile five ways, and they are all the *same* arc under different measures,
+    so exactly one may be given (SPEC C-21):
+
+    * ``radius``/``diameter`` -- the arc's own radius, as :meth:`Mask2D.roundover` takes it;
+    * ``height`` -- how far up the second face the mask reaches;
+    * ``joint`` -- how far along each face the arc meets it, the distance :func:`_mask_corner` wants;
+    * ``cut`` -- how deep into the corner the arc bites, measured along the bisector.
+
+    The two are related by ``radius = joint * tan(mask_angle / 2)``, the roundover's tangent
+    relation, which is why `radius` and `joint` coincide only at a right angle.
+
+    Args:
+        radius: the arc's radius.
+        diameter: twice that.
+        height: how far up the second face the mask reaches.
+        cut: how deep into the corner the arc bites, along the bisector.
+        joint: how far along each face the arc meets it.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+        mask_angle: the angle between the two faces, in degrees.
+        flat_top: whether the far side is cut off square, which moves what *height* measures.
+        who: the caller's name, for the messages.
+
+    Returns:
+        The joint distance along each face, and the arc's radius.
+
+    Raises:
+        Bosl2ValueError: if none or more than one was given, or if it is not positive (SPEC E-4).
+
+    """
+    rad = _pick_radius(radius=radius, diameter=diameter)
+    given = [(n, v) for n, v in (("radius", rad), ("height", height), ("cut", cut), ("joint", joint)) if v is not None]
+    if not given:
+        raise Bosl2ValueError(
+            f"{who}: give one of radius, diameter, height, cut or joint to say how big the teardrop is."
+        )
+    if len(given) > 1:
+        raise Bosl2ValueError(
+            f"{who}: give one of radius, diameter, height, cut and joint, not "
+            f"{' and '.join(n for n, _ in given)} -- each one fixes the same arc, so two of them "
+            f"conflict. Drop all but one."
+        )
+    name, value = given[0]
+    if not value > 0:
+        raise Bosl2ValueError(f"{who}: {name} must be positive, got {value}.")
+    rad_a = math.radians(mask_angle)
+    half = math.tan(rad_a / 2)
+    if height is not None:
+        # `flat_top` squares the far side off, so the inset is taken out of the height before the
+        # joint is measured -- upstream's own correction, and the only place the two differ.
+        reach = height + inset[0] * math.cos(rad_a) if flat_top else height
+        dist = reach / math.sin(rad_a)
+        return dist, dist * half
+    if rad is not None:
+        return rad / half, rad
+    if joint is not None:
+        return joint, joint * half
+    # The arc's nearest point to the vertex sits `radius/sin(mask_angle/2) - radius` from it, so
+    # a cut of that depth comes from a radius of `cut / (1/sin(mask_angle/2) - 1)`.
+    circle = value / (1.0 / math.sin(rad_a / 2) - 1.0)
+    return circle / half, circle
+
+
 def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
     """Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.
 
@@ -1439,56 +1540,120 @@ class Mask2D:
 
     @staticmethod
     def tear(
-        r: float,
-        maxgap: float | None = None,
+        radius: float | None = None,
+        angle: float = 45,
+        excess: float = 0.01,
         *,
+        diameter: float | None = None,
+        height: float | None = None,
+        cut: float | None = None,
+        joint: float | None = None,
+        inset: float | tuple[float, float] = 0.0,
+        mask_angle: float = 90,
+        flat_top: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
         fn: int | None = None,
         fa: float | None = None,
         fs: float | None = None,
     ) -> "Path2D":
-        """Return the 2-D L-shaped cutter cross-section with a teardrop-shaped profile.
+        """Return the 2-D cutter cross-section that rounds an edge without a steep overhang.
+
+        A teardrop is :meth:`Mask2D.roundover` with its shallow end cut off: the arc is kept only
+        while it leans less than *angle* from **vertical**, and from there a straight run at
+        exactly that lean carries it to the face. That is what makes the edge printable, since
+        nothing on the cut ever leans further from vertical than *angle*.
+
+        **The default hides which way *angle* is measured.** From vertical, 45 degrees is also 45
+        from horizontal, so only another value tells the two readings apart: ``angle=20`` ends on
+        a run 20 degrees from vertical, which is 70 from horizontal, not 20.
+
+        The corner sits at the origin with the first face along +X and the second *mask_angle*
+        degrees counterclockwise, the frame every 2-D mask in this port is documented against.
+
+        **Five names, one arc.** ``radius``/``diameter``, ``height``, ``cut`` and ``joint`` are
+        four measures of the same profile, so exactly one may be given (SPEC C-21);
+        :func:`_teardrop_dimensions` sets out how each is measured.
 
         Args:
-            r: Radius of the teardrop circle.
-            maxgap: Maximum gap height (unused, kept for compatibility).
-            anchor: Which point of the profile to bring to the origin (default
-                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
-                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
+            radius: Radius of the teardrop's arc. One of this, *diameter*, *height*, *cut* or
+                *joint* must be given.
+            angle: The furthest the cut may lean from **vertical**, in degrees (default 45).
+                Must be under 90, and over ``mask_angle - 90`` -- which is negative on an acute
+                edge, where upstream allows zero and negative angles too.
+            excess: How far past each face the flat sides run, so the boolean comes out clean.
+            diameter: Twice *radius*.
+            height: How far up the second face the mask reaches.
+            cut: How deep into the corner the arc bites, measured along the bisector.
+            joint: How far along each face the arc meets it.
+            inset: Move the corner this far out of the material, ``(x, y)`` or one value for both.
+            mask_angle: Angle between the two faces meeting at the edge (default 90).
+            flat_top: Cut the far side off square rather than following the second face, so masks
+                of different angles meet at the same height.
+            anchor: Which point of the profile to bring to the origin (default ``Anchor.CENTER``).
+                Measured against the outline itself, as BOSL2's ``attachable(path=...)`` does, so
+                the anchor lands *on* the profile (SPEC C-10).
             spin: Degrees about Z, applied after the anchor move.
             fn: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fn=...)`` value applies; ``fn=0`` opts
                 back out to fa/fs.
             fa: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fa=...)`` value applies.
             fs: Arc smoothness overrides. Omitted, the ambient ``use_defaults(fs=...)`` value applies.
 
+        Returns:
+            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
+
+        Raises:
+            Bosl2ValueError: If no dimension or more than one is given, if *angle* is outside what
+                the edge can hold, or if *mask_angle* is not a possible edge (SPEC E-4).
+
+        Example:
+            The same radius on a right-angled edge and an acute one, extruded so the
+            straight run each profile ends on is visible.
+
+            .. code-block:: python
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                square = polygon(Mask2D.tear(4)).linear_extrude(height=10)
+                sharp = polygon(Mask2D.tear(4, mask_angle=60)).linear_extrude(height=10)
+                (square | sharp.right(14)).show()
+
         """
-        _ = maxgap
-        excess = 0.01
-        # An eighth-circle off the wall, then straight at `_MAX_LEAN` -- `os_teardrop` in
-        # `pybosl2.skin` states the same convention, and it is what makes the edge printable: the
-        # steepest lean from vertical anywhere on the cut is exactly `_MAX_LEAN`.
-        #
-        # Until T90 the arc swept 135 degrees past 180 rather than 45, and the tip was placed at
-        # `r * (1 - sqrt(2))` -- negative, on the far side of the corner -- where the arc it has to
-        # meet ends at `r * (1 - 1/sqrt(2))`. The loop crossed itself, so the cutter had no
-        # interior at all: it shoelaced to 1.110 against an even-odd fill of 2.903, and reached
-        # `x = 5.12`, `y = -1.24` on a corner every other profile keeps inside `[-excess, r]`.
-        lean = math.radians(_MAX_LEAN)
-        # Where the straight run, dropping at `lean` from the arc's end, meets the face y = 0.
-        tip_x = r * (1.0 - math.cos(lean)) + r * (1.0 - math.sin(lean)) * math.tan(lean)
-        path = [
-            [tip_x, -excess],
-            [-excess, -excess],
-            [-excess, r],
-        ]
-        # The arc spans an eighth turn, so it gets an eighth of the fragments a full circle would.
-        steps = max(1, int(quantup(_frag_count(r, fn, fa, fs), 8) // 8))
-        for i in range(steps + 1):
-            ang = lean * i / steps
-            path.append([r - r * math.cos(ang), r - r * math.sin(ang)])
-        path.append([tip_x, 0.0])
-        return _place_mask2d(path, anchor, spin)
+        from pybosl2.path2d import arc
+
+        _check_mask_angle(mask_angle, "Mask2D.tear()")
+        if not -excess <= 0:
+            raise Bosl2ValueError(f"Mask2D.tear(): excess must be non-negative, got {excess}.")
+        ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
+        _check_teardrop_angle(angle, mask_angle, "Mask2D.tear()")
+        dist, rad = _teardrop_dimensions(
+            radius, diameter, height, cut, joint, ins, mask_angle, flat_top, "Mask2D.tear()"
+        )
+        corner = _mask_corner(mask_angle, dist, ins)
+        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
+        # The arc is tangent to the first face at `corner[2]`, so its centre is `rad` above that
+        # point, and the angle round the centre runs from `mask_angle - 270` (where it touches the
+        # second face) to -90 (where it touches the first).
+        center = [corner[2][0], corner[2][1] + rad]
+        start = mask_angle - 270.0
+        # Travelling along the arc, the tangent leads by 90 degrees, so the point where the arc
+        # leans exactly *angle* from horizontal is the one at `angle - 180` round the centre.
+        # Upstream finds it by dropping sampled points whose chord is already shallower, which
+        # lands on a vertex near this one; taking it exactly is what keeps the steepest overhang
+        # equal to *angle* at every resolution rather than merely close to it.
+        stop = angle - 180.0
+        # The arc's share of a full circle's fragments is its share of a full turn. Rounding the
+        # full count up to a multiple of eight first is what keeps the default 45-degree sweep on
+        # the same vertices it has had since T90.
+        full = quantup(_frag_count(rad, fn, fa, fs), 8)
+        steps = max(1, int(full * (stop - start) / 360.0))
+        bend = arc(center=center, radius=rad, start=start, angle=stop - start, count=steps + 1).to_list
+        # From the arc's end, straight at `angle - 90` until it meets the first face.
+        lean = math.radians(angle - 90.0)
+        run = (ins[1] - bend[-1][1]) / math.sin(lean)
+        tip = [bend[-1][0] + run * math.cos(lean), ins[1]]
+        return _place_mask2d([[tip[0], -excess], under, past, *bend, tip], anchor, spin)
 
     @staticmethod
     def step(

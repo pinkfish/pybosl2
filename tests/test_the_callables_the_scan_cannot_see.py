@@ -25,6 +25,8 @@ rather than one of them, and it hides them while reporting success.
 
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 
 from docs._argcovgen import (
@@ -65,29 +67,37 @@ def test_a_rename_is_not_a_name_upstream_already_shares(key: str) -> None:
 
 
 def test_the_renamed_callable_is_actually_compared_now() -> None:
-    """The measurement that opened the task: ten arguments that no instrument had ever read.
+    """The measurement that opened T169: ten arguments that no instrument had ever read.
 
-    Asserted by *count and name* rather than by "it appears", because the row existing is not the
-    same as the row being used -- the first draft of `residue()` looked the rename up and then
-    compared against the wrong signature, which reports a gap for every argument.
+    T170 built all ten, so the row is **gone** rather than shortened, and this now has to
+    distinguish the two ways a row can vanish. A row disappears when every argument is reachable,
+    which is the win; it disappears identically when the scan loses sight of the callable again,
+    which is the bug T169 fixed. So the test asserts the callable is still *compared* and that each
+    of the ten names it used to miss is now reachable, rather than asserting the row is absent.
     """
-    found = residue()
-    assert "masks.scad:mask2d_teardrop" in found, "the rename table is not being consulted"
-    assert found["masks.scad:mask2d_teardrop"] == [
+    from docs._argcovgen import _port_name, port_signatures, upstream
+
+    port = port_signatures()
+    assert _port_name("masks.scad", "mask2d_teardrop", port) == "mask2d_tear", "the rename is not resolving"
+    signature = port["mask2d_tear"]
+    # Upstream's `d` and `h` are reached through `EXPANSIONS` by the words they abbreviate, which
+    # is this port's rule for every abbreviation, so the signature carries those instead.
+    for argument in (
         "angle",
         "inset",
         "mask_angle",
         "excess",
         "flat_top",
-        "d",
-        "h",
+        "radius",
+        "diameter",
         "height",
         "cut",
         "joint",
-    ]
-    # and the three it *can* be given are not reported as gaps
-    for reachable in ("r", "anchor", "spin"):
-        assert reachable not in found["masks.scad:mask2d_teardrop"]
+    ):
+        assert argument in signature, f"{argument} was T169's finding and T170 was meant to build it"
+    assert upstream()["masks.scad"]["mask2d_teardrop"], "upstream still declares it"
+    # Which together is the whole row: every one of upstream's ten names now resolves.
+    assert "masks.scad:mask2d_teardrop" not in residue(), "all ten are reachable, so the row closed"
 
 
 # ── what the scan still does not reach ──────────────────────────────────────────────────────────
@@ -103,6 +113,25 @@ def test_every_uncompared_callable_in_a_triaged_file_has_a_note() -> None:
         f"{scad}:{name}" for scad, names in skipped().items() for name in names if f"{scad}:{name}" not in SKIPPED_NOTES
     ]
     assert not missing, f"uncompared callables with no note: {missing}"
+
+
+def test_the_page_does_not_credit_one_file_with_every_files_uncompared_callables() -> None:
+    """A per-file figure and a total are different numbers, and T169's prose used one for the other.
+
+    The page said ``masks.scad`` "has 20 public callables that nothing here compares". 20 is the
+    sum across all three triaged files; `masks.scad` has 16. Corrected in T170, and pinned here
+    because the mistake is invisible in the rendered page -- both numbers are plausible, and the
+    generator would keep substituting whichever one the template asked for.
+    """
+    from docs._argcovgen import skipped
+
+    per_file = skipped()
+    total = sum(len(v) for v in per_file.values())
+    worst = len(per_file["masks.scad"])
+    assert worst < total, "if these ever coincide, this test stops distinguishing the two claims"
+    page = pathlib.Path("docs/bosl2_arguments.rst").read_text()
+    assert f"{total} public callables are not" in page
+    assert f"{worst} of them in ``masks.scad``" in page
 
 
 def test_no_note_describes_a_callable_that_is_compared() -> None:
@@ -179,11 +208,16 @@ def test_the_scan_compares_what_it_says_it_compares() -> None:
 
 
 def test_the_triaged_gap_total_went_up_when_the_blind_spot_closed() -> None:
-    """Closing it *raises* the gap count, which is the honest direction for this kind of fix.
+    """Closing a blind spot *raises* the gap count, and then building the features lowers it again.
 
-    112 before, and the ten the teardrop had been hiding make 122. A fix to an instrument that
-    only ever improved the headline would be the suspicious kind.
+    Both halves are worth keeping in one place, because they are the same ten arguments twice.
+    T169 found the teardrop had never been compared and the triaged total went 112 -> **122**: a
+    fix to an instrument that only ever improved the headline would be the suspicious kind. T170
+    then built all ten and it came back to **112** -- the same number as before, now meaning
+    something different, which is the clearest illustration this project has that the figure is
+    only as good as what the scan can see.
     """
     found = residue()
     triaged = sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED)
-    assert triaged == 122
+    assert triaged == 112
+    assert "masks.scad:mask2d_teardrop" not in found, "T170 built the ten that took it to 122"

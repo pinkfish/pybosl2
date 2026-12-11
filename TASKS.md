@@ -54,6 +54,7 @@ spec renumbers as items close, and all but S-46a have.
 | 32 | B2-1 / D-5 | [T167](#t167--the-other-two-profiles-at-an-angle-) ✅ | S |
 | 33 | B2-1 / D-5 / S-26c | [T168](#t168--the-chamfer-you-can-state-six-ways-) ✅ | M |
 | 34 | B2-1 / C-21 | [T169](#t169--the-callables-the-scan-cannot-see-) ✅ | M |
+| 35 | B2-1 / C-21 / D-2 | [T170](#t170--the-teardrop-nothing-had-measured-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8733,6 +8734,183 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T170 — The teardrop nothing had measured ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
+spelling), D-2 (at most one required argument).
+
+**Why:** T169's first found-and-not-fixed. The scan matches upstream names against the port's, so
+`mask2d_teardrop` — spelled `mask2d_tear` here — had never been compared with anything, and ten of
+its arguments were invisible rather than merely missing.
+
+### What it was, and what BOSL2 states
+
+| | before | upstream |
+|---|---|---|
+| dimension | `r` only | `r`/`d`, `h`/`height`, `cut`, `joint` |
+| overhang | hardcoded 45° | `angle`, default 45 |
+| edge angle | 90° only | `mask_angle`, default 90 |
+| family arguments | none | `inset`, `flat_top`, `excess` |
+| `maxgap` | declared, discarded | **does not exist** |
+
+### The construction
+
+A teardrop is `Mask2D.roundover` with its shallow end cut off: the arc is kept while it leans less
+than `angle` from vertical, and from there a straight run at exactly that lean carries it to the
+face. That is what makes the edge printable — nothing on the cut ever leans further from vertical
+than `angle`.
+
+The five dimensions are five measures of **one arc**, related by the roundover's own tangent
+relation `radius = joint · tan(mask_angle/2)`:
+
+| spelling | joint distance | arc radius |
+|---|---|---|
+| `radius`/`diameter` | `radius / tan(a/2)` | `radius` |
+| `joint` | `joint` | `joint · tan(a/2)` |
+| `height` | `height / sin(a)` | `dist · tan(a/2)` |
+| `cut` | `circle / tan(a/2)` | `cut / (1/sin(a/2) − 1)` |
+
+### The right-angled default did not move
+
+Vertex for vertex. At 90° the joint distance equals the radius, so the arc now derived from
+`mask_angle` is the arc the old code drew by hand — and the step count was chosen to match
+(`quantup(…, 8)` over a sweep of `angle − mask_angle + 90`, which is `full // 8` at the default).
+Pinned, because generalising a mask is only free if what it already built stays put.
+
+### `angle` is from vertical, and the default hides it
+
+**45 from vertical is also 45 from horizontal.** This is T168's trap in a second profile: a default
+sitting exactly where two readings of an argument coincide. Upstream's synopsis settles it —
+*"specified max angle from vertical"* — and `angle=20` means a run 20° off vertical, 70° off
+horizontal.
+
+It is not a cosmetic distinction. On an **acute** edge the bound `mask_angle − 90 < angle < 90`
+opens below zero, so BOSL2 documents `mask_angle=44, angle=0` and the same with a *negative* angle
+as worked examples. A from-horizontal reading forbids both.
+
+### Validated against real BOSL2, not a reconstruction
+
+OpenSCAD with the pinned v2.0.791 tree, `mask2d_teardrop` echoed as a path:
+
+| case | upstream pts | ours | rel. area diff |
+|---|---|---|---|
+| `mask_angle=90, angle=45` | 13 | 13 | 4.2e-07 |
+| `mask_angle=90, angle=45, inset=(2,1)` | 13 | 13 | 3.6e-07 |
+| `mask_angle=75, angle=45` | 16 | 15 | 2.6e-04 |
+| `mask_angle=44, angle=−30` | 11 | 10 | 1.6e-04 |
+| `mask_angle=115, angle=45` | 12 | 12 | 1.2e-03 |
+
+The right-angled cases agree to 4e-7, which is the floor of the six figures `echo` prints. The rest
+differ by one vertex, for the reason below, and converge: the 115/45 case falls 4.4e-02 → 1.1e-03 →
+4.98e-04 → 8.83e-05 → **2.63e-06** as `$fn` goes 32 → 1024.
+
+### One deliberate deviation, in the stricter direction
+
+Upstream truncates the arc by **dropping sampled points** whose chord has already gone shallower
+than the limit. A chord is the tangent at the *middle* of its step, so the vertex it keeps can be
+one whose own tangent is already past the limit. Measured on real BOSL2, fitting the circle through
+its last three arc points:
+
+| asked for | `$fn=32` | `$fn=64` | `$fn=256` | `$fn=1024` |
+|---|---|---|---|---|
+| 30° on a right angle | **33.75** | 28.12 | 29.53 | 29.88 |
+| 45° on a 115° edge | **46.67** | **46.67** | 44.36 | 45.03 |
+| 70° on a 120° edge | 70.00 | 68.18 | 70.47 | 70.00 |
+
+It straddles the limit as the sampling falls. This port solves for the tangent point —
+`angle − 180` round the arc's centre — so the bound is exact at every resolution, `fn=8` included.
+Overshooting is the direction that matters: the limit is a printability constraint, and a coarse
+mask is exactly when one is being relied on.
+
+That the bound and the arc are the same condition is a useful check on the derivation: the
+truncation point lies on the arc iff `mask_angle − 90 < angle < 90`, which is upstream's assert
+verbatim, arrived at independently.
+
+### The tests
+
+19 functions, 82 passed / 3 skipped.
+
+| Test | What it pins |
+|---|---|
+| `test_the_right_angled_default_is_unchanged` | six vertices, exactly |
+| `test_the_five_dimensions_are_five_measures_of_one_arc` | all five agree to 1e-9, at five edge angles |
+| `test_the_angle_is_measured_from_vertical_and_the_default_hides_it` | both readings, and which is right |
+| `test_the_straight_run_is_at_the_limit_at_every_resolution` | down to `fn=8` |
+| `test_the_limit_holds_on_the_arc_itself_and_not_only_on_the_run` | the deviation above, by circle fit |
+| `test_an_acute_edge_takes_a_zero_or_even_negative_angle` | upstream's two documented examples |
+| `test_flat_top_is_the_one_place_the_height_spelling_changes` | `height + inset.x·cos(a)`, as a closed form |
+| `test_height_is_the_reach_above_the_face_it_cuts` | "consistent height, whatever the mask angle" |
+| `test_radius_and_joint_coincide_only_at_a_right_angle` | the tangent relation |
+| `test_the_profile_is_a_simple_polygon_wherever_upstreams_is` | 648 combinations, two folds named |
+| `test_two_dimensions_are_refused_naming_the_conflict` | 8 cases |
+| `test_the_parameter_that_did_nothing_is_gone` | `maxgap` |
+| `test_the_teardrops_row_closed_in_the_argument_scan` | 10 → 0 |
+
+Five negative controls:
+
+| Control | Failures |
+|---|---|
+| `angle` read from horizontal | 21 |
+| truncating upstream's way, at a sampled vertex | 11 |
+| joint distance confused with the radius | 5 |
+| `cut`'s closed form broken | 6 |
+| `flat_top`'s height correction dropped | 1 |
+
+**Two of the five needed the test rewritten before they bit.** The chord-based limit test passed
+under the sampled-truncation control, because the chord into the kept vertex is inside the limit by
+construction — it is the *tangent* that is past it, so the test had to fit the circle and read the
+tangent instead. And asserting only that `flat_top` *changes* the profile passed without its height
+correction, since squaring the top off moves the skirt either way; the closed form
+`height + inset.x·cos(a)` is what catches it. Both were my tests being weaker than they looked, not
+the implementation being wrong, and both are the same mistake: asserting that something differs
+rather than what it equals.
+
+### Scan
+
+| | before | after |
+|---|---|---|
+| `masks.scad:mask2d_teardrop` | 10 | **0** |
+| `masks.scad` total | 34 | **24** |
+| triaged gaps | 122 | **112** |
+| reachable, of 2527 compared | 1571 | **1581** |
+
+The same ten arguments that took the triaged figure *up* in T169 bring it back down here, to the
+number it read before — now meaning something different. It is the clearest illustration this
+project has that the figure is only as good as what the instrument can see.
+
+### One of T169's own claims was wrong
+
+The generated page said ``masks.scad`` "has **20** public callables that nothing here compares".
+20 is the sum across all three triaged files; `masks.scad` has **16**. The template was handed a
+total where it asked for a per-file figure, and the mistake is invisible in the rendered page —
+both numbers are plausible, and nothing compared them.
+`test_the_page_does_not_credit_one_file_with_every_files_uncompared_callables` now asserts both
+figures appear where they belong, and asserts they differ, so the test stops being able to pass
+vacuously if the counts ever coincide. Corrected rather than carried forward: the per-file list it
+introduces was the whole point of that section, so a wrong count in its first sentence undercuts
+it.
+
+### Found and not fixed
+
+* **A large asymmetric `inset` on a very obtuse edge folds the outline over itself.** Two of the
+  648 combinations in the sweep — `mask_angle=150` with `inset=(2,1)` and no `flat_top` — produce a
+  self-intersecting path, which has no interior to subtract. **Upstream folds on exactly those two
+  and no others**, checked under OpenSCAD, so it is replicated rather than guarded and the sweep
+  pins it in both directions. Guarding it would be a deviation from BOSL2, and worth doing
+  deliberately rather than as a side effect of this task.
+* **The twelve unported `masks.scad` constructors** from T169 (row 34) are untouched.
+* **`Mask2D.tear` keeps upstream's callable name only through `PORTED_AS`.** Nothing in the port
+  spells it `teardrop`, and whether to rename the method — `teardrop` is free as a `Mask2D`
+  method — is an API question this task did not need to settle.
+* **`mask2d_roundover` is missing the same dimension spellings**, and is now the largest row left
+  in `masks.scad` at 6: `h`/`height`, `cut`, `joint`, plus `quarter_round` and `clip_angle`. Read
+  upstream's resolution before assuming this is a transfer of `_teardrop_dimensions` — the `joint`
+  and `cut` forms are identical, but **the `height` correction is not**: the teardrop adds
+  `+inset.x·cos(a)` when `flat_top`, and the roundover adds `−inset.x·cos(a)` when **not**
+  `flat_top` *and* the edge is acute. `clip_angle` also lets `r` and `height` be given *together*,
+  which no other mask does, and `quarter_round` changes which bound `clip_angle` is checked
+  against. Sized as its own task, not a rename.
+
 ## T169 — The callables the scan cannot see ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2, published and checked), C-21 (one
@@ -8856,9 +9034,10 @@ exactly the one test that reads the pattern rather than the fixture.
   (SPEC B-9 / B-3, a declared option that quietly does nothing) sitting in the one corner no
   instrument had looked at, which is why it survived: the scan reads upstream's arguments against
   the port's, and an argument the port has that upstream has *not* is invisible to it in either
-  direction.
+  direction. **Removed by [T170](#t170--the-teardrop-nothing-had-measured-).**
 * **The teardrop's ten gaps**, now visible and unbuilt. The four family arguments are the same
   ones T166–T168 built on the other three profiles, so this is a well-understood M.
+  **Closed by [T170](#t170--the-teardrop-nothing-had-measured-).**
 * **The twelve unported mask constructors** listed above, and the two attachment operators.
 * **The scan still cannot see an argument this port has and upstream does not.** `maxgap` was
   found by reading, not measuring. The inverse scan — port arguments with no upstream counterpart
