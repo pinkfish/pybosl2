@@ -34,7 +34,7 @@ bodies counted as upstream callables, 51 of them across the 56 files.
 
 Checked against BOSL2 **v2.0.791** (tree ``8158a70535ac``). 2095 upstream callables carry
 10366 arguments between them; 252 of those names exist in pybosl2 and are compared here,
-and **1587 of their 2527 arguments can be given**, by upstream's own name or by the
+and **1591 of their 2527 arguments can be given**, by upstream's own name or by the
 name this port spells it with.
 
 What the scan does not claim:
@@ -227,7 +227,7 @@ names, not 54 missing features:
 Arguments with no pybosl2 spelling
 ----------------------------------
 
-``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 106 below is a feature this port
+``masks.scad``, ``shapes2d.scad``, ``shapes3d.scad`` are triaged argument by argument: each of the 102 below is a feature this port
 does not have yet, and the task log says so. The other 834 are measured and not yet
 read -- a renaming this table does not know about looks exactly like a gap, so the figure
 is an upper bound until each row has been read against the source.
@@ -404,9 +404,6 @@ is an upper bound until each row has been read against the source.
    * - ``masks.scad:face_profile``
      - ``excess``, ``axis``
      - `excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`.
-   * - ``masks.scad:mask2d_cove``
-     - ``bulge``, ``h``, ``height``, ``quarter_round``
-     - `bulge`, which lifts the scoop off the circular arc onto one through a point that far off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on this row until T167.
    * - ``masks.scad:rounding_edge_mask``
      - ``rounding``, ``rounding1``, ``rounding2``, ``chamfer``, ``chamfer1``, ``chamfer2``
      - the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can be blended into the face it stops at. `ang` was on this row until T166, which built it along with the anchor table that depends on it.

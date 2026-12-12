@@ -56,6 +56,7 @@ spec renumbers as items close, and all but S-46a have.
 | 34 | B2-1 / C-21 | [T169](#t169--the-callables-the-scan-cannot-see-) ✅ | M |
 | 35 | B2-1 / C-21 / D-2 | [T170](#t170--the-teardrop-nothing-had-measured-) ✅ | M |
 | 36 | B2-1 / C-21 / D-5 | [T171](#t171--the-roundover-you-can-clip-) ✅ | M |
+| 37 | B2-1 / C-21 / B-3 | [T172](#t172--the-cove-that-could-not-keep-its-height-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8735,6 +8736,196 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T172 — The cove that could not keep its height ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
+spelling), B-3 (a declared option that quietly does something else), E-4 (bad input raises, naming
+the fix).
+
+**Why:** T171's successor list named this as the last `mask2d_*` row with a gap and guessed that
+`height` and `quarter_round` would "transfer from here". They did, in shape. What the list did not
+know is that the argument which completes the set — `flat_top`, built here back in T167 — did the
+opposite of its job on an obtuse edge.
+
+### Four gaps, three features, one problem
+
+| upstream | what it says |
+|---|---|
+| `h` / `height` | the mask's height, excluding inset and excess — one feature, two spellings |
+| `bulge` | draw the scoop through a point that far off its own chord, not on the circle |
+| `quarter_round` | a quarter circle of the given radius, whatever the edge angle |
+
+Coves cut along the edges of one face only mate if they are all the same height, and a plain
+scoop's height is `radius · sin(mask_angle)`. On a prismoid's top, where every edge meets at its
+own angle, one radius therefore gives a different height on every edge — and that is what these
+arguments are about. `height` says what the height is and lets the radius follow; `flat_top`,
+`quarter_round` and `bulge` are three answers to what is left over, which is that a vertex-centred
+arc on an obtuse edge crests in the *middle* of the scoop rather than at the end.
+
+### The relation upstream writes as four branches
+
+```
+radius = height                      no bulge, and (quarter_round or mask_angle > 90)
+radius = height / sin(mask_angle)    otherwise
+```
+
+Which branch applies is which point of the profile is highest. A vertex-centred arc meets the
+second face at the point `radius` out along it, whose height is `radius · sin(a)` — but past 90°
+the arc sweeps *through* the vertical, so it crests at `radius` somewhere in the middle, and the
+flat-topped and quarter-round forms put that crest at the corner. Both branches come out the same
+way round, and that is the testable claim:
+
+> **The finished mask's highest point is `inset.y + height`** — every angle, every form.
+
+Which is the guarantee T171 established for the roundover, reached through a different
+construction. The acute correction is the roundover's too — `−inset.x·cos(a)` when **not**
+`flat_top` *and* `a < 90`, the same sign and the same condition, and the opposite of the
+teardrop's `+inset.x·cos(a)` when `flat_top`. All three are measured against each other in one
+test, as equalities rather than as differences.
+
+`bulge` is the exception, and the docstring says so: it moves the arc off the circle `height` was
+solved on, so `height` becomes where the scoop *meets the second face* and the arc may crest a
+little above it — 10.0366 for a mask 10 tall with `bulge=3` on a 135° edge, 0.37% over.
+
+### `flat_top` was declared, and on an obtuse edge it did the opposite of its job
+
+This is the finding. The cove took `flat_top` from T167, and it turned the skirt horizontal and
+left the scoop alone — so the "flat top" ran at `radius · sin(a)` while the profile's own arc
+crested at `radius`:
+
+| edge | "flat top" at | crest at | short by | area built | upstream's area |
+|---|---|---|---|---|---|
+| 100° | 4.924 | 5 | 1.5% | 21.82 | 21.84 |
+| 120° | 4.330 | 5 | 13.4% | 26.18 | 26.85 |
+| 135° | 3.536 | 5 | 29.3% | 29.45 | 32.14 |
+| 150° | 2.500 | 5 | 50.0% | 32.72 | 41.29 |
+| 170° | 0.868 | 5 | 82.6% | 37.09 | 90.53 |
+
+A mask whose highest point is in the middle of its arc is **exactly** what `flat_top` exists to
+fix, and it is what the port's `flat_top` left behind. The option was not a no-op, which is what
+made it hard to see: it changed the profile, and its own documentation ("a no-op at
+`mask_angle=90`") was true, so a test that compared flat against plain at an obtuse angle found a
+difference and stopped there.
+
+Upstream's construction keeps the vertex as the arc's centre and the radius it was given but
+starts the arc at the **top** of that circle, so it sweeps exactly 90° whatever the edge, and runs
+a straight segment from the second face to meet it. Both halves are measured: every point one
+radius from the vertex, the sweep exactly 90.000000000°, the start exactly above the vertex, and
+the area the closed form `π r²/4 + r²·|cot a|/2`.
+
+### `bulge`'s zero is the sagitta
+
+`bulge` pushes the middle of the chord between the scoop's two ends away from the corner by that
+much and draws the arc through the three points. Push by exactly the arc's own sagitta —
+
+```
+bulge = radius · (1 − cos(mask_angle / 2))
+```
+
+— and the three points are back on the vertex-centred circle, so **the scoop is the circular cove
+to the last digit** (worst deviation 8.9e-16 over 27 angle × radius pairs). That is also the only
+bulge that meets both faces **squarely**: a circle centred on the vertex crosses each face along
+one of its own radii. Upstream's one-line warning, "the arc will not meet the sides at a 90 deg
+angle", is that fact; fitting the circle through the returned points gives 90.000000000° at the
+sagitta, 74.0° at 0.7× and 72.1° at 1.4× on a 120° edge.
+
+So the argument has a known zero. Below the sagitta the scoop flattens towards the straight
+chamfer between the same two contacts (a bulge of a thousandth of it stands 0.004 off the chord);
+above it, deepens. Both directions are swept and both are monotone.
+
+### `quarter_round` freezes past 135°
+
+The quarter circle's upper end sits `radius / sin(a)` along the second face and its lower end
+`radius + radius / tan(a)` along the first. That second term reaches **zero at exactly 135°**, and
+past it the arc would land behind the corner, outside the material. Upstream slides the whole arc
+along the first face by the overshoot — which moves both ends equally, so:
+
+> **For every angle past 135° the arc is in the same place**: from `(−radius, radius)` to the
+> corner itself. Only the flat top lengthens, to reach a second face that leans further away.
+
+Measured at 135.1°, 140°, 150°, 165° and 179°, and the two sides of the hinge agree to 1e-6 across
+it. `flat_top` defaults to `quarter_round`, as upstream, and `flat_top=False` still means something
+with it, so the default is a default rather than a pretence.
+
+### Against real BOSL2, and one render per refusal
+
+37 parameter sets through OpenSCAD with the pinned tree (v2.0.791, `8158a70535ac`), covering every
+combination of the four arguments with `inset`, `excess`, `flat_top` and resolution:
+
+* every case whose vertex count matches agrees to **5.9e-05**, the floor of what `echo` prints;
+* every mismatch is exactly one vertex — T171's floor-versus-ceiling finding, now across a fifth
+  profile — and five of those taken to `$fn=2048` converge to **1e-05**;
+* all **16 refusals and 4 acceptances** were probed one render at a time, because an OpenSCAD
+  assertion aborts the whole file and a batch only ever reports its first.
+
+Two of upstream's messages are worth recording. `r=0` is rejected as "Must define exactly one of"
+— its `one_defined` reads a zero as nothing given — and the acute height correction is reported
+against "y inset" when the term it subtracts is the **x** one. Both are replaced with messages that
+name the argument the caller wrote and what to do (SPEC E-4).
+
+### Seven negative controls, and the seventh needed a test written for it
+
+| control | failures |
+|---|---|
+| the acute height correction dropped | 14 |
+| `height` read as the radius in every branch | 47 |
+| the flat top's arc left where the sector's was | 39 |
+| the quarter round's slide past 135° dropped | 24 |
+| the second contact left at `radius` for the flat-topped forms | 72 |
+| the bulge pushed toward the corner instead of away | 47 |
+| **the flat-topped forms given the sector's own sweep** | **1 → 9** |
+
+The last is T171's blind spot again, in a different profile: a quarter circle is a quarter circle
+however many fragments it has, so giving it the wrong sweep leaves the right shape at the wrong
+resolution and no geometry measurement can see it. One incidental test caught it (the continuity
+check across the 135° hinge, which notices the point count changing). The fragment count is now
+pinned per form — 17 arc points at `fn=64` for every flat-topped form on every edge, against
+`int(64·a/360)+1` for the plain sector.
+
+### What the scan says
+
+| | before | after |
+|---|---|---|
+| `masks.scad:mask2d_cove` | 4 | **0** |
+| `masks.scad:mask2d_*` | 4 | **0** |
+| `masks.scad` | 18 | **14** |
+| triaged gaps | 106 | **102** |
+| reachable | 1587 of 2527 | **1591 of 2527** |
+
+### Found and not fixed
+
+* **A plain cove on a 175° edge with an inset folds its excess skirt over itself.** 2 of the 90
+  combinations swept, both without `flat_top`, and neither about the scoop: at 175° the skirt
+  leaves the far corner *perpendicular to the second face*, which by then points nearly straight
+  down, so it dips below the first face and crosses the skirt running under it. **Upstream folds on
+  exactly the same cases**, checked under OpenSCAD, and a flat top at the same angle and inset is
+  simple — which is what identifies the cause. Replicated and pinned in both directions, as in
+  T170 and T171.
+* **The floor-versus-ceiling fragment count** (T171) is still the only residual difference against
+  upstream, and now measured across `cove` as well. Unchanged in scope: it spans `roundover`,
+  `cove`, `chamfer` and `tear` and would move pinned vertices in five test files.
+* **`mask2d_*` is now empty of gaps**, so the largest row left in `masks.scad` is
+  `rounding_edge_mask` at 6 — the `rounding`/`chamfer` family that treats the two *ends* of a 3-D
+  cutter so a mask can be blended into the face it stops at. That is a construction change rather
+  than a resolution one: upstream builds that cutter as a swept vertex array where this port
+  extrudes a 2-D profile. Sized M/L.
+* **`edge_profile_asym` is next by size** at 4 (`flip`, `corner_type`, `size`, `excess`) and is the
+  first of the *appliers* rather than the profiles — what to build where two asymmetric profiles
+  meet at a corner. Sized M.
+* **The fourteen unported `masks.scad` constructors** from T169 (row 34) are still untouched.
+* **A file-wide figure pinned in one task's test file breaks the next task's build.** The full
+  suite failed once here, in `test_the_roundovers_row_closed_in_the_argument_scan`: T171 asserted
+  `masks.scad == 18` and `triaged == 106` alongside its own `mask2d_roundover == 0`, and closing
+  the cove's four moved both totals. Updated with the history in the docstring, which is how
+  `test_the_callables_the_scan_cannot_see` has always carried its number. The row that belongs to
+  a task is its own callable's; the file and project totals belong to whichever task last moved
+  them, and writing them into a task-named file means every later task edits it. Worth doing
+  deliberately rather than by accident next time.
+* **Negative `excess` is accepted here and refused on the roundover.** T171 added that check to
+  `mask2d_roundover`; upstream asserts only that `excess` is finite, on both. Left alone rather
+  than widened, because it is a behaviour change on a shipped argument and belongs with whichever
+  task settles the family's story on it.
+
 ## T171 — The roundover you can clip ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
@@ -8991,6 +9182,9 @@ measurement can see that, and the test for it had to be written separately. It f
   radius itself, but the height relation and the quarter-round construction are the same shapes.
   `bulge` is the new one: it lifts the scoop off the circular arc onto one through a point that far
   off the chord, which is a different curve rather than a different measure. Sized S/M.
+  **Closed by [T172](#t172--the-cove-that-could-not-keep-its-height-)**, which found that the
+  fourth thing the row implied — `flat_top`, already built — did the opposite of its job on an
+  obtuse edge.
 * **`rounding_edge_mask` is the largest row left in the file** at 6 — the `rounding`/`chamfer`
   family that treats the two *ends* of a 3-D cutter so a mask can be blended into the face it
   stops at. Not a 2-D profile question at all.
