@@ -830,6 +830,212 @@ def _clip_rounding(
     return [[point[0] - shift[0], point[1] - shift[1]] for point in (*bend[:below], tip)]
 
 
+def _cove_radius(
+    size: float | None,
+    height: float | None,
+    inset: tuple[float, float],
+    mask_angle: float,
+    bulge: float | None,
+    quarter_round: bool,
+    flat_top: bool,
+    who: str,
+) -> float:
+    """Return the radius of the circle a cove's scoop is cut from.
+
+    A cove can be asked for by the radius of its scoop or by the *height* of the mask, which is
+    what lets coves on edges of different angles agree -- a prismoid's top, where every edge meets
+    at its own angle, is the case BOSL2 documents it for. The two are one relation, and which one
+    depends on **where the mask's highest point is**:
+
+    * the scoop meets the second face at the point ``radius`` out along it, whose height is
+      ``radius * sin(mask_angle)``, so ``radius = height / sin(mask_angle)``;
+    * except that a scoop centred on the vertex crests at ``radius`` above it wherever the faces
+      are more than 90 degrees apart, because the arc then sweeps through the vertical -- and the
+      flat-topped and quarter-round forms put that crest *at* the corner. Those take
+      ``radius = height``.
+
+    Either way the mask's highest point ends up at ``inset.y + height`` exactly, which is the
+    whole purpose of the argument and is the same guarantee :meth:`Mask2D.roundover` gives.
+    `bulge` is the exception: it moves the arc off the circle, so the scoop clears the corner it
+    was measured at. With it, *height* is where the scoop meets the second face.
+
+    The acute correction is :meth:`Mask2D.roundover`'s, with the same sign and the same condition:
+    without a flat top the skirt leaves the corner perpendicular to the second face, which on an
+    acute edge *rises*, so the arc has to start ``inset.x * cos(mask_angle)`` lower for the top of
+    the finished mask to land where *height* says.
+
+    Args:
+        size: the radius, from whichever of radius/diameter was given, or None.
+        height: the mask height, or None.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+        mask_angle: the angle between the two faces, in degrees.
+        bulge: how far the scoop is pushed off the chord, or None for the circular one.
+        quarter_round: whether the scoop is the angle-independent quarter circle.
+        flat_top: whether the far side of the mask is cut off square.
+        who: the caller's name, for the message.
+
+    Returns:
+        The radius of the circle the scoop is an arc of.
+
+    Raises:
+        Bosl2ValueError: if neither a radius nor a height is given, if both are, or if what is
+            given is not positive -- including a height the inset leaves no room for (SPEC E-4).
+
+    """
+    if size is not None:
+        if height is not None:
+            raise Bosl2ValueError(
+                f"{who}: give the scoop's radius or the mask's height, not both -- got "
+                f"radius/diameter {size} and height {height}. They are two ways of measuring one "
+                f"scoop, so either one fixes the other."
+            )
+        if not size > 0:
+            raise Bosl2ValueError(f"{who}: radius must be positive, got {size}.")
+        return size
+    if height is None:
+        raise Bosl2ValueError(f"{who}: give radius, diameter or height to say how big the scoop is.")
+    rad = math.radians(mask_angle)
+    lift = 0.0 if flat_top or mask_angle >= 90 else inset[0] * math.cos(rad)
+    reach = height - lift
+    if not reach > 0:
+        if not lift:
+            raise Bosl2ValueError(f"{who}: height must be positive, got {height}.")
+        raise Bosl2ValueError(
+            f"{who}: height {height} leaves nothing above the inset -- without flat_top an inset "
+            f"of {inset[0]} on an edge of {mask_angle} degrees takes {lift} of it. Raise height, "
+            f"lower inset, or set flat_top=True."
+        )
+    if bulge is None and (quarter_round or mask_angle > 90):
+        return reach
+    return reach / math.sin(rad)
+
+
+def _cove_corner(
+    radius: float,
+    mask_angle: float,
+    inset: tuple[float, float],
+    bulge: float | None,
+    quarter_round: bool,
+    flat_top: bool,
+    who: str,
+) -> tuple[list[list[float]], list[list[float]], list[float], float]:
+    """Return a cove's corner, the ends of its arc, the centre it turns about, and its sweep.
+
+    Three constructions share one shape. The plain scoop is centred on the vertex, so it meets
+    each face ``radius`` out and sweeps the mask angle itself. The other two are *flat-topped*:
+    they meet the second face at the point whose **height** is ``radius`` -- ``radius / sin`` out
+    along it -- and sweep exactly 90 degrees, which is what makes their height independent of the
+    angle. They differ in where they meet the first face: the flat top keeps the plain scoop's
+    ``radius``, and the quarter round adds ``radius / tan(mask_angle)``, carrying it out along the
+    face by as much as the second contact leans.
+
+    The arc's ends are not the corner's. On an obtuse edge both flat-topped forms would start
+    where the circle cannot reach, so the arc slides until it can:
+
+    * the **flat top** pulls its upper end back to ``radius`` directly above the vertex, which is
+      the top of the vertex-centred circle; the corner itself stays where it is, and the straight
+      run between them is the flat top the argument is named for.
+    * the **quarter round** past 135 degrees slides *both* ends along +X until the lower one
+      reaches the corner. Beyond 135 the second face leans back further than the radius, so the
+      quarter circle's lower end would otherwise land behind the corner, outside the material.
+
+    Args:
+        radius: the radius of the circle the scoop is cut from.
+        mask_angle: the angle between the two faces, in degrees.
+        inset: how far the corner is moved out of the material, ``(x, y)``.
+        bulge: how far the scoop is pushed off the chord, or None for the circular one.
+        quarter_round: whether the scoop is the angle-independent quarter circle.
+        flat_top: whether the far side of the mask is cut off square.
+        who: the caller's name, for the message.
+
+    Returns:
+        ``(corner, ends, centre, sweep)``: the three corner points the skirt is built from, the
+        arc's two ends in path order, the point the circular arc turns about, and how many degrees
+        of that circle it spans -- the mask angle for the plain scoop, and 90 for either
+        flat-topped form, which is what makes their height independent of the angle.
+
+    Raises:
+        Bosl2ValueError: if the inset leaves the scoop no room at this angle (SPEC E-4).
+
+    """
+    rad = math.radians(mask_angle)
+    square = quarter_round or (flat_top and bulge is None and mask_angle > 90)
+    # `radius / tan(mask_angle)` is how far the second contact leans back from the vertical, and
+    # zero at a right angle -- where `tan` is 1.6e16 rather than infinite, so it is spelled out.
+    lean = 0.0 if math.isclose(mask_angle, 90.0) else radius / math.tan(rad)
+    along = radius / math.sin(rad) if square else radius
+    corner = _mask_corner(mask_angle, radius + (lean if quarter_round else 0.0), inset, along)
+    slide = lean + radius if quarter_round and mask_angle > 135.0 else 0.0
+    flatten = lean if square and not quarter_round else 0.0
+    ends = [
+        [corner[0][0] - slide - flatten, corner[0][1]],
+        [corner[2][0] - slide, corner[2][1]],
+    ]
+    if ends[1][0] < 0:
+        raise Bosl2ValueError(
+            f"{who}: inset {inset} is too large for a scoop of radius {radius} on an edge of "
+            f"{mask_angle} degrees -- the mask would start at x={ends[1][0]}, behind the corner it "
+            f"is cutting. Lower inset, or lower the radius."
+        )
+    centre = [ends[0][0], inset[1]] if quarter_round else corner[1]
+    return corner, ends, centre, 90.0 if square else mask_angle
+
+
+def _cove_scoop(
+    ends: list[list[float]],
+    centre: list[float],
+    radius: float,
+    sweep: float,
+    bulge: float | None,
+    fn: int | None,
+    fa: float | None,
+    fs: float | None,
+) -> list[list[float]]:
+    """Return the scooped arc of a cove, from the second face round to the first.
+
+    Without *bulge* this is an arc of the circle the radius came from, centred on *centre*.
+    With it, the scoop is the arc through three points instead: the same two ends, and the middle
+    of the chord between them pushed *bulge* away from the corner. That is a different curve, not
+    a different measure of the same one -- it meets the faces at whatever angle the circle through
+    those three points happens to make, where the vertex-centred arc always meets them squarely,
+    each face being one of its own radii.
+
+    The one bulge that does meet them squarely is the plain cove's: push the chord out by the
+    arc's own sagitta, ``radius * (1 - cos(mask_angle / 2))``, and the three points are back on
+    the vertex-centred circle, so the scoop is the circular one to the last digit. Less than that
+    is a shallower scoop, tending to the straight chamfer between the same two contacts as the
+    bulge goes to zero; more is a deeper one.
+
+    Args:
+        ends: the arc's two ends, in path order.
+        centre: the point the circular arc turns about.
+        radius: the radius of the circle the scoop is cut from.
+        sweep: how much of that circle the scoop spans, in degrees.
+        bulge: how far the scoop is pushed off the chord, or None for the circular one.
+        fn: arc smoothness override.
+        fa: arc smoothness override.
+        fs: arc smoothness override.
+
+    Returns:
+        The arc's points, from the second face to the first.
+
+    """
+    from pybosl2.path2d import Path2D, arc
+
+    if bulge is None:
+        steps = max(1, int(quantup(_frag_count(radius, fn, fa, fs), 4) * sweep / 360.0))
+        return arc(center=centre, points=Path2D(ends), count=steps + 1).to_list
+    chord = [ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]]
+    span = math.hypot(chord[0], chord[1])
+    # The normal that points away from the corner, which is what makes `bulge` a depth rather
+    # than a signed offset: upstream's `line_normal`, turned a quarter turn from the chord.
+    crest = [
+        (ends[0][0] + ends[1][0]) / 2.0 - bulge * chord[1] / span,
+        (ends[0][1] + ends[1][1]) / 2.0 + bulge * chord[0] / span,
+    ]
+    return arc(points=Path2D([ends[0], crest, ends[1]]), fn=fn, fa=fa, fs=fs).to_list
+
+
 def _place_mask2d(points: "Sequence[Sequence[float]]", anchor: "Anchor | Sequence[float]", spin: float) -> "Path2D":
     """Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.
 
@@ -1867,7 +2073,10 @@ class Mask2D:
         *,
         inset: float | tuple[float, float] = 0.0,
         mask_angle: float = 90,
-        flat_top: bool = False,
+        flat_top: bool | None = None,
+        height: float | None = None,
+        bulge: float | None = None,
+        quarter_round: bool = False,
         anchor: Anchor | Sequence[float] = Anchor.CENTER,
         spin: float = 0,
         fn: int | None = None,
@@ -1879,6 +2088,23 @@ class Mask2D:
         The corner sits at the origin with the first face along +X and the second *mask_angle*
         degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask
         against. At the default right angle that is the +X/+Y quadrant.
+
+        A cove's arc is centred on the vertex, so it meets each face *radius* from the corner
+        whatever the angle between them -- unlike :meth:`Mask2D.roundover`, which is tangent to
+        both and so meets them further out as the edge sharpens. What the angle changes is how
+        much of the disc the sector spans.
+
+        **Three of the arguments exist for one problem.** Coves cut along the edges of one face
+        only mate if they are all the same height, and a plain scoop's height is
+        ``radius * sin(mask_angle)``, which every differing edge angle gets wrong. *height* fixes
+        the mask's top where you ask for it; on an obtuse edge, though, a vertex-centred arc
+        crests in the *middle* of the scoop rather than at its end, so a plain cove of the right
+        height still will not meet its neighbour. *flat_top* and *quarter_round* are the two ways
+        out, and they differ in the shape, not the height: a flat top keeps the scoop and runs a
+        straight segment from it out to the corner, while a quarter round replaces the scoop with
+        a quarter circle whose height is the radius at every angle. *bulge* is a third way, and
+        the one that keeps a single curve: it lifts the arc off the circle so the deepest point
+        moves back to the corner.
 
         Args:
             radius: Cove radius.
@@ -1892,8 +2118,28 @@ class Mask2D:
                 meets each face at exactly *radius* whatever the angle; what the angle changes is
                 how much of the disc the sector spans (SPEC B2-1).
             flat_top: Cut the far side of the mask off square, keeping it at the corner's own
-                height, instead of carrying it perpendicular to the second face. A no-op at
-                ``mask_angle=90``.
+                height, instead of carrying it perpendicular to the second face. Defaults to
+                *quarter_round*, which is BOSL2's default and the only one a quarter round works
+                with. On an **obtuse** edge this does more than turn the skirt: the scoop becomes
+                the 90-degree arc from the top of the circle, and a straight run carries the
+                profile from there to the corner, so the mask is at its full height at the end
+                rather than in the middle. A no-op at ``mask_angle=90``.
+            height: The height of the mask, excluding *inset* and *excess* -- an alternative to
+                the radius, for coves that have to agree across edges of different angles. The
+                finished mask's highest point is ``inset.y + height`` exactly, whatever
+                *mask_angle*, *flat_top* and *quarter_round* do; with *bulge*, which moves the arc
+                off the circle it was measured on, it is where the scoop meets the second face.
+            bulge: Draw the scoop as the arc through a point this far off the straight chord
+                between its two ends, rather than as an arc of the circle. The scoop then meets
+                the faces at some angle other than square, which is what lets it keep its
+                greatest depth at the corner on an obtuse edge. ``radius * (1 -
+                cos(mask_angle / 2))`` -- the sagitta -- is the one bulge that gives the circular
+                cove back.
+            quarter_round: Cut a quarter circle of the given radius instead of the sector, making
+                the mask's height the radius at every edge angle (default False). Sets *flat_top*
+                unless you say otherwise. Past 135 degrees the quarter circle's lower end would
+                fall behind the corner, so the whole arc slides along the first face until that
+                end reaches it.
             anchor: Which point of the profile to bring to the origin (default
                 ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's
                 ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).
@@ -1907,8 +2153,9 @@ class Mask2D:
             A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.
 
         Raises:
-            Bosl2ValueError: If neither radius nor diameter is given, if both are, or if
-                *mask_angle* is not strictly between 0 and 180.
+            Bosl2ValueError: If no size is given, if two measures of it are, if *bulge* is not
+                positive, if *mask_angle* is not strictly between 0 and 180, or if the inset
+                leaves the scoop no room at that angle.
 
         Examples:
             The same radius scooped out of an acute edge and an obtuse one, extruded so the two
@@ -1924,13 +2171,47 @@ class Mask2D:
                 blunt = polygon(Mask2D.cove(4, mask_angle=120)).linear_extrude(height=10)
                 (sharp | blunt.right(16)).show()
 
-        """
-        from pybosl2.path2d import Path2D, arc
+            The three answers to one obtuse edge, all 5 tall: the plain scoop, which reaches that
+            height in the middle of the arc and so cannot meet a neighbour; the flat top, which
+            carries it to the corner straight; and the quarter round, which keeps a single curve:
 
-        rad = _pick_radius(radius=radius, diameter=diameter)
-        if rad is None:
-            raise Bosl2ValueError("Mask2D.cove(): give radius= or diameter=.")
-        _check_mask_angle(mask_angle, "Mask2D.cove()")
+            .. pythonscad-example::
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                plain = Mask2D.cove(height=5, mask_angle=135)
+                flat = Mask2D.cove(height=5, mask_angle=135, flat_top=True)
+                round4 = Mask2D.cove(radius=5, mask_angle=135, quarter_round=True)
+                bars = [polygon(p).linear_extrude(height=6) for p in (plain, flat, round4)]
+                (bars[0] | bars[1].right(24) | bars[2].right(48)).show()
+
+            *bulge* at the sagitta is the circular cove; below it the scoop flattens towards the
+            chamfer between the same two contacts, and above it deepens:
+
+            .. pythonscad-example::
+
+                import math
+
+                from pybosl2 import Mask2D
+                from pybosl2.flat import polygon
+
+                sagitta = 6 * (1 - math.cos(math.radians(45)))
+                shapes = [
+                    polygon(Mask2D.cove(6, bulge=b)).linear_extrude(height=8)
+                    for b in (sagitta / 3, sagitta, sagitta * 1.6)
+                ]
+                (shapes[0] | shapes[1].right(14) | shapes[2].right(28)).show()
+
+        """
+        who = "Mask2D.cove()"
+        _check_mask_angle(mask_angle, who)
+        if bulge is not None and not bulge > 0:
+            raise Bosl2ValueError(
+                f"{who}: bulge must be positive, got {bulge}. It is how far the scoop is pushed "
+                f"off the straight chord between its ends, so zero is that chord -- a chamfer."
+            )
+        square = quarter_round if flat_top is None else flat_top
         ins = inset if isinstance(inset, tuple) else (float(inset), float(inset))
         # The arc is centred on the corner, so it bulges *away* from it and the mask scoops the
         # corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,
@@ -1938,15 +2219,12 @@ class Mask2D:
         # polygon, cove differing only by two duplicated vertices, so `cove_edges` rounded rather
         # than coved. The areas say which is which -- a roundover takes `r^2 - pi*r^2/4` off the
         # corner and a cove takes the quarter-disc `pi*r^2/4` itself.
-        #
-        # Because the centre is the vertex, the scoop meets each face at `radius` rather than at
-        # the roundover's tangent distance, and the sector it sweeps is the mask angle itself.
-        full = quantup(_frag_count(rad, fn, fa, fs), 4)
-        steps = max(1, int(full * mask_angle / 360.0))
-        corner = _mask_corner(mask_angle, rad, ins)
-        under, past = _mask_skirt(corner, mask_angle, ins, excess, flat_top)
-        scoop = arc(center=corner[1], points=Path2D([corner[0], corner[2]]), count=steps + 1).to_list
-        return _place_mask2d([[corner[2][0], -excess], under, past, *scoop], anchor, spin)
+        size = _pick_radius(radius=radius, diameter=diameter)
+        rad = _cove_radius(size, height, ins, mask_angle, bulge, quarter_round, square, who)
+        corner, ends, centre, sweep = _cove_corner(rad, mask_angle, ins, bulge, quarter_round, square, who)
+        under, past = _mask_skirt(corner, mask_angle, ins, excess, square)
+        scoop = _cove_scoop(ends, centre, rad, sweep, bulge, fn, fa, fs)
+        return _place_mask2d([[ends[1][0], -excess], under, past, *scoop], anchor, spin)
 
     @staticmethod
     def tear(
