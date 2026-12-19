@@ -168,7 +168,9 @@ def test_the_cove_takes_a_diameter_as_well_as_a_radius() -> None:
     )
     with pytest.raises(Bosl2ValueError):
         Mask2D.cove(4.5, diameter=9.0)
-    with pytest.raises(Bosl2ValueError, match=r"radius= or diameter="):
+    # T172 added `height` as a third way to say how big the scoop is, so the message names all
+    # three rather than the two spellings of the radius.
+    with pytest.raises(Bosl2ValueError, match=r"give radius, diameter or height"):
         Mask2D.cove()
 
 

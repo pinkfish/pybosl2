@@ -767,11 +767,15 @@ def test_the_roundovers_row_closed_in_the_argument_scan() -> None:
 
     `h` and `height` are one feature reached two ways -- the port spells it out and `EXPANSIONS`
     carries the abbreviation -- so building `height` closes both rows at once.
+
+    The two file-wide figures belong to whichever task last moved them, not to this one: T171 took
+    `masks.scad` from 24 to 18 and the triaged total from 112 to 106, and T172 took the cove's four
+    to leave 14 and 102. What is T171's own is the row above -- `mask2d_roundover` reaching zero.
     """
     from docs._argcovgen import TRIAGED, residue
 
     found = residue()
     assert "masks.scad:mask2d_roundover" not in found, "all six are reachable now"
     masks = sum(len(v) for k, v in found.items() if k.split(":")[0] == "masks.scad")
-    assert masks == 18, "masks.scad was 24 before this task"
-    assert sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED) == 106
+    assert masks == 14, "24 before T171, 18 after it, 14 once T172 closed the cove's four"
+    assert sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED) == 102

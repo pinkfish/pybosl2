@@ -251,12 +251,6 @@ GAP_NOTES: dict[str, str] = {
     "masks.scad:face_profile": (
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
     ),
-    "masks.scad:mask2d_cove": (
-        "`bulge`, which lifts the scoop off the circular arc onto one through a point that far "
-        "off the chord, `quarter_round`, which cuts the corner square instead, and the `h`/"
-        "`height` spelling of its dimension. `d`, `inset`, `mask_angle` and `flat_top` were on "
-        "this row until T167."
-    ),
     "masks.scad:rounding_edge_mask": (
         "the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can "
         "be blended into the face it stops at. `ang` was on this row until T166, which built it "

@@ -29,6 +29,19 @@ exactly what it built; only `inspect.signature(...)` differs.
 
 ### Output changes
 
+- **`Mask2D.cove(flat_top=True)` on an obtuse edge did the opposite of its job, and the profile
+  has changed.** `flat_top` exists so that masks on edges of different angle can meet at one
+  height; it was turning the excess skirt horizontal and leaving the scoop alone, so the "flat
+  top" ran at `radius * sin(mask_angle)` while the profile's own arc crested at `radius` -- 29%
+  higher on a 135-degree edge, 83% higher on a 170-degree one. A mask whose highest point is in
+  the middle of its arc is exactly what the option is for. It now builds what BOSL2 builds: the
+  scoop becomes the 90-degree arc from the top of the vertex-centred circle, and a straight run
+  carries the profile from the second face out to meet it, so the mask is at full height at its
+  end. The area removed goes from the sector `pi r^2 a / 360` to `pi r^2 / 4 + r^2 |cot a| / 2` --
+  29.45 to 32.14 on a 135-degree edge, 37.09 to 90.53 on a 170-degree one. **If you cut an obtuse
+  edge with a flat-topped cove, the cut is deeper and genuinely flat on top.** Acute edges and
+  right angles are unchanged vertex for vertex, as is every cove without `flat_top`.
+
 - **`regular_ngon(chamfer=)` built a self-crossing outline, on the CSG backend.** Each corner's two
   chamfer points were emitted in the opposite order to the traversal, which tied every corner into
   a bowtie: a hexagon of radius 10 chamfered by 1 enclosed **149.52mm²** where the shape is 241.51
@@ -288,7 +301,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2527 arguments on the 252 upstream names that exist here, **1587 can be given**; 106 of the
+  the 2527 arguments on the 252 upstream names that exist here, **1591 can be given**; 102 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -331,6 +344,31 @@ exactly what it built; only `inspect.signature(...)` differs.
   a call that passed it positionally now sets `angle` instead; passing it by keyword raises.
 
 ### New features
+
+- **The cove mask can be sized by height, bulged off its own circle, and squared off to a
+  quarter round -- and its `flat_top` now works on an obtuse edge.** `Mask2D.cove` took a radius or
+  a diameter. It now also takes `height`, and the two options that change the arc itself:
+
+  - **`bulge`** draws the scoop through the middle of its own chord, pushed that far away from the
+    corner, instead of along the circle -- a different curve rather than a different measure of
+    the same one. Its zero is the sagitta: at `radius * (1 - cos(mask_angle / 2))` the three
+    points are back on the vertex-centred circle and the scoop *is* the circular cove, which is
+    also the only bulge that meets both faces squarely. Below that it flattens towards the
+    straight chamfer between the same two contacts; above, it deepens.
+  - **`quarter_round`** draws a quarter circle of the given radius whatever the edge angle, so the
+    mask stands exactly one radius tall on every edge with no height calculation. It turns
+    `flat_top` on by itself, as BOSL2 does.
+
+  `height` is the mask's height excluding inset and excess, and is the measure that makes coves on
+  edges of *different* angle meet at the same level -- a prismoid's top is the case for it. Exactly
+  one of `radius`, `diameter` and `height` may be given. The radius follows from the height through
+  the relation upstream writes as four branches: `radius = height` where the scoop crests in the
+  vertical, and `radius = height / sin(mask_angle)` otherwise. Either way the finished mask's
+  highest point is `inset.y + height`, at every angle and in every form.
+
+  `flat_top` now defaults to `None`, meaning "follow `quarter_round`", as upstream does; `True`
+  and `False` mean what they meant. On an **obtuse** edge it also does more than it did -- see
+  *Output changes*.
 
 - **The roundover mask can be sized four ways, clipped for printing, and squared off to one
   height.** `Mask2D.roundover` took a radius or a diameter. It now also takes `height` — the reach

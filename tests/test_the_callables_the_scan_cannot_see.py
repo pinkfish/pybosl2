@@ -215,11 +215,12 @@ def test_the_triaged_gap_total_went_up_when_the_blind_spot_closed() -> None:
     **122**: a fix to an instrument that only ever improved the headline would be the suspicious
     kind. T170 then built all ten and it came back to **112** -- the same number as before, now
     meaning something different, which is the clearest illustration this project has that the
-    figure is only as good as what the scan can see. T171 took the roundover's six and it is
-    **106**.
+    figure is only as good as what the scan can see. T171 took the roundover's six to **106**,
+    and T172 the cove's four to **102**, which empties `mask2d_*` of gaps entirely.
     """
     found = residue()
     triaged = sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED)
-    assert triaged == 106
+    assert triaged == 102
     assert "masks.scad:mask2d_teardrop" not in found, "T170 built the ten that took it to 122"
     assert "masks.scad:mask2d_roundover" not in found, "T171 built the six that took it to 106"
+    assert "masks.scad:mask2d_cove" not in found, "T172 built the four that took it to 102"
