@@ -779,6 +779,12 @@ def fillet(
     excess: float = 0.01,
     height: float | None = None,
     *,
+    rounding: float | None = None,
+    rounding1: float | None = None,
+    rounding2: float | None = None,
+    chamfer: float | None = None,
+    chamfer1: float | None = None,
+    chamfer2: float | None = None,
     anchor: Anchor | Sequence[float] = CENTER,
     spin: float = 0,
     orient: Anchor | Sequence[float] = UP,
@@ -815,6 +821,15 @@ def fillet(
         diameter2: Rounding diameter at the second end.
         excess: Extra length added at each end, so the cutter reaches past the solid it trims.
         height: Length of the cutter along its axis (default 1).
+        rounding: Radius of the rounding where the cutter's curved face meets both of its own
+            ends, so a fillet can be blended into the faces it stops at (default 0). The six
+            end-treatment arguments are :func:`~pybosl2.masking.rounding_edge_mask`'s, forwarded.
+        rounding1: The same at the bottom end only.
+        rounding2: The same at the top end only.
+        chamfer: A flat cut across that corner instead of a rounding; an end takes one or the
+            other, never both (default 0).
+        chamfer1: The same at the bottom end only.
+        chamfer2: The same at the top end only.
         anchor: Which point of the cutter to bring to the origin (default ``Anchor.CENTER``), in
             the anchor box :func:`~pybosl2.masking.rounding_edge_mask` describes -- this forwards
             to it (SPEC C-10).
@@ -852,6 +867,12 @@ def fillet(
         diameter1=diameter1,
         diameter2=diameter2,
         excess=excess,
+        rounding=rounding,
+        rounding1=rounding1,
+        rounding2=rounding2,
+        chamfer=chamfer,
+        chamfer1=chamfer1,
+        chamfer2=chamfer2,
         anchor=anchor,
         spin=spin,
         orient=orient,

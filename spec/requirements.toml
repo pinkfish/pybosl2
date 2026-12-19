@@ -136,6 +136,29 @@ enforced_by = [
     "tests/test_the_cove_that_could_not_keep_its_height.py::test_the_scoop_only_meets_the_faces_squarely_at_the_sagitta",
     "tests/test_the_cove_that_could_not_keep_its_height.py::test_the_calls_upstream_refuses_are_refused_here",
     "tests/test_the_cove_that_could_not_keep_its_height.py::test_the_profile_folds_over_itself_exactly_where_upstreams_does",
+    "tests/test_the_mask_that_could_not_end.py::test_every_cutter_that_shipped_is_unchanged_to_the_last_digit",
+    "tests/test_the_mask_that_could_not_end.py::test_asking_for_an_end_changes_that_cutter_and_nothing_else_does",
+    "tests/test_the_mask_that_could_not_end.py::test_the_rounded_end_is_a_quarter_torus_about_the_cutters_own_axis",
+    "tests/test_the_mask_that_could_not_end.py::test_the_chamfered_end_is_the_straight_cut_between_the_rounding_s_two_endpoints",
+    "tests/test_the_mask_that_could_not_end.py::test_the_rounding_and_the_chamfer_part_company_between_those_two_points",
+    "tests/test_the_mask_that_could_not_end.py::test_the_rounded_face_stops_exactly_the_treatment_short_of_the_end",
+    "tests/test_the_mask_that_could_not_end.py::test_a_treated_end_runs_the_excess_past_its_own_end_plane_and_a_square_one_does_not",
+    "tests/test_the_mask_that_could_not_end.py::test_one_argument_sets_both_ends_and_a_numbered_one_overrides_that_end",
+    "tests/test_the_mask_that_could_not_end.py::test_the_two_ends_are_independent_and_their_volumes_add",
+    "tests/test_the_mask_that_could_not_end.py::test_the_cut_runs_out_by_exactly_the_treatment_at_the_face_it_stops_at",
+    "tests/test_the_mask_that_could_not_end.py::test_a_square_end_leaves_the_cut_running_into_the_face_at_full_depth",
+    "tests/test_the_mask_that_could_not_end.py::test_every_treated_cutter_is_a_closed_mesh",
+    "tests/test_the_mask_that_could_not_end.py::test_the_weld_is_what_closes_it_and_the_volume_cannot_tell",
+    "tests/test_the_mask_that_could_not_end.py::test_with_square_ends_the_mesh_and_the_extrusion_are_the_same_cutter",
+    "tests/test_the_mask_that_could_not_end.py::test_the_taper_is_the_one_place_the_two_constructions_disagree",
+    "tests/test_the_mask_that_could_not_end.py::test_fillet_carries_all_six_through",
+    "tests/test_the_mask_that_could_not_end.py::test_a_contradictory_or_negative_end_is_refused_naming_the_arguments_written",
+    "tests/test_the_mask_that_could_not_end.py::test_a_zero_treatment_beside_a_real_one_is_not_a_contradiction",
+    "tests/test_the_mask_that_could_not_end.py::test_the_end_treatment_needs_a_backend_that_can_build_a_concave_mesh",
+    "tests/test_the_mask_that_could_not_end.py::test_the_end_arcs_are_cut_at_upstreams_own_fragment_count",
+    "tests/test_the_mask_that_could_not_end.py::test_a_tapered_end_treatment_matches_real_bosl2_point_for_point",
+    "tests/test_the_mask_that_could_not_end.py::test_the_leaning_arc_is_what_a_vertical_one_would_get_wrong",
+    "tests/test_the_mask_that_could_not_end.py::test_both_rows_closed_in_the_argument_scan",
 ]
 candidates = [
     "tests/test_example_claims.py",
@@ -208,6 +231,18 @@ The denominator was wrong as well: the header pattern allowed leading whitespace
 `quarter_round` makes the mask `radius` tall at every angle by construction rather than by calculation, and its obtuse branch has a hinge nobody has written down. The quarter circle's lower end sits `radius + radius / tan(mask_angle)` along the first face, which reaches zero at exactly 135 degrees; past that upstream slides the whole arc along the face by the overshoot, so **the arc then lands in the same place for every angle beyond 135** -- from `(-radius, radius)` to the corner itself -- and only the flat top lengthens to reach the second face. Measured against real BOSL2 v2.0.791 under OpenSCAD over 37 parameter sets, with all 16 refusals and 4 acceptances probed one render at a time because an assertion aborts the file.
 
 **One of seven negative controls needed a test written for it, and it is T171's blind spot again.** Giving the flat-topped forms the sector's own sweep rather than 90 degrees leaves the right shape at the wrong resolution -- a quarter circle is a quarter circle however many fragments it has -- so it was caught only incidentally until the fragment count was pinned per form. The other six fail between 14 and 72 cases.
+
+**The mask that could not end** (T173). `rounding_edge_mask` could round an edge and taper the rounding along it, and it could not stop: its cut ran at full depth into whatever face the edge terminated at and left a step there. The six arguments that treat the cutter's own ends -- `rounding`, `rounding1`, `rounding2`, `chamfer`, `chamfer1`, `chamfer2` -- were the largest row left in `masks.scad` after T172, and the same six were the whole of `shapes3d.scad:fillet`'s row, because `fillet` is this function forwarded. Twelve gaps, two rows, one feature.
+
+What an end treatment does is bend the rounded face **towards the cutter's own axis** over the last `rounding` of its length, so the cut runs *out* as it reaches the terminating face: the rounding of the vertical edge blends into a rounding of the end face's own edge, which is what lets a masked edge meet a `cuboid(rounding=)` or a `mask2d_roundover` applied with `edge_profile`. Measured end to end through a real boolean, the nearest material to the edge on the terminating face moves out from `r/sin(a/2) - r` to `r/sin(a/2) - r + rounding`, exactly the treatment. The relation has a ceiling at `radius/tan(a/2)`, past which the section's closing run rather than the arc stands nearest the edge and a larger treatment blends nothing.
+
+Around the arc that bend is a **quarter torus about the cutter's axis**: in distance-from-the-axis against height, every point of a rounded end sits exactly `rounding` from `(radius - rounding, length/2 - rounding)`, and a chamfered end is the straight line between the same two endpoints. A surface of revolution about the axis is not the extrusion of any cross-section, so the treated cutter is built from its rulings as a mesh and the untreated one keeps the tapered extrusion -- every cutter that shipped before is unchanged, and with square ends the two constructions agree to the mesher's own noise. On a *tapered* cutter the arc has to be sheared from the vertical plane through the ruling and the axis onto the plane through both ruling points and the axis, because the face it meets is sloped; nothing but a tapered case can see that, which is why one is pinned against upstream's own numbers.
+
+Two of the four ways to ask for both a rounding and a chamfer at one end get past upstream's three asserts (SPEC B-3): it compares `rounding` with `chamfer`, `rounding1` with `chamfer1` and `rounding2` with `chamfer2`, so `rounding=2, chamfer1=1` is accepted, the end takes both numbers, and `getarc` tests the chamfer first -- the rounding is dropped without a word, confirmed against real BOSL2 by echoing the ruling. This port checks the two numbers an end ends up with. It is the other way round for `rounding1=0, chamfer1=2`, refused upstream because the guard counts arguments that are *defined* rather than ones that ask for anything, and taken here.
+
+The mesh needed **welding across its rulings**, which no volume check could have found. Every ruling but the first and the last runs out to the same corner point, and `VNF.vertex_array` welds twins only within a row -- that is the loft idiom T154 gave it -- so the surface closed geometrically and not topologically: 26 unpaired directed edges on a cutter whose volume was already right. Upstream leaves that merge to OpenSCAD.
+
+**One of nine negative controls needed a test written for it, and it is T172's blind spot again.** The fragment-count test asked the ruling builder for a count it had worked out itself, so the one thing it was named for -- which rounding rule the end arcs follow -- was the one thing it could not see, and swapping the ceiling for the floor left all 156 tests passing. It now counts distinct heights in the treated band of a cutter built through the public function, at fragment counts that are not multiples of four. The other eight fail between 2 and 94 cases.
 
 **BOSL2 rounds an edge of any angle; this port built the right-angled one and refused the rest by name** (T166). `rounding_edge_mask` takes `ang`, `mask2d_roundover` takes `mask_angle`, `fillet` takes `angle` -- one quantity, the dihedral angle of the edge -- and T165 recorded all three as gaps while reading `masks.scad`. `fillet` did not merely lack it: it *refused*, so a prismoid's sloped edge or a pie slice's apex could not be rounded by this library at all.
 

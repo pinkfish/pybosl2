@@ -251,11 +251,6 @@ GAP_NOTES: dict[str, str] = {
     "masks.scad:face_profile": (
         "`excess`, as `edge_profile` above -- it forwards to it -- and `axis`, which it forwards to `corner_profile`."
     ),
-    "masks.scad:rounding_edge_mask": (
-        "the `rounding`/`chamfer` family, which treats the two *ends* of the cutter so a mask can "
-        "be blended into the face it stops at. `ang` was on this row until T166, which built it "
-        "along with the anchor table that depends on it."
-    ),
     "shapes2d.scad:glued_circles": (
         "two *different* circle radii, and the blend controls `bulge`, `blendR`/`blendD` and "
         "`width` that shape the join. This port glues two circles of one radius."
@@ -287,11 +282,6 @@ GAP_NOTES: dict[str, str] = {
     "shapes3d.scad:xcyl": "`style`, which picks the triangulation of the generated VNF.",
     "shapes3d.scad:ycyl": "`style`, which picks the triangulation of the generated VNF.",
     "shapes3d.scad:zcyl": "`style`, which picks the triangulation of the generated VNF.",
-    "shapes3d.scad:fillet": (
-        "the `rounding`/`chamfer` family, as `rounding_edge_mask` above: this forwards to it, so "
-        "the two gaps are one gap. The attachment arguments were the other half of this row "
-        "until T165 gave the mask family all three."
-    ),
     "shapes3d.scad:onion": "`realign`, the half-step turn of the facets T162 built for `ellipse`.",
     "shapes3d.scad:path_text": (
         "`valign`, and the reason is specific rather than an omission (T163): upstream's is a "

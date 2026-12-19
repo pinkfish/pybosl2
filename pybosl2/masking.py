@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from pybosl2._backend import Solid
     from pybosl2.path2d import Path2D
     from pybosl2.shapes3d.base import Bosl2Solid
+    from pybosl2.vnf import VNF
 
 from pybosl2._backend import current_backend
 from pybosl2._helpers import AnchorType, law_of_sines, quantup
@@ -43,6 +44,7 @@ from pybosl2._helpers import frag_count as _frag_count
 from pybosl2._helpers import pick_radius as _pick_radius
 from pybosl2._helpers import polar_to_xy as _polar_to_xy
 from pybosl2._helpers import scale_pair as _scale_pair
+from pybosl2._helpers import unit as _unit
 from pybosl2.exceptions import Bosl2ValueError, UnsupportedByBackendError
 
 from ._edges_lang import EDGE_OFFSETS
@@ -1154,6 +1156,339 @@ def _place_mask3d(
     return moved.multmatrix(_reorient_matrix(spin=spin, orient=turn))
 
 
+def _edge_end_sizes(
+    rounding: float | None,
+    rounding1: float | None,
+    rounding2: float | None,
+    chamfer: float | None,
+    chamfer1: float | None,
+    chamfer2: float | None,
+    who: str,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """Resolve the six end-treatment arguments into ``(rounding, chamfer)`` for each end.
+
+    The bottom end takes *rounding1*/*chamfer1* if given and *rounding*/*chamfer* otherwise, and
+    the top end the same with the `2` spellings -- upstream's `first_defined` chain, which is how
+    one argument sets both ends and a numbered one overrides a single end.
+
+    **An end is rounded or chamfered, never both**, and upstream's three asserts miss two of the
+    four ways to ask for both: they compare `rounding` against `chamfer`, `rounding1` against
+    `chamfer1` and `rounding2` against `chamfer2`, so `rounding=2, chamfer1=1` passes every one
+    of them and the bottom end then takes *both* -- `getarc` tests the chamfer first, so the
+    rounding is silently dropped. This checks the two numbers an end actually ends up with, which
+    catches the mixed spellings as well as the three pairs upstream names (SPEC B-3, E-4).
+
+    Args:
+        rounding: End rounding radius for both ends.
+        rounding1: End rounding radius at the bottom end.
+        rounding2: End rounding radius at the top end.
+        chamfer: End chamfer size for both ends.
+        chamfer1: End chamfer size at the bottom end.
+        chamfer2: End chamfer size at the top end.
+        who: The caller's name, for the message.
+
+    Returns:
+        ``((rounding, chamfer), (rounding, chamfer))`` -- the bottom end then the top.
+
+    Raises:
+        Bosl2ValueError: If an end is given both a rounding and a chamfer, or either is negative.
+
+    """
+    out: list[tuple[float, float]] = []
+    for end, own_r, own_c in ((1, rounding1, chamfer1), (2, rounding2, chamfer2)):
+        rad = own_r if own_r is not None else (rounding if rounding is not None else 0.0)
+        cut = own_c if own_c is not None else (chamfer if chamfer is not None else 0.0)
+        for name, value in (
+            (f"rounding{end}" if own_r is not None else "rounding", rad),
+            (f"chamfer{end}" if own_c is not None else "chamfer", cut),
+        ):
+            if value < 0:
+                raise Bosl2ValueError(f"{who}: {name} must be zero or more, got {value}.")
+        if rad > 0 and cut > 0:
+            r_name = f"rounding{end}" if own_r is not None else "rounding"
+            c_name = f"chamfer{end}" if own_c is not None else "chamfer"
+            raise Bosl2ValueError(
+                f"{who}: {r_name}={rad} and {c_name}={cut} both land on the "
+                f"{'bottom' if end == 1 else 'top'} end -- an end is rounded or cut off flat, not "
+                f"both. Drop one of the two."
+            )
+        out.append((float(rad), float(cut)))
+    return out[0], out[1]
+
+
+def _fillet_arc3d(
+    leg: np.ndarray, vertex: np.ndarray, other: np.ndarray, radius: float, count: int
+) -> list[np.ndarray]:
+    """Return *count* points of the radius-*radius* arc tangent to both legs of a 3-D corner.
+
+    BOSL2's ``arc(r=, corner=[p1, p2, p3])`` in three dimensions, which this port's 2-D
+    :func:`~pybosl2.path2d.arc` does not cover. The arc runs from the *leg* side round to the
+    *other* side, tangent to both, which is the order the corner is given in.
+
+    Args:
+        leg: A point along the first leg from *vertex*.
+        vertex: The corner itself.
+        other: A point along the second leg from *vertex*.
+        radius: The fillet radius.
+        count: How many points to return.
+
+    Returns:
+        The arc's points, from the *leg* side to the *other* side.
+
+    """
+    first, second = _unit(leg - vertex), _unit(other - vertex)
+    half = math.acos(min(1.0, max(-1.0, float(np.dot(first, second))))) / 2.0
+    centre = vertex + _unit(first + second) * (radius / math.sin(half))
+    along = _unit(vertex + first * (radius / math.tan(half)) - centre)
+    end = vertex + second * (radius / math.tan(half)) - centre
+    across = _unit(end - float(np.dot(end, along)) * along)
+    sweep = math.pi - 2.0 * half
+    return [
+        centre + radius * (math.cos(t) * along + math.sin(t) * across)
+        for t in (sweep * i / (count - 1) for i in range(count))
+    ]
+
+
+def _edge_end_arc(
+    angle: float,
+    radius: float,
+    end: tuple[float, float],
+    pair: tuple[np.ndarray, np.ndarray],
+    half: float,
+    excess: float,
+    count: int,
+) -> list[np.ndarray]:
+    """Return the points that replace one end of one ruling of a rounding-edge cutter.
+
+    Upstream's `getarc`. *pair* is ``(far, near)``: the ruling's point at the other end of the
+    cutter and the one at this end, both on the rounded face. Where the rounded face meets the
+    cutter's end plane there is a sharp edge, and this rounds it off (or cuts it flat), so a
+    tapered mask can be blended into the face it stops at instead of ending in a visible step.
+
+    The arc is built in the vertical plane through *near* and the cutter's axis -- where it is a
+    plain 2-D fillet between the face and the end -- and then sheared along that plane's normal
+    onto the plane through both ruling points and the axis, which is the surface the cutter's
+    rounded face actually has when the two radii differ. For a cutter of one radius the two
+    planes are the same and the shear does nothing.
+
+    A trailing point *excess* above the arc's inner end is what lengthens the cutter past its own
+    end plane, so the treated end still cuts cleanly where the rounding has pulled the face back.
+
+    Args:
+        angle: The angle between the two faces meeting at the edge, in degrees.
+        radius: The cutter's rounding radius at this end.
+        end: This end's ``(rounding, chamfer)``; ``(0, 0)`` leaves the ruling alone.
+        pair: The ruling's ``(far, near)`` points on the rounded face.
+        half: Half the cutter's length -- the end plane's own height.
+        excess: How far the treated end runs past its end plane.
+        count: How many points the rounding arc gets; a chamfer always has two.
+
+    Returns:
+        The ruling's points at this end, from the rounded face inwards.
+
+    """
+    far, near = pair
+    rad, cut = end
+    if not rad and not cut:
+        return [near]
+    axis = np.array([radius / math.tan(math.radians(angle) / 2.0), radius, half])
+    spoke = near - axis
+    sideways = _unit([-spoke[1], spoke[0], 0.0])
+    tilt = _unit(np.cross(far - near, axis - near))
+    base = near + (far - near) * (max(rad, cut) / (2.0 * half))
+    inplane = base + sideways * float(np.dot(near - base, sideways))
+    if cut:
+        bare = [near + cut * _unit(inplane - near), near + cut * _unit(axis - near)]
+    else:
+        bare = _fillet_arc3d(inplane, near, axis, rad, count)
+    bare = [*bare, bare[-1] + np.array([0.0, 0.0, excess])]
+    return [p + sideways * (float(np.dot(near - p, tilt)) / float(np.dot(sideways, tilt))) for p in bare]
+
+
+def _rounding_edge_section(radius: float, angle: float, count: int) -> list[list[float]]:
+    """Return the cutter's rounded face in cross-section, *count* points at one end.
+
+    The same arc :meth:`Mask2D.roundover` draws -- from the second face round to the first, in the
+    corner frame with no inset -- but with the point count handed in rather than taken from this
+    end's own radius, because a tapered cutter's two ends have to be sampled alike to be joined
+    into a surface. Upstream takes the count from the larger of the two radii and so does the
+    caller here, which is why a cutter of one radius comes out with the arc it always had.
+
+    A radius of zero is a ruled point rather than an arc: upstream's `repeat([0,0], steps+1)`,
+    which is what lets a cutter taper away to nothing at one end.
+
+    Args:
+        radius: The rounding radius at this end.
+        angle: The angle between the two faces meeting at the edge, in degrees.
+        count: How many points to return.
+
+    Returns:
+        The cross-section's points, from the second face to the first.
+
+    """
+    from pybosl2.path2d import Path2D, arc
+
+    if not radius:
+        return [[0.0, 0.0] for _ in range(count)]
+    corner = _mask_corner(angle, radius / math.tan(math.radians(angle) / 2.0), (0.0, 0.0))
+    return arc(corner=Path2D(corner), radius=radius, count=count).to_list
+
+
+def _rounding_edge_skirt(section: list[list[float]], angle: float, excess: float) -> list[list[float]]:
+    """Return the three points one end of a rounding-edge cutter runs out to, in ruling order.
+
+    A 2-D mask carries all three in its own profile (:func:`_mask_skirt` draws two of them and
+    :meth:`Mask2D.roundover` prepends the third); here each ruling collapses to whichever one
+    belongs to it, because the cutter is swept along its rulings rather than extruded from a
+    closed profile. The first ruling runs out past the second face, the last one under the first
+    face, and every ruling between them to the corner the two excesses meet at.
+
+    Args:
+        section: This end's cross-section, from :func:`_rounding_edge_section`.
+        angle: The angle between the two faces meeting at the edge, in degrees.
+        excess: How far the flat sides run past the faces they cut.
+
+    Returns:
+        ``[past the second face, the corner, under the first face]``.
+
+    """
+    under, past = _mask_skirt([section[0], [0.0, 0.0], section[-1]], angle, (0.0, 0.0), excess, False)
+    return [past, under, [section[-1][0], -excess]]
+
+
+def _rounding_edge_rulings(
+    radii: tuple[float, float],
+    ends: tuple[tuple[float, float], tuple[float, float]],
+    length: float,
+    angle: float,
+    excess: float,
+    counts: tuple[int, int, int],
+) -> list[list[list[float]]]:
+    """Return the rulings of a rounding-edge cutter whose ends are rounded or chamfered.
+
+    One ruling per cross-section point, each a closed loop in its own radial plane: out to the
+    skirt at the bottom, up the rounded face through whatever treatment the bottom end has, on
+    through the top end's, and back out to the skirt there. Swept round and capped at the two
+    flat faces, that is the cutter -- upstream's `vnf_vertex_array(..., col_wrap=true, caps=true)`.
+
+    Args:
+        radii: The rounding radii at the bottom and the top.
+        ends: Each end's ``(rounding, chamfer)``, bottom first.
+        length: The cutter's length along its axis.
+        angle: The angle between the two faces meeting at the edge, in degrees.
+        excess: How far the flat sides run past the faces they cut.
+        counts: ``(cross-section points, bottom end points, top end points)``.
+
+    Returns:
+        The rulings, each a list of 3-D points.
+
+    """
+    half = length / 2.0
+    across, low_n, high_n = counts
+    sections = [_rounding_edge_section(r, angle, across) for r in radii]
+    skirts = [_rounding_edge_skirt(s, angle, excess) for s in sections]
+    lift = [excess if any(e) else 0.0 for e in ends]
+    bottom = [np.array([p[0], p[1], -half]) for p in sections[0]]
+    top = [np.array([p[0], p[1], half]) for p in sections[1]]
+    flip = np.array([1.0, 1.0, -1.0])
+    rulings: list[list[list[float]]] = []
+    for i in range(across):
+        which = 0 if i == 0 else (2 if i == across - 1 else 1)
+        low = _edge_end_arc(angle, radii[0], ends[0], (top[i] * flip, bottom[i] * flip), half, excess, low_n)
+        high = _edge_end_arc(angle, radii[1], ends[1], (bottom[i], top[i]), half, excess, high_n)
+        rulings.append(
+            [
+                [*skirts[0][which], -half - lift[0]],
+                *([float(c) for c in p * flip] for p in reversed(low)),
+                *([float(c) for c in p] for p in high),
+                [*skirts[1][which], half + lift[1]],
+            ]
+        )
+    return rulings
+
+
+def _weld_coincident(vnf: "VNF") -> "VNF":
+    """Return *vnf* with vertices that share a position merged into one.
+
+    :meth:`VNF.vertex_array` welds twins *within a row*, which is the loft idiom it was given them
+    for (T154), and it cannot weld across rows without breaking that: a loft's two sections may
+    legitimately pass through the same point. A rounding-edge cutter needs the other kind. Every
+    ruling but the first and the last runs out to the *same* corner point, so that point arrives
+    once per ruling, and the faces that meet there each hold their own copy -- the surface closes
+    geometrically and does not close topologically, which is 26 unpaired edges on a cutter whose
+    volume is already right. Upstream leaves this to OpenSCAD, whose own mesh conversion merges
+    coincident points; this port says what it means instead.
+
+    Args:
+        vnf: The mesh to weld.
+
+    Returns:
+        The same surface with one vertex per position, and any face that collapses to fewer than
+        three distinct vertices dropped.
+
+    """
+    from pybosl2.vnf import VNF
+
+    points = np.asarray(vnf.vertices, dtype=float)
+    # Positions that are meant to coincide here are built from the same numbers, so they agree to
+    # the last bit; rounding the key is for the arithmetic that reaches one of them two ways.
+    seen: dict[tuple[float, ...], int] = {}
+    where = np.empty(len(points), dtype=int)
+    kept: list[list[float]] = []
+    for i, key in enumerate(map(tuple, points.round(9))):
+        if key not in seen:
+            seen[key] = len(kept)
+            kept.append(points[i].tolist())
+        where[i] = seen[key]
+    faces = []
+    for face in vnf.faces:
+        ring = [int(where[v]) for v in face]
+        ring = [v for j, v in enumerate(ring) if v != ring[j - 1]]
+        if len(ring) >= 3:
+            faces.append(ring)
+    return VNF(kept, faces)
+
+
+def _rounding_edge_mesh(
+    radii: tuple[float, float],
+    ends: tuple[tuple[float, float], tuple[float, float]],
+    length: float,
+    angle: float,
+    excess: float,
+    res: tuple[int | None, float | None, float | None],
+) -> "Solid":
+    """Build a rounding-edge cutter whose ends are rounded or chamfered, as a mesh.
+
+    The cross-section is sampled alike at both ends -- from the larger radius, so a cutter of one
+    radius keeps the arc it has always had -- and each end's treatment gets its own point count
+    from its own radius. Upstream takes a quarter of a full circle's fragments and rounds *up*,
+    and so does this: the floor this port uses for a mask's own arc is there to keep output that
+    already shipped, and an end treatment is new, so it is upstream's count exactly.
+
+    Args:
+        radii: The rounding radii at the bottom and the top.
+        ends: Each end's ``(rounding, chamfer)``, bottom first.
+        length: The cutter's length along its axis.
+        angle: The angle between the two faces meeting at the edge, in degrees.
+        excess: How far the flat sides run past the faces they cut.
+        res: The ``(fn, fa, fs)`` the arcs are drawn at.
+
+    Returns:
+        The cutter, built by whichever backend is active.
+
+    """
+    from pybosl2.caps import CapType
+    from pybosl2.path3d import Path3D
+    from pybosl2.vnf import VNF
+
+    fn, fa, fs = res
+    across = max(1, int(quantup(_frag_count(max(radii), fn, fa, fs), 4) * (180.0 - angle) / 360.0)) + 1
+    per_end = tuple(math.ceil(_frag_count(max(e), fn, fa, fs) / 4) + 1 for e in ends)
+    rulings = _rounding_edge_rulings(radii, ends, length, angle, excess, (across, per_end[0], per_end[1]))
+    vnf = _weld_coincident(VNF.vertex_array([Path3D(r) for r in rulings], caps=CapType.BUTT, col_wrap=True))
+    return (vnf if vnf.volume() > 0 else vnf.reverse()).polyhedron()
+
+
 def rounding_edge_mask(
     length: float | None = None,
     radius: float | None = None,
@@ -1166,6 +1501,12 @@ def rounding_edge_mask(
     excess: float = 0.1,
     *,
     angle: float = 90,
+    rounding: float | None = None,
+    rounding1: float | None = None,
+    rounding2: float | None = None,
+    chamfer: float | None = None,
+    chamfer1: float | None = None,
+    chamfer2: float | None = None,
     anchor: Anchor | Sequence[float] = Anchor.CENTER,
     spin: float = 0,
     orient: Anchor | Sequence[float] = Anchor.TOP,
@@ -1179,6 +1520,16 @@ def rounding_edge_mask(
     and the second *angle* degrees counterclockwise from it -- the frame BOSL2 documents its masks
     against.
 
+    **Treating the ends costs the straight extrusion.** With square ends the cutter is one
+    cross-section swept along its axis, which is a tapered extrusion and builds on either backend.
+    An end rounding bends the rounded face *towards the cutter's own axis* over the last
+    *rounding* of the length, so the cut runs out as it reaches the terminating face instead of
+    stopping against it in a step. Around the arc that bend is a surface of revolution about the
+    axis -- a quarter torus, not a prism -- so there is no single cross-section to extrude, and
+    the cutter is built from its rulings as a mesh, exactly as upstream builds it. The mesh is
+    concave, so that form is CSG-only. Asking for no end treatment keeps the extrusion, and with
+    it every cutter this function shipped before.
+
     Args:
         length: Length of the cutter along its axis (default 1).
         height: Length of the cutter along its axis (default 1).
@@ -1189,6 +1540,16 @@ def rounding_edge_mask(
         diameter1: Rounding diameter at the first end.
         diameter2: Rounding diameter at the second end.
         excess: Amount the flat sides extend past the origin (default 0.1).
+        rounding: Radius of the rounding where the cutter's rounded face meets **both** of its
+            own ends, so the cut can be blended into the faces it stops at instead of ending in a
+            step. Only the curved face is treated, and the result is a cut the terminating face
+            has to be perpendicular to the edge for. Default 0, which is a square end.
+        rounding1: The same at the bottom end only, overriding *rounding* there.
+        rounding2: The same at the top end only, overriding *rounding* there.
+        chamfer: Size of a flat cut across that same corner, instead of a rounding. An end takes
+            one or the other, never both. Default 0.
+        chamfer1: The same at the bottom end only, overriding *chamfer* there.
+        chamfer2: The same at the top end only, overriding *chamfer* there.
         angle: Angle between the two faces meeting at the edge, in degrees (default 90). The
             rounding meets each face ``radius / tan(angle / 2)`` from the corner, so an acute edge
             needs a wider cutter for the same radius -- and the anchor box moves with it.
@@ -1207,9 +1568,11 @@ def rounding_edge_mask(
         The cutter, built by whichever backend is active.
 
     Raises:
-        Bosl2ValueError: If *angle* is not strictly between 0 and 180.
+        Bosl2ValueError: If *angle* is not strictly between 0 and 180, if an end is given both a
+            rounding and a chamfer, or if either is negative.
         UnsupportedByBackendError: If a taper (*radius1* differing from *radius2*) is asked for on
-            a backend whose extruder has no `scale`.
+            a backend whose extruder has no `scale`, or if an end rounding or chamfer is asked for
+            on a backend whose `polyhedron` takes only convex meshes.
 
     Examples:
         BOSL2's own documented use, and the one the anchor exists for: a box built from its own
@@ -1237,6 +1600,31 @@ def rounding_edge_mask(
             wedge = pie_slice(angle=70, height=40, diameter=80, center=True)
             (wedge - rounding_edge_mask(length=41, radius=12, angle=70)).show()
 
+        BOSL2's own example for the end treatment: a rounding at the top, a chamfer at the bottom,
+        and an excess large enough to see what the excess is doing.
+
+        .. pythonscad-example::
+
+            from pybosl2.masking import rounding_edge_mask
+
+            rounding_edge_mask(radius=10, length=20, chamfer1=3, rounding2=3, excess=1).show()
+
+        What the treatment is for, side by side. Both blocks have the same rounded edge; the right
+        one blends it into the top face instead of stopping the cut dead against it, which is what
+        lets the edge meet a rounding on the face it runs into.
+
+        .. pythonscad-example::
+
+            from pybosl2 import Anchor
+            from pybosl2.masking import rounding_edge_mask
+            from pybosl2.solid import cuboid
+
+            corner = Anchor.LEFT + Anchor.FRONT + Anchor.BOTTOM
+            block = cuboid([40, 40, 40], anchor=corner)
+            stops = block - rounding_edge_mask(length=40, radius=10, anchor=Anchor.BOTTOM)
+            runs_out = block - rounding_edge_mask(length=40, radius=10, anchor=Anchor.BOTTOM, rounding2=4)
+            (stops | runs_out.right(50)).show()
+
     """
     length = length if length is not None else (height if height is not None else 1.0)
     _check_mask_angle(angle, "rounding_edge_mask()", "angle")
@@ -1261,13 +1649,17 @@ def rounding_edge_mask(
     # cutter sits in +X/+Y, so it cut the wrong side of the edge it was aimed at. Invisible while
     # the taper itself was being dropped (T123) -- both ends were the larger radius, and a mask
     # that cuts *something* near an edge looks like a mask that works.
-    base, tip = (rad1, rad2) if rad1 >= rad2 else (rad2, rad1)
-    cross = mask2d_roundover(base, excess=excess, mask_angle=angle, fn=fn, fa=fa, fs=fs)
-    scale = tip / base if base else 1.0
+    ends = _edge_end_sizes(rounding, rounding1, rounding2, chamfer, chamfer1, chamfer2, "rounding_edge_mask()")
+    if any(any(e) for e in ends):
+        shape = _rounding_edge_mesh((rad1, rad2), ends, length, angle, excess, (fn, fa, fs))
+    else:
+        base, tip = (rad1, rad2) if rad1 >= rad2 else (rad2, rad1)
+        cross = mask2d_roundover(base, excess=excess, mask_angle=angle, fn=fn, fa=fa, fs=fs)
+        scale = tip / base if base else 1.0
 
-    shape = _extrude_rim_cross_section(cross, length, scale)
-    if rad1 < rad2:
-        shape = shape.mirror([0, 0, 1])
+        shape = _extrude_rim_cross_section(cross, length, scale)
+        if rad1 < rad2:
+            shape = shape.mirror([0, 0, 1])
     return _place_mask3d(shape, _rounding_edge_anchor(anchor, rad1, rad2, length, angle), spin, orient)
 
 

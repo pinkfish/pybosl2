@@ -803,13 +803,15 @@ def test_the_mask_still_starts_below_the_first_face_and_the_scoop_still_lands_on
 def test_the_coves_row_closed_in_the_argument_scan() -> None:
     """The instrument that found this task should now show nothing left of it (SPEC C-21).
 
-    `mask2d_cove` was the last `mask2d_*` row with a gap: four arguments, down to zero. The file's
-    own total goes 18 -> 14 and the triaged total 106 -> 102, and what remains in `masks.scad` is
-    the 3-D cutters and the profile appliers, not the 2-D profiles.
+    `mask2d_cove` was the last `mask2d_*` row with a gap: four arguments, down to zero. What
+    remains in `masks.scad` is the 3-D cutters and the profile appliers, not the 2-D profiles.
+
+    The file's own total was asserted here too, at 14, and T173 moved it to 8 by closing
+    `rounding_edge_mask` -- so it has gone where the running history is kept, as T171's has
+    (`test_the_callables_the_scan_cannot_see.py`). This task's own claim is the two lines below.
     """
     from docs._argcovgen import residue
 
     found = residue()
     assert "masks.scad:mask2d_cove" not in found
     assert not [name for name in found if name.startswith("masks.scad:mask2d_")]
-    assert sum(len(v) for k, v in found.items() if k.startswith("masks.scad:")) == 14
