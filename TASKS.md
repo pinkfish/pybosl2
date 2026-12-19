@@ -57,6 +57,7 @@ spec renumbers as items close, and all but S-46a have.
 | 35 | B2-1 / C-21 / D-2 | [T170](#t170--the-teardrop-nothing-had-measured-) ✅ | M |
 | 36 | B2-1 / C-21 / D-5 | [T171](#t171--the-roundover-you-can-clip-) ✅ | M |
 | 37 | B2-1 / C-21 / B-3 | [T172](#t172--the-cove-that-could-not-keep-its-height-) ✅ | M |
+| 38 | B2-1 / C-21 / B-3 | [T173](#t173--the-mask-that-could-not-end-) ✅ | M |
 | — | bug | [T15](docs/tasks-archive.md#t15--from_svg-loses-even-odd-holes-when-the-svg-has-a-viewbox-) ✅ | S |
 | 2 | S-2b | [T16](docs/tasks-archive.md#t16--one-bounds-type-everywhere) ✅ | M |
 | 3 | C-20 / C-21 / C-22 | [T17](docs/tasks-archive.md#t17--make-the-contract-the-whole-object) ✅ | L |
@@ -8736,6 +8737,184 @@ checkable, rather than about triangle lists, which is not.
   docstring says so; what it does not say is that the *centre* is what every plane-cutting caller
   wants, which is a documentation gap rather than a defect.
 
+## T173 — The mask that could not end ✅
+
+**Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
+spelling), B-3 (a declared option that quietly does something else), E-4 (bad input raises, naming
+the fix).
+
+**Why:** `masks.scad:rounding_edge_mask` was the largest row left in the file once T172 emptied
+`mask2d_*` — six arguments — and `shapes3d.scad:fillet` held the same six names, because `fillet`
+is `rounding_edge_mask` forwarded. The scan's own note had already said the two rows were one gap.
+What the row amounts to is that the cutter could round an edge and taper the rounding along it,
+and it could not **stop**: its cut ran at full depth into whatever face the edge terminated at.
+
+### Twelve gaps, two rows, one feature
+
+| upstream | what it says |
+|---|---|
+| `rounding` | round the corner where the rounded face meets **both** of the cutter's own ends |
+| `rounding1` / `rounding2` | the same at the bottom / top end only, overriding `rounding` there |
+| `chamfer` | cut that corner off flat instead, at both ends |
+| `chamfer1` / `chamfer2` | the same at one end only |
+
+### What an end treatment actually does
+
+It bends the rounded face **towards the cutter's own axis** over the last `rounding` of the
+cutter's length. The cut therefore runs *out* as it reaches the terminating face rather than
+stopping dead against it, and the rounding of the vertical edge blends into a rounding of the end
+face's own edge — which is what lets a masked edge meet a `cuboid(rounding=)` or a
+`mask2d_roundover` applied with `edge_profile`, the case BOSL2's own last example is about.
+
+Measured end to end, through a real boolean rather than on the cutter: round a 90° edge of a cube
+with radius `r` and the nearest remaining material to that edge sits `r/sin(45) − r` away at every
+height, the top face included. With an end treatment of `size` the clearance at the top face is
+`r/sin(45) − r + size` — the cut has run out by exactly the treatment and by nothing else.
+
+**That relation has a ceiling.** The treatment pulls the face in towards the axis while the
+section still closes from the face's end back to the skirt; once `radius/sin(a/2) − radius + size`
+passes `radius/tan(a/2)`, it is that closing run and not the arc that stands nearest the edge, the
+clearance sticks at `radius`, and a larger treatment blends nothing — it cuts a flat. For a radius
+of 8 on a right angle the turn is at 4.686.
+
+### Around the arc, the bend is a quarter torus
+
+Written as distance from the cutter's axis against height, the whole of a rounded end is one
+curve: every point sits exactly `rounding` from `(radius − rounding, length/2 − rounding)`, to
+1e-09, at every angle tried and for every rounding tried. A chamfered end is the straight line
+between the same two endpoints — so the pair agree about where the treatment starts on the face
+and where it ends on the end plane, and differ only in the path between. Halfway up, the arc
+stands `radius − size + size·√3/2` from the axis and the flat cut `radius − size/2`: 4.7321
+against 4.0000 for a treatment of 2 on a radius of 5, which is what distinguishes one from the
+other after the endpoints have been checked.
+
+### Which is why the treated cutter is a mesh and the untreated one is not
+
+A surface of revolution about the cutter's axis is not the extrusion of any cross-section. With
+square ends the cutter is still one cross-section swept along its axis — a tapered extrusion,
+which builds on either backend — and asking for an end treatment switches to building it from its
+rulings, exactly as upstream builds it.
+
+The branch is what keeps every shipped cutter identical: all eight captured from the pre-T173
+tree, including the acute and obtuse angles of T166, both taper directions, a deep excess and a
+taper to a point, come back with the same volume to twelve decimals. And the two constructions
+agree where they overlap — with no end treatment the mesh reproduces the extrusion's own volume to
+4e-07, the mesher's noise on a solid that size, at 45°, 60°, 90°, 110° and 140°.
+
+### The shear, which only a tapered cutter can show
+
+The treatment is a plain 2-D fillet between the face and the end plane, built in the **vertical**
+plane through the ruling and the axis. On a cutter of one radius that is the plane the ruling
+already lies in, so a construction that stopped there would pass every test above. A tapered
+cutter's face is sloped, so the arc has to be sheared onto the plane through *both* ruling points
+and the axis, and the effect is plain in the numbers: the middle ruling of a cutter tapering 3 to 8
+over a length of 20 has its treatment spanning **2.206** in height for a rounding of 2, where a
+vertical construction spans exactly 2. Three rulings of that cutter are pinned point for point
+against real BOSL2, and the span itself is asserted on the port's own numbers beside them.
+
+### Two holes in upstream's own guard
+
+Upstream asserts `rounding` against `chamfer`, `rounding1` against `chamfer1` and `rounding2`
+against `chamfer2`. Two of the four ways to ask for both get past all three:
+
+| call | upstream | here |
+|---|---|---|
+| `rounding=2, chamfer=1` | refused | refused |
+| `rounding1=2, chamfer1=1` | refused | refused |
+| `rounding=2, chamfer1=1` | **accepted; the bottom is chamfered and the rounding is dropped** | refused |
+| `rounding=2, chamfer2=1` | **accepted; the top is chamfered and the rounding is dropped** | refused |
+| `rounding1=0, chamfer1=2` | **refused** | accepted — zero rounding is no rounding |
+
+The silent drop was confirmed against real BOSL2 rather than read off the source: the bottom ruling
+of `rounding_edge_mask(l=20, r=5, rounding=2, chamfer1=1)` comes back with the two points of a
+chamfer of 1 while the top has the five of a rounding of 2. This port checks the two numbers an end
+actually ends up with, which catches all four pairs under one message naming the two spellings the
+caller wrote (SPEC B-3, E-2). The last row goes the other way: upstream's guard counts arguments
+that are *defined* rather than ones that ask for anything, so an explicit zero beside a real
+chamfer is refused, where zero is how this port's masks spell "none" everywhere else.
+
+Upstream's non-negative assert is also one message naming all four arguments whichever one was
+wrong; here it names the one that was (SPEC E-4).
+
+### The mesh needed welding, and the volume could not tell
+
+Every ruling but the first and the last runs out to the **same** corner point, so that point
+arrives once per ruling. `VNF.vertex_array` welds twins only *within* a row — that is the loft
+idiom T154 gave it, and welding across rows would break it, since a loft's two sections may
+legitimately pass through one point. The faces meeting at the end planes therefore each held their
+own copy: the surface closed geometrically and not topologically, **26 unpaired directed edges on a
+cutter whose volume was already right to twelve decimals**. Upstream leaves this merge to
+OpenSCAD's own mesh conversion. `_weld_coincident` does it here, and the defect has a test of its
+own precisely because measuring volume would never have found it.
+
+### Against real BOSL2, and one render per refusal
+
+The module's own `pathlist` was echoed from the pinned v2.0.791 tree (`8158a70535ac`) with the
+final `vnf_vertex_array`/`attachable` block replaced by `echo`, so the comparison is ruling for
+ruling and point for point rather than mesh against mesh. Sixteen parameter sets: **13 agree to
+3.3e-06 relative**, which is the six significant digits an `echo` carries. The other three differ
+by exactly one ruling and nothing else — the floor-versus-ceiling fragment count T171 recorded,
+now visible in a fourth profile. The end treatments' own point counts match upstream exactly,
+because they are new and have no shipped output to keep, so they use upstream's
+`ceil(segs(r)/4) + 1` rather than the floor the cross-section keeps.
+
+Refusals were probed one render at a time against the real module — an OpenSCAD assertion aborts
+the whole file, and `--export-format=echo` does not evaluate the geometry at all, so the first
+probe reported every call accepted until it was switched to a real STL export.
+
+### Nine negative controls, and the ninth was T172's blind spot again
+
+| control | failures |
+|---|---|
+| no weld across rows | 25 |
+| floor the end-arc count, as the cross-section does | **20 — was 0** |
+| no shear: leave the arc in the vertical plane | 2 |
+| no excess point at a treated end | 3 |
+| the chamfer's legs swapped | 29 |
+| both ends resolved from the bottom's arguments | 94 |
+| the treatment applied to the wrong end | 83 |
+| the mesh built even when no end is treated | 14 |
+| the treatment pulled back by half what was asked | 38 |
+
+The second control failed nothing on the first pass. The test named for the fragment count passed
+its own worked-out count into the ruling builder, so the one thing it was named for — which
+rounding rule the end arcs follow — was the one thing it could not see. That is exactly the shape
+of the blind spot T172 found in its own resolution test, in the same place, one task later. It now
+counts the distinct heights in the treated band of a cutter built through the public function, at
+fragment counts that are **not** multiples of four, where the two rules give different answers.
+
+### What the scan says
+
+`masks.scad:rounding_edge_mask` 6 → **0** and `shapes3d.scad:fillet` 6 → **0**; `masks.scad`
+14 → **8**, triaged gaps 102 → **90**, reachable 1591 → **1603** of 2527. The largest row left in
+the file is `edge_profile_asym` at 4.
+
+The two project-wide figures moved here as well, and T171's and T172's own scan tests each
+asserted them beside their rows — so T172 broke T171's test and this task would have broken both.
+Both now assert only the row that belongs to them, and every file-wide and project-wide figure is
+asserted in `test_the_callables_the_scan_cannot_see.py`, which already carried their running
+history. That was the "found and not fixed" note T172 ended on; it is fixed.
+
+### Found and not fixed
+
+* **The tapered extrusion scales the excess skirt along with the rounding.** A cutter tapering 8
+  to 3 clears its own faces by `0.1 × 3/8 = 0.0375` at the narrow end instead of the 0.1 it was
+  given — and clearing the face is the only thing the excess is for, so the narrow end is the end
+  most likely to leave a film on the cut. Upstream holds the excess constant, and the mesh here
+  follows upstream, which is why the two constructions differ on a taper and not at all on a cutter
+  of one radius: 1.9% at 45°, 2.6% at 70°, 3.7% at a right angle, 7.3% at 120°, 13.9% at 140°, the
+  gap growing with the angle because an obtuse cutter has less section for the skirt to be a share
+  of. Pinned in both directions and in the stated direction, but not fixed: fixing it changes
+  shipped output for every tapered cutter, which is a task of its own.
+* **An end treatment is CSG-only.** An SDF polyhedron is the intersection of its faces'
+  half-spaces, so it can only be convex, and this cutter is not. The refusal comes back under its
+  own name with the reason, and the plain cutter still builds on either backend — so what a field
+  backend loses is the treatment, not the function (SPEC B-4, B-9).
+* **The floor-versus-ceiling fragment count**, T171's, now measured across a fourth profile and
+  still the only residual difference against upstream.
+* **`masks.scad` still has fourteen unported mask constructors** (T169, row 34), which is a
+  different kind of gap from an argument row.
+
 ## T172 — The cove that could not keep its height ✅
 
 **Requirement:** SPEC B2-1 (feature compatible with BOSL2), C-21 (one quantity, every conventional
@@ -8909,6 +9088,11 @@ pinned per form — 17 arc points at `fn=64` for every flat-topped form on every
   cutter so a mask can be blended into the face it stops at. That is a construction change rather
   than a resolution one: upstream builds that cutter as a swept vertex array where this port
   extrudes a 2-D profile. Sized M/L.
+  **Closed by [T173](#t173--the-mask-that-could-not-end-)**, where the construction change was
+  exactly as described and the branch on it is what kept every shipped cutter identical. What the
+  note did not know is that `shapes3d.scad:fillet` declares the same six, so one row of six closed
+  two — and that two of the four ways to ask for both a rounding and a chamfer get past upstream's
+  guard and drop the rounding without a word.
 * **`edge_profile_asym` is next by size** at 4 (`flip`, `corner_type`, `size`, `excess`) and is the
   first of the *appliers* rather than the profiles — what to build where two asymmetric profiles
   meet at a corner. Sized M.

@@ -301,7 +301,7 @@ exactly what it built; only `inspect.signature(...)` differs.
   argument BOSL2's own `module` and `function` headers declare, against the pybosl2 callable of the
   same name, with the 53 renames (`r`/`radius`, `cap_h`/`cap_height`, `except`/`except_edges`)
   listed separately from the gaps so a spelled-out name is not counted as a missing feature. Of
-  the 2527 arguments on the 252 upstream names that exist here, **1591 can be given**; 102 of the
+  the 2527 arguments on the 252 upstream names that exist here, **1603 can be given**; 90 of the
   rest are read and noted, and 834 are measured and not yet read.
 
 - **`masks.scad` is the third upstream file triaged argument by argument**, and the first read
@@ -344,6 +344,25 @@ exactly what it built; only `inspect.signature(...)` differs.
   a call that passed it positionally now sets `angle` instead; passing it by keyword raises.
 
 ### New features
+
+- **An edge-rounding cutter can now be told where to stop.** `rounding_edge_mask` -- and `fillet`,
+  which forwards to it -- take `rounding`, `rounding1`, `rounding2`, `chamfer`, `chamfer1` and
+  `chamfer2`, which treat the cutter's own two ends. Before this the cut ran at full depth into
+  whatever face the edge terminated at and left a step there; an end treatment bends the rounded
+  face towards the cutter's axis over the last `rounding` of its length, so the cut runs *out* as
+  it reaches the terminating face and the edge rounding blends into a rounding of the end face's
+  own edge. That is what lets a masked edge meet a `cuboid(rounding=)` or a `mask2d_roundover`
+  applied with `edge_profile`, the case BOSL2's own last example is about. One argument sets both
+  ends and a numbered one overrides a single end; an end takes a rounding or a chamfer, never
+  both.
+
+  Two notes on using it. Treating an end makes the cutter run `excess` past that end's own plane,
+  because the cut has to keep clearing the terminating face where the rounding has pulled the
+  cutting face away from it -- an untreated end still stops square at `length/2`, so the anchor
+  box does not move. And a treated cutter is built as a mesh rather than as an extrusion, which
+  makes that form CSG-only: the SDF backend refuses it by name, with the reason, and still builds
+  the plain cutter. **Cutters with square ends are unchanged**, down to the last digit.
+
 
 - **The cove mask can be sized by height, bulged off its own circle, and squared off to a
   quarter round -- and its `flat_top` now works on an obtuse edge.** `Mask2D.cove` took a radius or

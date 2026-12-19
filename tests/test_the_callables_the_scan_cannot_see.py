@@ -216,11 +216,20 @@ def test_the_triaged_gap_total_went_up_when_the_blind_spot_closed() -> None:
     kind. T170 then built all ten and it came back to **112** -- the same number as before, now
     meaning something different, which is the clearest illustration this project has that the
     figure is only as good as what the scan can see. T171 took the roundover's six to **106**,
-    and T172 the cove's four to **102**, which empties `mask2d_*` of gaps entirely.
+    T172 the cove's four to **102**, which empties `mask2d_*` of gaps entirely, and T173 the end
+    treatment's six to **90** -- six arguments on one row apiece, but one feature, because
+    `fillet` is `rounding_edge_mask` forwarded.
+
+    **Every file-wide figure in the project is asserted here and nowhere else.** T171 and T172
+    each pinned `masks.scad`'s own total next to their row, and each was broken by the task after
+    it; a total belongs to whichever task last moved it, so it belongs where the history is.
     """
     found = residue()
     triaged = sum(len(v) for k, v in found.items() if k.split(":")[0] in TRIAGED)
-    assert triaged == 102
+    assert triaged == 90
+    assert sum(len(v) for k, v in found.items() if k.startswith("masks.scad:")) == 8
     assert "masks.scad:mask2d_teardrop" not in found, "T170 built the ten that took it to 122"
     assert "masks.scad:mask2d_roundover" not in found, "T171 built the six that took it to 106"
     assert "masks.scad:mask2d_cove" not in found, "T172 built the four that took it to 102"
+    assert "masks.scad:rounding_edge_mask" not in found, "T173 built the six that took it to 90"
+    assert "shapes3d.scad:fillet" not in found, "the same six, reached through the forward"
