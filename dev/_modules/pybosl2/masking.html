@@ -3016,6 +3016,212 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
     <span class="k">return</span> <span class="p">[[</span><span class="n">point</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">shift</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">point</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">shift</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="k">for</span> <span class="n">point</span> <span class="ow">in</span> <span class="p">(</span><span class="o">*</span><span class="n">bend</span><span class="p">[:</span><span class="n">below</span><span class="p">],</span> <span class="n">tip</span><span class="p">)]</span>
 
 
+<span class="k">def</span><span class="w"> </span><span class="nf">_cove_radius</span><span class="p">(</span>
+    <span class="n">size</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">inset</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">bulge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return the radius of the circle a cove's scoop is cut from.</span>
+
+<span class="sd">    A cove can be asked for by the radius of its scoop or by the *height* of the mask, which is</span>
+<span class="sd">    what lets coves on edges of different angles agree -- a prismoid's top, where every edge meets</span>
+<span class="sd">    at its own angle, is the case BOSL2 documents it for. The two are one relation, and which one</span>
+<span class="sd">    depends on **where the mask's highest point is**:</span>
+
+<span class="sd">    * the scoop meets the second face at the point ``radius`` out along it, whose height is</span>
+<span class="sd">      ``radius * sin(mask_angle)``, so ``radius = height / sin(mask_angle)``;</span>
+<span class="sd">    * except that a scoop centred on the vertex crests at ``radius`` above it wherever the faces</span>
+<span class="sd">      are more than 90 degrees apart, because the arc then sweeps through the vertical -- and the</span>
+<span class="sd">      flat-topped and quarter-round forms put that crest *at* the corner. Those take</span>
+<span class="sd">      ``radius = height``.</span>
+
+<span class="sd">    Either way the mask's highest point ends up at ``inset.y + height`` exactly, which is the</span>
+<span class="sd">    whole purpose of the argument and is the same guarantee :meth:`Mask2D.roundover` gives.</span>
+<span class="sd">    `bulge` is the exception: it moves the arc off the circle, so the scoop clears the corner it</span>
+<span class="sd">    was measured at. With it, *height* is where the scoop meets the second face.</span>
+
+<span class="sd">    The acute correction is :meth:`Mask2D.roundover`'s, with the same sign and the same condition:</span>
+<span class="sd">    without a flat top the skirt leaves the corner perpendicular to the second face, which on an</span>
+<span class="sd">    acute edge *rises*, so the arc has to start ``inset.x * cos(mask_angle)`` lower for the top of</span>
+<span class="sd">    the finished mask to land where *height* says.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        size: the radius, from whichever of radius/diameter was given, or None.</span>
+<span class="sd">        height: the mask height, or None.</span>
+<span class="sd">        inset: how far the corner is moved out of the material, ``(x, y)``.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        bulge: how far the scoop is pushed off the chord, or None for the circular one.</span>
+<span class="sd">        quarter_round: whether the scoop is the angle-independent quarter circle.</span>
+<span class="sd">        flat_top: whether the far side of the mask is cut off square.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The radius of the circle the scoop is an arc of.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if neither a radius nor a height is given, if both are, or if what is</span>
+<span class="sd">            given is not positive -- including a height the inset leaves no room for (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">size</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give the scoop's radius or the mask's height, not both -- got "</span>
+                <span class="sa">f</span><span class="s2">"radius/diameter </span><span class="si">{</span><span class="n">size</span><span class="si">}</span><span class="s2"> and height </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">. They are two ways of measuring one "</span>
+                <span class="sa">f</span><span class="s2">"scoop, so either one fixes the other."</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: radius must be positive, got </span><span class="si">{</span><span class="n">size</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">size</span>
+    <span class="k">if</span> <span class="n">height</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: give radius, diameter or height to say how big the scoop is."</span><span class="p">)</span>
+    <span class="n">rad</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span>
+    <span class="n">lift</span> <span class="o">=</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">flat_top</span> <span class="ow">or</span> <span class="n">mask_angle</span> <span class="o">&gt;=</span> <span class="mi">90</span> <span class="k">else</span> <span class="n">inset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">cos</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span>
+    <span class="n">reach</span> <span class="o">=</span> <span class="n">height</span> <span class="o">-</span> <span class="n">lift</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">reach</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">lift</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: height must be positive, got </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2">."</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: height </span><span class="si">{</span><span class="n">height</span><span class="si">}</span><span class="s2"> leaves nothing above the inset -- without flat_top an inset "</span>
+            <span class="sa">f</span><span class="s2">"of </span><span class="si">{</span><span class="n">inset</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2"> on an edge of </span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> degrees takes </span><span class="si">{</span><span class="n">lift</span><span class="si">}</span><span class="s2"> of it. Raise height, "</span>
+            <span class="sa">f</span><span class="s2">"lower inset, or set flat_top=True."</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">bulge</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="p">(</span><span class="n">quarter_round</span> <span class="ow">or</span> <span class="n">mask_angle</span> <span class="o">&gt;</span> <span class="mi">90</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">reach</span>
+    <span class="k">return</span> <span class="n">reach</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cove_corner</span><span class="p">(</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">inset</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
+    <span class="n">bulge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">who</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span> <span class="nb">float</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Return a cove's corner, the ends of its arc, the centre it turns about, and its sweep.</span>
+
+<span class="sd">    Three constructions share one shape. The plain scoop is centred on the vertex, so it meets</span>
+<span class="sd">    each face ``radius`` out and sweeps the mask angle itself. The other two are *flat-topped*:</span>
+<span class="sd">    they meet the second face at the point whose **height** is ``radius`` -- ``radius / sin`` out</span>
+<span class="sd">    along it -- and sweep exactly 90 degrees, which is what makes their height independent of the</span>
+<span class="sd">    angle. They differ in where they meet the first face: the flat top keeps the plain scoop's</span>
+<span class="sd">    ``radius``, and the quarter round adds ``radius / tan(mask_angle)``, carrying it out along the</span>
+<span class="sd">    face by as much as the second contact leans.</span>
+
+<span class="sd">    The arc's ends are not the corner's. On an obtuse edge both flat-topped forms would start</span>
+<span class="sd">    where the circle cannot reach, so the arc slides until it can:</span>
+
+<span class="sd">    * the **flat top** pulls its upper end back to ``radius`` directly above the vertex, which is</span>
+<span class="sd">      the top of the vertex-centred circle; the corner itself stays where it is, and the straight</span>
+<span class="sd">      run between them is the flat top the argument is named for.</span>
+<span class="sd">    * the **quarter round** past 135 degrees slides *both* ends along +X until the lower one</span>
+<span class="sd">      reaches the corner. Beyond 135 the second face leans back further than the radius, so the</span>
+<span class="sd">      quarter circle's lower end would otherwise land behind the corner, outside the material.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        radius: the radius of the circle the scoop is cut from.</span>
+<span class="sd">        mask_angle: the angle between the two faces, in degrees.</span>
+<span class="sd">        inset: how far the corner is moved out of the material, ``(x, y)``.</span>
+<span class="sd">        bulge: how far the scoop is pushed off the chord, or None for the circular one.</span>
+<span class="sd">        quarter_round: whether the scoop is the angle-independent quarter circle.</span>
+<span class="sd">        flat_top: whether the far side of the mask is cut off square.</span>
+<span class="sd">        who: the caller's name, for the message.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        ``(corner, ends, centre, sweep)``: the three corner points the skirt is built from, the</span>
+<span class="sd">        arc's two ends in path order, the point the circular arc turns about, and how many degrees</span>
+<span class="sd">        of that circle it spans -- the mask angle for the plain scoop, and 90 for either</span>
+<span class="sd">        flat-topped form, which is what makes their height independent of the angle.</span>
+
+<span class="sd">    Raises:</span>
+<span class="sd">        Bosl2ValueError: if the inset leaves the scoop no room at this angle (SPEC E-4).</span>
+
+<span class="sd">    """</span>
+    <span class="n">rad</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">radians</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">)</span>
+    <span class="n">square</span> <span class="o">=</span> <span class="n">quarter_round</span> <span class="ow">or</span> <span class="p">(</span><span class="n">flat_top</span> <span class="ow">and</span> <span class="n">bulge</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">mask_angle</span> <span class="o">&gt;</span> <span class="mi">90</span><span class="p">)</span>
+    <span class="c1"># `radius / tan(mask_angle)` is how far the second contact leans back from the vertical, and</span>
+    <span class="c1"># zero at a right angle -- where `tan` is 1.6e16 rather than infinite, so it is spelled out.</span>
+    <span class="n">lean</span> <span class="o">=</span> <span class="mf">0.0</span> <span class="k">if</span> <span class="n">math</span><span class="o">.</span><span class="n">isclose</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="mf">90.0</span><span class="p">)</span> <span class="k">else</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">tan</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span>
+    <span class="n">along</span> <span class="o">=</span> <span class="n">radius</span> <span class="o">/</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">rad</span><span class="p">)</span> <span class="k">if</span> <span class="n">square</span> <span class="k">else</span> <span class="n">radius</span>
+    <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">radius</span> <span class="o">+</span> <span class="p">(</span><span class="n">lean</span> <span class="k">if</span> <span class="n">quarter_round</span> <span class="k">else</span> <span class="mf">0.0</span><span class="p">),</span> <span class="n">inset</span><span class="p">,</span> <span class="n">along</span><span class="p">)</span>
+    <span class="n">slide</span> <span class="o">=</span> <span class="n">lean</span> <span class="o">+</span> <span class="n">radius</span> <span class="k">if</span> <span class="n">quarter_round</span> <span class="ow">and</span> <span class="n">mask_angle</span> <span class="o">&gt;</span> <span class="mf">135.0</span> <span class="k">else</span> <span class="mf">0.0</span>
+    <span class="n">flatten</span> <span class="o">=</span> <span class="n">lean</span> <span class="k">if</span> <span class="n">square</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">quarter_round</span> <span class="k">else</span> <span class="mf">0.0</span>
+    <span class="n">ends</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">[</span><span class="n">corner</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">slide</span> <span class="o">-</span> <span class="n">flatten</span><span class="p">,</span> <span class="n">corner</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]],</span>
+        <span class="p">[</span><span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">slide</span><span class="p">,</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">1</span><span class="p">]],</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: inset </span><span class="si">{</span><span class="n">inset</span><span class="si">}</span><span class="s2"> is too large for a scoop of radius </span><span class="si">{</span><span class="n">radius</span><span class="si">}</span><span class="s2"> on an edge of "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">mask_angle</span><span class="si">}</span><span class="s2"> degrees -- the mask would start at x=</span><span class="si">{</span><span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">, behind the corner it "</span>
+            <span class="sa">f</span><span class="s2">"is cutting. Lower inset, or lower the radius."</span>
+        <span class="p">)</span>
+    <span class="n">centre</span> <span class="o">=</span> <span class="p">[</span><span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">inset</span><span class="p">[</span><span class="mi">1</span><span class="p">]]</span> <span class="k">if</span> <span class="n">quarter_round</span> <span class="k">else</span> <span class="n">corner</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">corner</span><span class="p">,</span> <span class="n">ends</span><span class="p">,</span> <span class="n">centre</span><span class="p">,</span> <span class="mf">90.0</span> <span class="k">if</span> <span class="n">square</span> <span class="k">else</span> <span class="n">mask_angle</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cove_scoop</span><span class="p">(</span>
+    <span class="n">ends</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]],</span>
+    <span class="n">centre</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">],</span>
+    <span class="n">radius</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">sweep</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">bulge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fa</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">fs</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="nb">list</span><span class="p">[</span><span class="nb">float</span><span class="p">]]:</span>
+<span class="w">    </span><span class="sd">"""Return the scooped arc of a cove, from the second face round to the first.</span>
+
+<span class="sd">    Without *bulge* this is an arc of the circle the radius came from, centred on *centre*.</span>
+<span class="sd">    With it, the scoop is the arc through three points instead: the same two ends, and the middle</span>
+<span class="sd">    of the chord between them pushed *bulge* away from the corner. That is a different curve, not</span>
+<span class="sd">    a different measure of the same one -- it meets the faces at whatever angle the circle through</span>
+<span class="sd">    those three points happens to make, where the vertex-centred arc always meets them squarely,</span>
+<span class="sd">    each face being one of its own radii.</span>
+
+<span class="sd">    The one bulge that does meet them squarely is the plain cove's: push the chord out by the</span>
+<span class="sd">    arc's own sagitta, ``radius * (1 - cos(mask_angle / 2))``, and the three points are back on</span>
+<span class="sd">    the vertex-centred circle, so the scoop is the circular one to the last digit. Less than that</span>
+<span class="sd">    is a shallower scoop, tending to the straight chamfer between the same two contacts as the</span>
+<span class="sd">    bulge goes to zero; more is a deeper one.</span>
+
+<span class="sd">    Args:</span>
+<span class="sd">        ends: the arc's two ends, in path order.</span>
+<span class="sd">        centre: the point the circular arc turns about.</span>
+<span class="sd">        radius: the radius of the circle the scoop is cut from.</span>
+<span class="sd">        sweep: how much of that circle the scoop spans, in degrees.</span>
+<span class="sd">        bulge: how far the scoop is pushed off the chord, or None for the circular one.</span>
+<span class="sd">        fn: arc smoothness override.</span>
+<span class="sd">        fa: arc smoothness override.</span>
+<span class="sd">        fs: arc smoothness override.</span>
+
+<span class="sd">    Returns:</span>
+<span class="sd">        The arc's points, from the second face to the first.</span>
+
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span><span class="p">,</span> <span class="n">arc</span>
+
+    <span class="k">if</span> <span class="n">bulge</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">radius</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span> <span class="o">*</span> <span class="n">sweep</span> <span class="o">/</span> <span class="mf">360.0</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">arc</span><span class="p">(</span><span class="n">center</span><span class="o">=</span><span class="n">centre</span><span class="p">,</span> <span class="n">points</span><span class="o">=</span><span class="n">Path2D</span><span class="p">(</span><span class="n">ends</span><span class="p">),</span> <span class="n">count</span><span class="o">=</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
+    <span class="n">chord</span> <span class="o">=</span> <span class="p">[</span><span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]]</span>
+    <span class="n">span</span> <span class="o">=</span> <span class="n">math</span><span class="o">.</span><span class="n">hypot</span><span class="p">(</span><span class="n">chord</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">chord</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+    <span class="c1"># The normal that points away from the corner, which is what makes `bulge` a depth rather</span>
+    <span class="c1"># than a signed offset: upstream's `line_normal`, turned a quarter turn from the chord.</span>
+    <span class="n">crest</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="p">(</span><span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">])</span> <span class="o">/</span> <span class="mf">2.0</span> <span class="o">-</span> <span class="n">bulge</span> <span class="o">*</span> <span class="n">chord</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">/</span> <span class="n">span</span><span class="p">,</span>
+        <span class="p">(</span><span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">1</span><span class="p">]</span> <span class="o">+</span> <span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">1</span><span class="p">])</span> <span class="o">/</span> <span class="mf">2.0</span> <span class="o">+</span> <span class="n">bulge</span> <span class="o">*</span> <span class="n">chord</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">/</span> <span class="n">span</span><span class="p">,</span>
+    <span class="p">]</span>
+    <span class="k">return</span> <span class="n">arc</span><span class="p">(</span><span class="n">points</span><span class="o">=</span><span class="n">Path2D</span><span class="p">([</span><span class="n">ends</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">crest</span><span class="p">,</span> <span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">]]),</span> <span class="n">fn</span><span class="o">=</span><span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="o">=</span><span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="o">=</span><span class="n">fs</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
+
+
 <span class="k">def</span><span class="w"> </span><span class="nf">_place_mask2d</span><span class="p">(</span><span class="n">points</span><span class="p">:</span> <span class="s2">"Sequence[Sequence[float]]"</span><span class="p">,</span> <span class="n">anchor</span><span class="p">:</span> <span class="s2">"Anchor | Sequence[float]"</span><span class="p">,</span> <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"Path2D"</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Return *points* as a Path2D with its *anchor* at the origin, then spun *spin* degrees.</span>
 
@@ -4081,7 +4287,10 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="o">*</span><span class="p">,</span>
         <span class="n">inset</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mf">0.0</span><span class="p">,</span>
         <span class="n">mask_angle</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">90</span><span class="p">,</span>
-        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">flat_top</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">height</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">bulge</span><span class="p">:</span> <span class="nb">float</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">quarter_round</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
         <span class="n">anchor</span><span class="p">:</span> <span class="n">Anchor</span> <span class="o">|</span> <span class="n">Sequence</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="n">Anchor</span><span class="o">.</span><span class="n">CENTER</span><span class="p">,</span>
         <span class="n">spin</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mi">0</span><span class="p">,</span>
         <span class="n">fn</span><span class="p">:</span> <span class="nb">int</span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
@@ -4093,6 +4302,23 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">        The corner sits at the origin with the first face along +X and the second *mask_angle*</span>
 <span class="sd">        degrees counterclockwise from it, which is the frame BOSL2 documents every 2-D mask</span>
 <span class="sd">        against. At the default right angle that is the +X/+Y quadrant.</span>
+
+<span class="sd">        A cove's arc is centred on the vertex, so it meets each face *radius* from the corner</span>
+<span class="sd">        whatever the angle between them -- unlike :meth:`Mask2D.roundover`, which is tangent to</span>
+<span class="sd">        both and so meets them further out as the edge sharpens. What the angle changes is how</span>
+<span class="sd">        much of the disc the sector spans.</span>
+
+<span class="sd">        **Three of the arguments exist for one problem.** Coves cut along the edges of one face</span>
+<span class="sd">        only mate if they are all the same height, and a plain scoop's height is</span>
+<span class="sd">        ``radius * sin(mask_angle)``, which every differing edge angle gets wrong. *height* fixes</span>
+<span class="sd">        the mask's top where you ask for it; on an obtuse edge, though, a vertex-centred arc</span>
+<span class="sd">        crests in the *middle* of the scoop rather than at its end, so a plain cove of the right</span>
+<span class="sd">        height still will not meet its neighbour. *flat_top* and *quarter_round* are the two ways</span>
+<span class="sd">        out, and they differ in the shape, not the height: a flat top keeps the scoop and runs a</span>
+<span class="sd">        straight segment from it out to the corner, while a quarter round replaces the scoop with</span>
+<span class="sd">        a quarter circle whose height is the radius at every angle. *bulge* is a third way, and</span>
+<span class="sd">        the one that keeps a single curve: it lifts the arc off the circle so the deepest point</span>
+<span class="sd">        moves back to the corner.</span>
 
 <span class="sd">        Args:</span>
 <span class="sd">            radius: Cove radius.</span>
@@ -4106,8 +4332,28 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">                meets each face at exactly *radius* whatever the angle; what the angle changes is</span>
 <span class="sd">                how much of the disc the sector spans (SPEC B2-1).</span>
 <span class="sd">            flat_top: Cut the far side of the mask off square, keeping it at the corner's own</span>
-<span class="sd">                height, instead of carrying it perpendicular to the second face. A no-op at</span>
-<span class="sd">                ``mask_angle=90``.</span>
+<span class="sd">                height, instead of carrying it perpendicular to the second face. Defaults to</span>
+<span class="sd">                *quarter_round*, which is BOSL2's default and the only one a quarter round works</span>
+<span class="sd">                with. On an **obtuse** edge this does more than turn the skirt: the scoop becomes</span>
+<span class="sd">                the 90-degree arc from the top of the circle, and a straight run carries the</span>
+<span class="sd">                profile from there to the corner, so the mask is at its full height at the end</span>
+<span class="sd">                rather than in the middle. A no-op at ``mask_angle=90``.</span>
+<span class="sd">            height: The height of the mask, excluding *inset* and *excess* -- an alternative to</span>
+<span class="sd">                the radius, for coves that have to agree across edges of different angles. The</span>
+<span class="sd">                finished mask's highest point is ``inset.y + height`` exactly, whatever</span>
+<span class="sd">                *mask_angle*, *flat_top* and *quarter_round* do; with *bulge*, which moves the arc</span>
+<span class="sd">                off the circle it was measured on, it is where the scoop meets the second face.</span>
+<span class="sd">            bulge: Draw the scoop as the arc through a point this far off the straight chord</span>
+<span class="sd">                between its two ends, rather than as an arc of the circle. The scoop then meets</span>
+<span class="sd">                the faces at some angle other than square, which is what lets it keep its</span>
+<span class="sd">                greatest depth at the corner on an obtuse edge. ``radius * (1 -</span>
+<span class="sd">                cos(mask_angle / 2))`` -- the sagitta -- is the one bulge that gives the circular</span>
+<span class="sd">                cove back.</span>
+<span class="sd">            quarter_round: Cut a quarter circle of the given radius instead of the sector, making</span>
+<span class="sd">                the mask's height the radius at every edge angle (default False). Sets *flat_top*</span>
+<span class="sd">                unless you say otherwise. Past 135 degrees the quarter circle's lower end would</span>
+<span class="sd">                fall behind the corner, so the whole arc slides along the first face until that</span>
+<span class="sd">                end reaches it.</span>
 <span class="sd">            anchor: Which point of the profile to bring to the origin (default</span>
 <span class="sd">                ``Anchor.CENTER``). Measured against the outline itself, as BOSL2's</span>
 <span class="sd">                ``attachable(path=...)`` does, so the anchor lands *on* the profile (SPEC C-10).</span>
@@ -4121,8 +4367,9 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">            A :class:`~pybosl2.path2d.Path2D` of the 2-D cutter cross-section.</span>
 
 <span class="sd">        Raises:</span>
-<span class="sd">            Bosl2ValueError: If neither radius nor diameter is given, if both are, or if</span>
-<span class="sd">                *mask_angle* is not strictly between 0 and 180.</span>
+<span class="sd">            Bosl2ValueError: If no size is given, if two measures of it are, if *bulge* is not</span>
+<span class="sd">                positive, if *mask_angle* is not strictly between 0 and 180, or if the inset</span>
+<span class="sd">                leaves the scoop no room at that angle.</span>
 
 <span class="sd">        Examples:</span>
 <span class="sd">            The same radius scooped out of an acute edge and an obtuse one, extruded so the two</span>
@@ -4138,13 +4385,47 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
 <span class="sd">                blunt = polygon(Mask2D.cove(4, mask_angle=120)).linear_extrude(height=10)</span>
 <span class="sd">                (sharp | blunt.right(16)).show()</span>
 
-<span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">pybosl2.path2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path2D</span><span class="p">,</span> <span class="n">arc</span>
+<span class="sd">            The three answers to one obtuse edge, all 5 tall: the plain scoop, which reaches that</span>
+<span class="sd">            height in the middle of the arc and so cannot meet a neighbour; the flat top, which</span>
+<span class="sd">            carries it to the corner straight; and the quarter round, which keeps a single curve:</span>
 
-        <span class="n">rad</span> <span class="o">=</span> <span class="n">_pick_radius</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">rad</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span><span class="s2">"Mask2D.cove(): give radius= or diameter=."</span><span class="p">)</span>
-        <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="s2">"Mask2D.cove()"</span><span class="p">)</span>
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                plain = Mask2D.cove(height=5, mask_angle=135)</span>
+<span class="sd">                flat = Mask2D.cove(height=5, mask_angle=135, flat_top=True)</span>
+<span class="sd">                round4 = Mask2D.cove(radius=5, mask_angle=135, quarter_round=True)</span>
+<span class="sd">                bars = [polygon(p).linear_extrude(height=6) for p in (plain, flat, round4)]</span>
+<span class="sd">                (bars[0] | bars[1].right(24) | bars[2].right(48)).show()</span>
+
+<span class="sd">            *bulge* at the sagitta is the circular cove; below it the scoop flattens towards the</span>
+<span class="sd">            chamfer between the same two contacts, and above it deepens:</span>
+
+<span class="sd">            .. pythonscad-example::</span>
+
+<span class="sd">                import math</span>
+
+<span class="sd">                from pybosl2 import Mask2D</span>
+<span class="sd">                from pybosl2.flat import polygon</span>
+
+<span class="sd">                sagitta = 6 * (1 - math.cos(math.radians(45)))</span>
+<span class="sd">                shapes = [</span>
+<span class="sd">                    polygon(Mask2D.cove(6, bulge=b)).linear_extrude(height=8)</span>
+<span class="sd">                    for b in (sagitta / 3, sagitta, sagitta * 1.6)</span>
+<span class="sd">                ]</span>
+<span class="sd">                (shapes[0] | shapes[1].right(14) | shapes[2].right(28)).show()</span>
+
+<span class="sd">        """</span>
+        <span class="n">who</span> <span class="o">=</span> <span class="s2">"Mask2D.cove()"</span>
+        <span class="n">_check_mask_angle</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">bulge</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">bulge</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="n">Bosl2ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">who</span><span class="si">}</span><span class="s2">: bulge must be positive, got </span><span class="si">{</span><span class="n">bulge</span><span class="si">}</span><span class="s2">. It is how far the scoop is pushed "</span>
+                <span class="sa">f</span><span class="s2">"off the straight chord between its ends, so zero is that chord -- a chamfer."</span>
+            <span class="p">)</span>
+        <span class="n">square</span> <span class="o">=</span> <span class="n">quarter_round</span> <span class="k">if</span> <span class="n">flat_top</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">flat_top</span>
         <span class="n">ins</span> <span class="o">=</span> <span class="n">inset</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">inset</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="k">else</span> <span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">),</span> <span class="nb">float</span><span class="p">(</span><span class="n">inset</span><span class="p">))</span>
         <span class="c1"># The arc is centred on the corner, so it bulges *away* from it and the mask scoops the</span>
         <span class="c1"># corner out -- which is what a cove is. Centred at `(radius, radius)` and swept 180..270,</span>
@@ -4152,15 +4433,12 @@ and not necessarily what <code>pip install pybosl2</code> gives you.
         <span class="c1"># polygon, cove differing only by two duplicated vertices, so `cove_edges` rounded rather</span>
         <span class="c1"># than coved. The areas say which is which -- a roundover takes `r^2 - pi*r^2/4` off the</span>
         <span class="c1"># corner and a cove takes the quarter-disc `pi*r^2/4` itself.</span>
-        <span class="c1">#</span>
-        <span class="c1"># Because the centre is the vertex, the scoop meets each face at `radius` rather than at</span>
-        <span class="c1"># the roundover's tangent distance, and the sector it sweeps is the mask angle itself.</span>
-        <span class="n">full</span> <span class="o">=</span> <span class="n">quantup</span><span class="p">(</span><span class="n">_frag_count</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">),</span> <span class="mi">4</span><span class="p">)</span>
-        <span class="n">steps</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">full</span> <span class="o">*</span> <span class="n">mask_angle</span> <span class="o">/</span> <span class="mf">360.0</span><span class="p">))</span>
-        <span class="n">corner</span> <span class="o">=</span> <span class="n">_mask_corner</span><span class="p">(</span><span class="n">mask_angle</span><span class="p">,</span> <span class="n">rad</span><span class="p">,</span> <span class="n">ins</span><span class="p">)</span>
-        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">corner</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">flat_top</span><span class="p">)</span>
-        <span class="n">scoop</span> <span class="o">=</span> <span class="n">arc</span><span class="p">(</span><span class="n">center</span><span class="o">=</span><span class="n">corner</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">points</span><span class="o">=</span><span class="n">Path2D</span><span class="p">([</span><span class="n">corner</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">]]),</span> <span class="n">count</span><span class="o">=</span><span class="n">steps</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">to_list</span>
-        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">([[</span><span class="n">corner</span><span class="p">[</span><span class="mi">2</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span> <span class="n">under</span><span class="p">,</span> <span class="n">past</span><span class="p">,</span> <span class="o">*</span><span class="n">scoop</span><span class="p">],</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
+        <span class="n">size</span> <span class="o">=</span> <span class="n">_pick_radius</span><span class="p">(</span><span class="n">radius</span><span class="o">=</span><span class="n">radius</span><span class="p">,</span> <span class="n">diameter</span><span class="o">=</span><span class="n">diameter</span><span class="p">)</span>
+        <span class="n">rad</span> <span class="o">=</span> <span class="n">_cove_radius</span><span class="p">(</span><span class="n">size</span><span class="p">,</span> <span class="n">height</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">bulge</span><span class="p">,</span> <span class="n">quarter_round</span><span class="p">,</span> <span class="n">square</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="n">corner</span><span class="p">,</span> <span class="n">ends</span><span class="p">,</span> <span class="n">centre</span><span class="p">,</span> <span class="n">sweep</span> <span class="o">=</span> <span class="n">_cove_corner</span><span class="p">(</span><span class="n">rad</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">bulge</span><span class="p">,</span> <span class="n">quarter_round</span><span class="p">,</span> <span class="n">square</span><span class="p">,</span> <span class="n">who</span><span class="p">)</span>
+        <span class="n">under</span><span class="p">,</span> <span class="n">past</span> <span class="o">=</span> <span class="n">_mask_skirt</span><span class="p">(</span><span class="n">corner</span><span class="p">,</span> <span class="n">mask_angle</span><span class="p">,</span> <span class="n">ins</span><span class="p">,</span> <span class="n">excess</span><span class="p">,</span> <span class="n">square</span><span class="p">)</span>
+        <span class="n">scoop</span> <span class="o">=</span> <span class="n">_cove_scoop</span><span class="p">(</span><span class="n">ends</span><span class="p">,</span> <span class="n">centre</span><span class="p">,</span> <span class="n">rad</span><span class="p">,</span> <span class="n">sweep</span><span class="p">,</span> <span class="n">bulge</span><span class="p">,</span> <span class="n">fn</span><span class="p">,</span> <span class="n">fa</span><span class="p">,</span> <span class="n">fs</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">_place_mask2d</span><span class="p">([[</span><span class="n">ends</span><span class="p">[</span><span class="mi">1</span><span class="p">][</span><span class="mi">0</span><span class="p">],</span> <span class="o">-</span><span class="n">excess</span><span class="p">],</span> <span class="n">under</span><span class="p">,</span> <span class="n">past</span><span class="p">,</span> <span class="o">*</span><span class="n">scoop</span><span class="p">],</span> <span class="n">anchor</span><span class="p">,</span> <span class="n">spin</span><span class="p">)</span></div>
 
 
 <div class="viewcode-block" id="Mask2D.tear">
